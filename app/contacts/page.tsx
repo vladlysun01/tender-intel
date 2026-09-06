@@ -41,7 +41,25 @@ export default function ContactsPage() {
         <div style={{ color: MUTED, fontSize: 13 }}>Тимчасова адреса — незабаром перейдемо на власну корпоративну пошту.</div>
       </div>
 
-      <p style={{ color: MUTED, fontSize: 14, borderTop: `1px solid ${LINE}`, paddingTop: 20 }}>
+      {/* Реквізити продавця — обов'язкові для публічної оферти й вимог
+          платіжного сервісу WayForPay. Адреса навмисно вказана лише до
+          рівня області (без вулиці й будинку) — це вже приватне помешкання
+          фізособи, а не офіс; повна адреса подається окремо, приватно,
+          самому WayForPay для верифікації мерчанта, не на публічній сторінці. */}
+      <div style={{ marginTop: 28 }}>
+        <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
+          Реквізити продавця
+        </div>
+        <div style={{ fontSize: 14.5, lineHeight: 1.9, color: "#1C1B1A" }}>
+          Фізична особа-підприємець Лисун Владислав Сергійович
+          <br />
+          РНОКПП (ІПН): 3494908755
+          <br />
+          Місцезнаходження: Україна, Харківська область
+        </div>
+      </div>
+
+      <p style={{ color: MUTED, fontSize: 14, borderTop: `1px solid ${LINE}`, paddingTop: 20, marginTop: 28 }}>
         TenderIntel не є державним органом і не афілійований з ДП «Прозорро» чи Мінекономіки — це незалежний
         аналітичний сервіс, що працює з відкритими даними державних закупівель через публічне API Prozorro.
       </p>

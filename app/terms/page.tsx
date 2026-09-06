@@ -19,6 +19,12 @@ export default function TermsPage() {
         (tender-intel-blue.vercel.app). Реєструючи акаунт, ви приймаєте умови нижче.
       </p>
 
+      <div style={{ background: "#F3F3F1", borderRadius: 10, padding: "16px 20px", fontSize: 14, lineHeight: 1.8, margin: "20px 0" }}>
+        <b>Продавець:</b> Фізична особа-підприємець Лисун Владислав Сергійович, РНОКПП 3494908755, Україна,
+        Харківська область. Контакти — на{" "}
+        <a href="/contacts" style={{ color: "#1F7A4D" }}>сторінці контактів</a>.
+      </div>
+
       <h2 style={h2}>1. Що таке TenderIntel</h2>
       <p>
         TenderIntel — інформаційно-аналітичний сервіс, що читає дані з відкритого публічного API державного порталу
