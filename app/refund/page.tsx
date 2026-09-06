@@ -46,8 +46,8 @@ export default function RefundPage() {
 
       <h2 style={h2}>3. Як звернутись</h2>
       <p>
-        З будь-яким питанням щодо оплати чи повернення коштів — пишіть на{" "}
-        <a href="mailto:vladlysun01@gmail.com" style={{ color: GREEN }}>vladlysun01@gmail.com</a>.
+        З будь-яким питанням щодо оплати чи повернення коштів — звертайтесь через{" "}
+        <a href="/contacts" style={{ color: GREEN }}>сторінку контактів</a>.
       </p>
     </LegalPage>
   );

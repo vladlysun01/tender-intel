@@ -94,8 +94,11 @@ export default function Footer() {
           <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: MUTED_LIGHT, marginBottom: 14 }}>
             Звʼязок
           </div>
-          <a href="mailto:vladlysun01@gmail.com" className="footer-link" style={{ color: "white", fontSize: 13.5, textDecoration: "none" }}>
-            vladlysun01@gmail.com
+          {/* Особистий email навмисно прибраний зі сторінки — тимчасово, до
+              підключення корпоративної пошти. Сторінка /contacts пояснює це
+              й лишається робочою точкою входу для звернень. */}
+          <a href="/contacts" className="footer-link" style={{ color: "white", fontSize: 13.5, textDecoration: "none" }}>
+            Написати нам
           </a>
         </div>
       </div>

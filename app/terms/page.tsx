@@ -81,9 +81,9 @@ export default function TermsPage() {
 
       <h2 style={h2}>8. Контакти й застосовне право</h2>
       <p>
-        Питання щодо цієї оферти — на{" "}
-        <a href="mailto:vladlysun01@gmail.com" style={{ color: "#1F7A4D" }}>vladlysun01@gmail.com</a>. До відносин
-        сторін застосовується законодавство України.
+        Питання щодо цієї оферти — через{" "}
+        <a href="/contacts" style={{ color: "#1F7A4D" }}>сторінку контактів</a>. До відносин сторін застосовується
+        законодавство України.
       </p>
     </LegalPage>
   );

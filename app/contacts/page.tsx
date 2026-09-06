@@ -19,6 +19,8 @@ export default function ContactsPage() {
         технічна підтримка, пропозиції щодо функціоналу, помилка в даних, співпраця.
       </p>
 
+      {/* Контактна пошта тимчасово не вказана — переходимо на корпоративну
+          адресу, актуальна зʼявиться тут найближчим часом. */}
       <div
         style={{
           background: "#F3F3F1",
@@ -27,19 +29,14 @@ export default function ContactsPage() {
           margin: "28px 0",
           display: "flex",
           flexDirection: "column",
-          gap: 14,
+          gap: 6,
         }}
       >
-        <div>
-          <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 4 }}>
-            Email
-          </div>
-          <a href="mailto:vladlysun01@gmail.com" style={{ color: "#1C1B1A", fontSize: 17, fontWeight: 500, textDecoration: "none" }}>
-            vladlysun01@gmail.com
-          </a>
+        <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500 }}>
+          Email
         </div>
-        <div style={{ color: MUTED, fontSize: 13.5 }}>
-          Відповідаємо, як правило, впродовж 1-2 робочих днів.
+        <div style={{ color: MUTED, fontSize: 14.5 }}>
+          Контактна адреса зʼявиться тут найближчим часом — переходимо на корпоративну пошту.
         </div>
       </div>
 
