@@ -133,7 +133,7 @@ export default function CompanyDetailPage() {
               textDecoration: "none",
             }}
           >
-            Реєстраційні дані, суди, борги, санкції (opendatabot) ↗
+            Реєстраційні дані, борги, санкції (opendatabot) ↗
           </a>
           {/* Пряме посилання одразу на результат пошуку за ЄДРПОУ — формат
               підтверджено вручну (?searchQuery=), сервер сам туди достукатись
@@ -155,6 +155,25 @@ export default function CompanyDetailPage() {
             }}
           >
             Перевірити на санкції (реєстр РНБО) ↗
+          </a>
+          {/* Формат теж підтверджено вручну — court.opendatabot.ua/companies/{ЄДРПОУ},
+              навіть простіше за санкції (не query-параметр, а частина шляху). */}
+          <a
+            href={`https://court.opendatabot.ua/companies/${company.edrpou}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: "inline-block",
+              padding: "10px 18px",
+              border: `1px solid ${LINE}`,
+              borderRadius: 100,
+              color: GREEN,
+              fontSize: 13,
+              fontWeight: 500,
+              textDecoration: "none",
+            }}
+          >
+            Судові справи (opendatabot) ↗
           </a>
           {watchStatus !== "done" && watchStatus !== "already" ? (
             <button
