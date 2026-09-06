@@ -135,6 +135,28 @@ export default function CompanyDetailPage() {
           >
             Реєстраційні дані, суди, борги, санкції (opendatabot) ↗
           </a>
+          {/* Пряме посилання на офіційний держреєстр санкцій — homepage, а
+              не глибоке посилання з ЄДРПОУ: сайт держреєстру — SPA за
+              Cloudflare, точний формат пошукового query-параметра не вдалось
+              підтвердити програмно, тож не вгадуємо, щоб не завести на
+              порожню сторінку. */}
+          <a
+            href="https://drs.nsdc.gov.ua/"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: "inline-block",
+              padding: "10px 18px",
+              border: `1px solid ${LINE}`,
+              borderRadius: 100,
+              color: GREEN,
+              fontSize: 13,
+              fontWeight: 500,
+              textDecoration: "none",
+            }}
+          >
+            Перевірити на санкції (реєстр РНБО) ↗
+          </a>
           {watchStatus !== "done" && watchStatus !== "already" ? (
             <button
               onClick={() => setWatchOpen((v) => !v)}
