@@ -19,8 +19,8 @@ export default function ContactsPage() {
         технічна підтримка, пропозиції щодо функціоналу, помилка в даних, співпраця.
       </p>
 
-      {/* Контактна пошта тимчасово не вказана — переходимо на корпоративну
-          адресу, актуальна зʼявиться тут найближчим часом. */}
+      {/* Тимчасова адреса (проєкт ще перейде на власну корпоративну пошту) —
+          явно позначено як тимчасову, щоб не виглядало як помилка. */}
       <div
         style={{
           background: "#F3F3F1",
@@ -35,9 +35,10 @@ export default function ContactsPage() {
         <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500 }}>
           Email
         </div>
-        <div style={{ color: MUTED, fontSize: 14.5 }}>
-          Контактна адреса зʼявиться тут найближчим часом — переходимо на корпоративну пошту.
-        </div>
+        <a href="mailto:teacher_plan_ai@proton.me" style={{ color: "#1C1B1A", fontSize: 17, fontWeight: 500, textDecoration: "none" }}>
+          teacher_plan_ai@proton.me
+        </a>
+        <div style={{ color: MUTED, fontSize: 13 }}>Тимчасова адреса — незабаром перейдемо на власну корпоративну пошту.</div>
       </div>
 
       <p style={{ color: MUTED, fontSize: 14, borderTop: `1px solid ${LINE}`, paddingTop: 20 }}>

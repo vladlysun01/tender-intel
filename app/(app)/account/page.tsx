@@ -286,7 +286,7 @@ export default function AccountPage() {
               )}
               {(!subscription || subscription.status !== "active") && (
                 <div style={{ marginTop: 12, fontSize: 13, color: MUTED }}>
-                  Платних тарифів поки нема в продажу — скоро зʼявляться Pro й Enterprise.
+                  Pro (899 ₴/міс) уже на підході — оплата картою через WayForPay зʼявиться тут найближчим часом.
                 </div>
               )}
             </div>
