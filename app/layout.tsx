@@ -1,9 +1,44 @@
-import type { Viewport } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import Footer from "./Footer";
 
-export const metadata = {
-  title: "TenderIntel — моніторинг держзакупівель",
-  description: "AI-моніторинг тендерів Prozorro з оцінкою шансів на перемогу",
+// Поки немає власного домену — сайт живе на цій адресі Vercel. Якщо
+// підключите кастомний домен, поміняти тільки тут (metadataBase керує
+// абсолютними URL в og:image, canonical тощо для пошукових систем).
+const SITE_URL = "https://tender-intel-blue.vercel.app";
+const SITE_TITLE = "TenderIntel — моніторинг тендерів Prozorro";
+const SITE_DESCRIPTION =
+  "Моніторинг державних закупівель Prozorro в реальному часі: пошук тендерів за категорією і регіоном, аналітика замовників, досьє компаній-конкурентів, радар переторгів, динаміка цін і AI-чернетка тендерної заявки.";
+
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE_TITLE, template: "%s · TenderIntel" },
+  description: SITE_DESCRIPTION,
+  keywords: [
+    "тендери Prozorro",
+    "державні закупівлі",
+    "моніторинг тендерів",
+    "пошук тендерів України",
+    "аналітика держзакупівель",
+    "закупівлі Prozorro",
+    "AI чернетка тендерної заявки",
+    "досьє компанії тендери",
+  ],
+  robots: { index: true, follow: true },
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    locale: "uk_UA",
+    url: SITE_URL,
+    siteName: "TenderIntel",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
 };
 
 // БЕЗ ЦЬОГО мобільний браузер рендерить сторінку як десктоп (~980px) і
@@ -29,9 +64,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           color: "#1C1B1A",
           fontFamily: "'Inter', sans-serif",
           fontWeight: 300,
+          minHeight: "100vh",
+          display: "flex",
+          flexDirection: "column",
         }}
       >
-        {children}
+        <div style={{ flex: 1 }}>{children}</div>
+        <Footer />
       </body>
     </html>
   );

@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabaseClient";
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
 const LINE = "#E4E3DF";
+const GRAY_BG = "#F3F3F1";
 
 function formatMoney(amount: number | null, currency: string | null) {
   if (!amount) return "—";
@@ -16,10 +17,11 @@ type Plan = {
   id: string;
   title: string;
   category: string | null;
+  cpv_code: string | null;
   budget: number | null;
   currency: string | null;
   planned_date: string | null;
-  buyers: { name: string; region: string | null } | null;
+  buyers: { name: string; region: string | null; edrpou: string | null } | null;
 };
 
 const PAGE_SIZE = 50;
@@ -39,6 +41,7 @@ export default function PlansPage() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
     loadPlans();
@@ -50,13 +53,15 @@ export default function PlansPage() {
     const from = page * PAGE_SIZE;
     const { data, count } = await supabase
       .from("procurement_plans")
-      .select("id, title, category, budget, currency, planned_date, buyers(name, region)", { count: "exact" })
+      .select("id, title, category, cpv_code, budget, currency, planned_date, buyers(name, region, edrpou)", { count: "exact" })
       .order("date_published", { ascending: false })
       .range(from, from + PAGE_SIZE - 1);
     setPlans((data as any) ?? []);
     if (count != null) setTotalCount(count);
     setLoading(false);
   }
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
   return (
     <div className="page-pad" style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
@@ -66,6 +71,8 @@ export default function PlansPage() {
       <h1 style={{ fontSize: 32, fontWeight: 500, marginBottom: 8 }}>Заплановані закупівлі</h1>
       <p style={{ color: MUTED, fontSize: 15, marginBottom: 40, maxWidth: 640 }}>
         Наміри замовників ще до офіційної публікації тендеру — можливість побачити можливість раніше за конкурентів.
+        Це ще не сам тендер (у Prozorro в нього немає окремої публічної сторінки) — але натисни на рядок, щоб побачити
+        деталі й перевірити замовника.
       </p>
 
       {loading ? (
@@ -77,40 +84,108 @@ export default function PlansPage() {
       ) : (
         <div>
           {plans.map((p) => (
-            <div
-              key={p.id}
-              className="row-collapse"
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 160px 160px",
-                gap: 16,
-                padding: "20px 0",
-                borderBottom: `1px solid ${LINE}`,
-                alignItems: "center",
-              }}
-            >
-              <div>
-                <div style={{ fontWeight: 500, fontSize: 16 }}>{p.title}</div>
-                <div style={{ color: MUTED, fontSize: 13 }}>
-                  {p.buyers?.name ?? "Невідомий замовник"} · {p.buyers?.region ?? "—"}
-                  {p.category ? ` · ${p.category}` : ""}
+            <div key={p.id} style={{ borderBottom: `1px solid ${LINE}` }}>
+              <div
+                onClick={() => setExpandedId(expandedId === p.id ? null : p.id)}
+                className="row-collapse"
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 160px 160px",
+                  gap: 16,
+                  padding: "20px 0",
+                  alignItems: "center",
+                  cursor: "pointer",
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 500, fontSize: 16 }}>{p.title}</div>
+                  <div style={{ color: MUTED, fontSize: 13 }}>
+                    {p.buyers?.name ?? "Невідомий замовник"} · {p.buyers?.region ?? "—"}
+                    {p.category ? ` · ${p.category}` : ""}
+                  </div>
+                </div>
+                <div style={{ fontWeight: 500 }}>{formatMoney(p.budget, p.currency)}</div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                  <span style={{ fontSize: 13, color: MUTED }}>
+                    {p.planned_date ? new Date(p.planned_date).toLocaleDateString("uk-UA") : "дата не вказана"}
+                  </span>
+                  <span style={{ color: MUTED, fontSize: 12 }}>{expandedId === p.id ? "▲" : "▼"}</span>
                 </div>
               </div>
-              <div style={{ fontWeight: 500 }}>{formatMoney(p.budget, p.currency)}</div>
-              <div style={{ fontSize: 13, color: MUTED }}>
-                {p.planned_date ? new Date(p.planned_date).toLocaleDateString("uk-UA") : "дата не вказана"}
-              </div>
+
+              {expandedId === p.id && (
+                <div style={{ background: GRAY_BG, borderRadius: 12, padding: "20px 24px", marginBottom: 20, fontSize: 13.5 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 16, marginBottom: 16 }}>
+                    <div>
+                      <div style={{ color: MUTED, fontSize: 12, textTransform: "uppercase", marginBottom: 4 }}>Замовник</div>
+                      <div>{p.buyers?.name ?? "—"}</div>
+                    </div>
+                    <div>
+                      <div style={{ color: MUTED, fontSize: 12, textTransform: "uppercase", marginBottom: 4 }}>ЄДРПОУ</div>
+                      <div>{p.buyers?.edrpou ?? "—"}</div>
+                    </div>
+                    <div>
+                      <div style={{ color: MUTED, fontSize: 12, textTransform: "uppercase", marginBottom: 4 }}>Код CPV</div>
+                      <div>{p.cpv_code ?? "—"}</div>
+                    </div>
+                    <div>
+                      <div style={{ color: MUTED, fontSize: 12, textTransform: "uppercase", marginBottom: 4 }}>Орієнтовна дата</div>
+                      <div>{p.planned_date ? new Date(p.planned_date).toLocaleDateString("uk-UA") : "не вказана"}</div>
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    {p.buyers?.edrpou && (
+                      <a
+                        href={`https://opendatabot.ua/c/${p.buyers.edrpou}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          padding: "8px 16px",
+                          border: `1px solid ${LINE}`,
+                          borderRadius: 100,
+                          color: GREEN,
+                          fontSize: 13,
+                          fontWeight: 500,
+                          textDecoration: "none",
+                          background: "white",
+                        }}
+                      >
+                        Дані про замовника (opendatabot) ↗
+                      </a>
+                    )}
+                    {p.buyers?.edrpou && (
+                      <a
+                        href={`https://prozorro.gov.ua/tender/search?edrpou=${p.buyers.edrpou}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          padding: "8px 16px",
+                          border: `1px solid ${LINE}`,
+                          borderRadius: 100,
+                          color: GREEN,
+                          fontSize: 13,
+                          fontWeight: 500,
+                          textDecoration: "none",
+                          background: "white",
+                        }}
+                      >
+                        Усі тендери цього замовника (Prozorro) ↗
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>
       )}
 
       {!loading && totalCount > PAGE_SIZE && (
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "24px 0", flexWrap: "wrap", gap: 12 }}>
+        <div className="pager-wrap">
           <div style={{ color: MUTED, fontSize: 13 }}>
             {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalCount)} з {totalCount.toLocaleString("uk-UA")}
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div className="pager-row" style={{ alignItems: "center" }}>
             <button
               onClick={() => setPage((p) => Math.max(0, p - 1))}
               disabled={page === 0}
@@ -118,6 +193,41 @@ export default function PlansPage() {
             >
               ← Назад
             </button>
+
+            {(() => {
+              const pageButtonStyle = (isActive: boolean): React.CSSProperties => ({
+                width: 36,
+                height: 36,
+                flexShrink: 0,
+                borderRadius: 8,
+                border: `1px solid ${isActive ? GREEN : LINE}`,
+                background: isActive ? GREEN : "white",
+                color: isActive ? "white" : "#1C1B1A",
+                fontSize: 13,
+                fontWeight: 500,
+                cursor: "pointer",
+              });
+              const pageNumbers: (number | "...")[] = [];
+              for (let i = 0; i < totalPages; i++) {
+                if (i === 0 || i === totalPages - 1 || Math.abs(i - page) <= 2) {
+                  pageNumbers.push(i);
+                } else if (pageNumbers[pageNumbers.length - 1] !== "...") {
+                  pageNumbers.push("...");
+                }
+              }
+              return pageNumbers.map((p, idx) =>
+                p === "..." ? (
+                  <span key={`ellipsis-${idx}`} style={{ color: MUTED, padding: "0 4px" }}>
+                    …
+                  </span>
+                ) : (
+                  <button key={p} onClick={() => setPage(p)} style={pageButtonStyle(p === page)}>
+                    {p + 1}
+                  </button>
+                )
+              );
+            })()}
+
             <button
               onClick={() => setPage((p) => p + 1)}
               disabled={(page + 1) * PAGE_SIZE >= totalCount}

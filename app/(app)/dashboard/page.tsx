@@ -439,7 +439,7 @@ export default function DashboardPage() {
         <select
           value={category}
           onChange={(e) => setCategory(e.target.value)}
-          style={selectStyle}
+          style={narrowSelectStyle}
         >
           <option value="">Усі категорії</option>
           {categories.map((c) => (
@@ -450,7 +450,7 @@ export default function DashboardPage() {
         <select
           value={region}
           onChange={(e) => setRegion(e.target.value)}
-          style={selectStyle}
+          style={narrowSelectStyle}
         >
           <option value="">Усі регіони</option>
           {regions.map((r) => (
@@ -1128,11 +1128,11 @@ export default function DashboardPage() {
       )}
 
       {!loading && filteredCount > 0 && (
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "24px 0", flexWrap: "wrap", gap: 12 }}>
+        <div className="pager-wrap">
           <div style={{ color: MUTED, fontSize: 13 }}>
             {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, filteredCount)} з {filteredCount.toLocaleString("uk-UA")}
           </div>
-          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <div className="pager-row" style={{ alignItems: "center" }}>
             <button
               onClick={() => setPage((p) => Math.max(0, p - 1))}
               disabled={page === 0}
@@ -1261,4 +1261,17 @@ const selectStyle: React.CSSProperties = {
   fontSize: 14,
   color: "#1C1B1A",
   background: "white",
+};
+
+// Назви категорій CPV бувають дуже довгими — без обмеження ширини <select>
+// сам розтягується під найдовший <option> і вилазить за екран (на мобільному
+// виглядало як суцільна лінія без правої межі поля). Значення, що не влізло,
+// просто обрізається "…" — повний текст лишається в самому випадному списку.
+const narrowSelectStyle: React.CSSProperties = {
+  ...selectStyle,
+  maxWidth: "100%",
+  width: 220,
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
 };

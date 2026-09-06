@@ -5,6 +5,8 @@ import { supabase } from "@/lib/supabaseClient";
 import {
   LineChart,
   Line,
+  BarChart,
+  Bar,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -65,9 +67,18 @@ export default function TrendsPage() {
         TenderIntel · динаміка цін
       </div>
       <h1 style={{ fontSize: 32, fontWeight: 500, marginBottom: 8 }}>Динаміка цін по категорії</h1>
-      <p style={{ color: MUTED, fontSize: 15, marginBottom: 32, maxWidth: 640 }}>
+      <p style={{ color: MUTED, fontSize: 15, marginBottom: 16, maxWidth: 640 }}>
         Як змінювалась середня очікувана вартість тендерів у обраній категорії по місяцях.
       </p>
+      <div style={{ background: "#F3F3F1", borderRadius: 10, padding: "14px 18px", marginBottom: 32, maxWidth: 640, fontSize: 13, color: MUTED, lineHeight: 1.6 }}>
+        <b style={{ color: "#1C1B1A" }}>Як це рахується:</b> для кожного місяця беремо середнє значення поля "очікувана
+        вартість" (estimated_value) усіх тендерів цієї категорії, опублікованих того місяця. Це вартість <b>усього лоту</b>
+        цілком (наприклад, партії з 500 упаковок паперу за раз), а не ціна за одну штуку/одиницю товару — Prozorro не
+        завжди публікує кількість і ціну за одиницю в машинозчитуваному вигляді, тому порахувати "ціну за штуку" по всій
+        категорії ще не можемо. Тому стрибки графіка можуть означати як зміну ринкової ціни, так і зміну типового обсягу
+        закупівлі (більші або менші лоти того місяця). Нижче — окремо кількість тендерів по місяцях, щоб було видно, чи
+        стрибок вартості повʼязаний зі сплеском активності замовників.
+      </div>
 
       <select
         value={category}
@@ -97,26 +108,44 @@ export default function TrendsPage() {
       ) : formattedTrend.length < 2 ? (
         <div style={{ color: MUTED }}>Замало даних по цій категорії для графіка (потрібно 2+ місяці з тендерами).</div>
       ) : (
-        <div style={{ width: "100%", height: 400 }}>
-          <ResponsiveContainer>
-            <LineChart data={formattedTrend} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke={LINE_COLOR} vertical={false} />
-              <XAxis dataKey="monthLabel" stroke={MUTED} fontSize={12} />
-              <YAxis
-                stroke={MUTED}
-                fontSize={12}
-                tickFormatter={(v) => new Intl.NumberFormat("uk-UA", { notation: "compact" }).format(v)}
-              />
-              <Tooltip
-                formatter={(value: any, name: string) =>
-                  name === "avg_value" ? [new Intl.NumberFormat("uk-UA").format(value) + " грн", "Сер. вартість"] : [value, "К-сть тендерів"]
-                }
-                labelStyle={{ color: "#1C1B1A" }}
-              />
-              <Line type="monotone" dataKey="avg_value" stroke={GREEN} strokeWidth={2} dot={{ r: 3 }} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+        <>
+          <div style={{ fontSize: 13, fontWeight: 500, color: "#1C1B1A", marginBottom: 12 }}>
+            Середня вартість лоту, ₴
+          </div>
+          <div style={{ width: "100%", height: 340 }}>
+            <ResponsiveContainer>
+              <LineChart data={formattedTrend} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke={LINE_COLOR} vertical={false} />
+                <XAxis dataKey="monthLabel" stroke={MUTED} fontSize={12} />
+                <YAxis
+                  stroke={MUTED}
+                  fontSize={12}
+                  tickFormatter={(v) => new Intl.NumberFormat("uk-UA", { notation: "compact" }).format(v)}
+                />
+                <Tooltip
+                  formatter={(value: any) => [new Intl.NumberFormat("uk-UA").format(value) + " грн", "Сер. вартість лоту"]}
+                  labelStyle={{ color: "#1C1B1A" }}
+                />
+                <Line type="monotone" dataKey="avg_value" stroke={GREEN} strokeWidth={2} dot={{ r: 3 }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div style={{ fontSize: 13, fontWeight: 500, color: "#1C1B1A", margin: "40px 0 12px" }}>
+            Кількість опублікованих тендерів
+          </div>
+          <div style={{ width: "100%", height: 220 }}>
+            <ResponsiveContainer>
+              <BarChart data={formattedTrend} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke={LINE_COLOR} vertical={false} />
+                <XAxis dataKey="monthLabel" stroke={MUTED} fontSize={12} />
+                <YAxis stroke={MUTED} fontSize={12} allowDecimals={false} />
+                <Tooltip formatter={(value: any) => [value, "Тендерів опубліковано"]} labelStyle={{ color: "#1C1B1A" }} />
+                <Bar dataKey="tender_count" fill="#3FAE7A" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </>
       )}
     </div>
   );

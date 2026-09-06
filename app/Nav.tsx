@@ -50,25 +50,32 @@ export default function Nav({ userEmail }: { userEmail?: string | null }) {
       }}
     >
       {/* 8 пунктів меню + email + вихід не влазять на телефон — на вузьких
-          екранах ховаємо посилання за гамбургером замість того, щоб вони
-          переносились некерованим "стовпчиком" по всій ширині. */}
+          екранах ховаємо посилання й email/"Вийти" за гамбургером у правому
+          верхньому кутку, а не даємо їм маячіти зверху поруч з логотипом. */}
       <style>{`
         .nav-row { display: flex; align-items: center; gap: 32px; }
         .nav-links { display: flex; gap: 22px; flex-wrap: wrap; flex: 1; }
         .nav-toggle { display: none; }
         .nav-user { display: flex; align-items: center; gap: 14px; }
+        .nav-logout-mobile { display: none; }
         @media (max-width: 720px) {
           .nav-row { gap: 12px; }
           .nav-links { display: none; }
-          .nav-toggle { display: flex; }
+          .nav-toggle { display: flex; margin-left: auto; }
+          .nav-user { display: none; }
           .nav-links.open {
             display: flex; flex-direction: column; gap: 4px;
             position: absolute; left: 0; right: 0; top: 100%;
             background: #FFFFFF; border-bottom: 1px solid ${LINE};
             padding: 12px 32px 20px;
           }
-          .nav-links.open a { padding: 8px 0; }
-          .nav-user span { display: none; }
+          .nav-links.open a, .nav-links.open .nav-logout-mobile { padding: 8px 0; }
+          .nav-links.open .nav-logout-mobile {
+            display: block;
+            border-top: 1px solid ${LINE};
+            margin-top: 8px;
+            padding-top: 14px;
+          }
         }
       `}</style>
       <div className="nav-row">
@@ -101,6 +108,29 @@ export default function Nav({ userEmail }: { userEmail?: string | null }) {
               {l.label}
             </a>
           ))}
+
+          {/* Тільки в мобільному випадному меню — на десктопі email+вихід
+              уже показані праворуч у .nav-user, дублювати не треба. */}
+          {userEmail && (
+            <button
+              className="nav-logout-mobile"
+              onClick={() => {
+                setMobileOpen(false);
+                handleLogout();
+              }}
+              style={{
+                background: "none",
+                border: "none",
+                textAlign: "left",
+                color: MUTED,
+                fontSize: 14,
+                fontFamily: "'Inter', sans-serif",
+                cursor: "pointer",
+              }}
+            >
+              {userEmail} · Вийти
+            </button>
+          )}
         </div>
 
         <button

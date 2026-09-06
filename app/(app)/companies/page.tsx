@@ -370,11 +370,11 @@ export default function CompaniesPage() {
       )}
 
       {!loading && totalCount > PAGE_SIZE && (
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "24px 0", flexWrap: "wrap", gap: 12 }}>
+        <div className="pager-wrap">
           <div style={{ color: MUTED, fontSize: 13 }}>
             {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalCount)} з {totalCount.toLocaleString("uk-UA")}
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div className="pager-row" style={{ alignItems: "center" }}>
             <button
               onClick={() => setPage((p) => Math.max(0, p - 1))}
               disabled={page === 0}
@@ -382,6 +382,42 @@ export default function CompaniesPage() {
             >
               ← Назад
             </button>
+
+            {(() => {
+              const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+              const pageButtonStyle = (isActive: boolean): React.CSSProperties => ({
+                width: 36,
+                height: 36,
+                flexShrink: 0,
+                borderRadius: 8,
+                border: `1px solid ${isActive ? GREEN : LINE}`,
+                background: isActive ? GREEN : "white",
+                color: isActive ? "white" : "#1C1B1A",
+                fontSize: 13,
+                fontWeight: 500,
+                cursor: "pointer",
+              });
+              const pageNumbers: (number | "...")[] = [];
+              for (let i = 0; i < totalPages; i++) {
+                if (i === 0 || i === totalPages - 1 || Math.abs(i - page) <= 2) {
+                  pageNumbers.push(i);
+                } else if (pageNumbers[pageNumbers.length - 1] !== "...") {
+                  pageNumbers.push("...");
+                }
+              }
+              return pageNumbers.map((p, idx) =>
+                p === "..." ? (
+                  <span key={`ellipsis-${idx}`} style={{ color: MUTED, padding: "0 4px" }}>
+                    …
+                  </span>
+                ) : (
+                  <button key={p} onClick={() => setPage(p)} style={pageButtonStyle(p === page)}>
+                    {p + 1}
+                  </button>
+                )
+              );
+            })()}
+
             <button
               onClick={() => setPage((p) => p + 1)}
               disabled={(page + 1) * PAGE_SIZE >= totalCount}

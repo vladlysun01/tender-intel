@@ -9,6 +9,30 @@
  * прямо в коді компонента (gridTemplateColumns: "repeat(auto-fit, ...)"),
  * їм ці класи не потрібні.
  */
+/**
+ * Пагінація (Назад / 1 2 3 … N / Далі) — на десктопі один flex-рядок
+ * з justify-content:space-between, на вузькому екрані кнопки просто не
+ * влазили і "Далі" переносилась на другий рядок. Рішення: рахунок
+ * "X–Y з Z" завжди своїм рядком зверху (.pager-wrap — стовпчик), а самі
+ * кнопки — один рядок, що горизонтально скролиться замість переносу.
+ */
+.pager-wrap {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 24px 0;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.pager-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
+}
+
 @media (max-width: 640px) {
   .page-pad {
     padding-left: 16px !important;

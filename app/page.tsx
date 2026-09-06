@@ -12,6 +12,60 @@ const GREEN = "#1F7A4D";
 const GREEN_LIGHT = "#3FAE7A";
 const LINE = "#E4E3DF";
 
+const FEATURE_GROUPS: { group: string; items: { n: string; d: string }[] }[] = [
+  {
+    group: "Знайти",
+    items: [
+      { n: "Пошук і фільтри", d: "Категорія, регіон, мінімальна сума, ключове слово в назві — і фільтр \"лише дійсні\", щоб не гортати завершені тендери." },
+      { n: "Плани закупівель", d: "Наміри замовників ще ДО офіційної публікації тендеру — окремий Prozorro-реєстр, який мало хто дивиться." },
+      { n: "Радар переторгів", d: "Пари замовник + категорія, де закупівлі повторюються регулярно — і термін наступної вже настав чи наближається." },
+      { n: "Email-сповіщення", d: "Миттєво або тижневим дайджестом на пошту — нові тендери саме за твоїми фільтрами, без ручного гортання щодня." },
+    ],
+  },
+  {
+    group: "Оцінити",
+    items: [
+      { n: "Fit Score", d: "Оцінка шансів на перемогу для кожного тендеру — на основі історії твоїх виграшів у цій категорії й конкуренції." },
+      { n: "Рекомендована ціна", d: "Скільки типово пропонують переможці в цій категорії — орієнтир для власної ставки, а не здогадка навмання." },
+      { n: "Досьє компанії", d: "Топ-категорії, улюблені замовники, типова знижка кожного конкурента — і порівняння з середнім по категорії." },
+      { n: "Динаміка цін", d: "Як змінюється середня вартість тендерів у категорії по місяцях, і скільки їх взагалі публікується." },
+      { n: "Аналітика замовника", d: "Скільки переможців було, середня знижка, ознаки \"закритого під одного постачальника\" тендеру." },
+    ],
+  },
+  {
+    group: "Підготуватись",
+    items: [
+      { n: "AI-чернетка заявки", d: "AI читає технічне завдання тендеру (включно зі сканованими PDF) і одразу генерує чернетку технічної пропозиції." },
+      { n: "AI-чат по тендеру", d: "Постав запитання про умови тендеру природною мовою — AI відповість на основі реальних документів закупівлі." },
+      { n: "Калькулятор прибутку", d: "\"Виграв\" ще не значить \"заробив\": податки, логістика, банківська гарантія і резерв на штрафи — рахуємо чистими." },
+      { n: "Особистий кабінет", d: "Збережені тендери й історія всіх AI-чернеток в одному місці — не загубиш, що вже дивився." },
+    ],
+  },
+];
+
+const FAQ = [
+  {
+    q: "Що таке TenderIntel?",
+    a: "TenderIntel — сервіс моніторингу й аналітики державних закупівель Prozorro. Він читає відкрите API Prozorro, фільтрує тендери за категорією, регіоном і сумою, рахує аналітику замовників і компаній-конкурентів, прогнозує повторні закупівлі та готує AI-чернетку заявки.",
+  },
+  {
+    q: "Чи безкоштовний TenderIntel?",
+    a: "Так, тариф Basic — повністю безкоштовний і включає пошук тендерів, аналітику, радар переторгів, тренди цін і калькулятор рентабельності. Платні тарифи Pro й Enterprise (розширені ліміти, API-доступ) готуються до запуску.",
+  },
+  {
+    q: "Звідки беруться дані про тендери?",
+    a: "З офіційного публічного API Prozorro (public-api.prozorro.gov.ua) — того самого державного реєстру закупівель, що й на prozorro.gov.ua. TenderIntel не є першоджерелом даних, лише зручнішим інтерфейсом і аналітикою над ними.",
+  },
+  {
+    q: "Що таке Fit Score?",
+    a: "Fit Score — оцінка шансів компанії на перемогу в конкретному тендері, розрахована на основі історії її перемог у цій категорії й типової конкуренції на подібних закупівлях. Це статистичний орієнтир, а не гарантія результату.",
+  },
+  {
+    q: "Чи можна автоматично готувати заявку на тендер через AI?",
+    a: "TenderIntel генерує AI-чернетку технічної пропозиції на основі документів тендеру — це чернетка для економії часу, яку варто перевірити й доопрацювати перед подачею, а не готовий до відправки документ.",
+  },
+];
+
 export default function LandingPage() {
   const [tenderCount, setTenderCount] = useState<number | null>(null);
 
@@ -22,10 +76,51 @@ export default function LandingPage() {
       .then(({ count }) => setTenderCount(count ?? null));
   }, []);
 
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        name: "TenderIntel",
+        applicationCategory: "BusinessApplication",
+        operatingSystem: "Web",
+        description:
+          "Моніторинг та AI-аналітика державних закупівель Prozorro: пошук тендерів, аналітика замовників і компаній, радар переторгів, динаміка цін, AI-чернетка заявки.",
+        offers: { "@type": "Offer", price: "0", priceCurrency: "UAH" },
+        url: "https://tender-intel-blue.vercel.app",
+      },
+      {
+        "@type": "FAQPage",
+        mainEntity: FAQ.map((f) => ({
+          "@type": "Question",
+          name: f.q,
+          acceptedAnswer: { "@type": "Answer", text: f.a },
+        })),
+      },
+    ],
+  };
+
   return (
     <div>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+
+      {/* На вузькому екрані кнопка "Відкрити застосунок" (довгий текст,
+          padding 12/26) розтягувалась на два рядки й виглядала непропорційно
+          великою поруч з логотипом — тому окремі компактні стилі для мобілки. */}
+      <style>{`
+        .landing-cta { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+        .landing-cta .cta-short { display: none; }
+        @media (max-width: 480px) {
+          .landing-nav { padding: 14px 20px !important; }
+          .landing-cta { padding: 9px 16px !important; font-size: 13px !important; }
+          .landing-cta .cta-full { display: none; }
+          .landing-cta .cta-short { display: inline; }
+        }
+      `}</style>
+
       {/* NAV — окрема, без посилань всередину застосунку, лише CTA */}
       <nav
+        className="landing-nav"
         style={{
           position: "sticky",
           top: 0,
@@ -42,6 +137,7 @@ export default function LandingPage() {
         <span style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 19 }}>TenderIntel</span>
         <a
           href="/dashboard"
+          className="landing-cta"
           style={{
             background: BLACK,
             color: WHITE,
@@ -52,12 +148,14 @@ export default function LandingPage() {
             textDecoration: "none",
           }}
         >
-          Відкрити застосунок →
+          <span className="cta-full">Відкрити застосунок</span>
+          <span className="cta-short">Застосунок</span>
+          <span>→</span>
         </a>
       </nav>
 
       {/* HERO */}
-      <div style={{ padding: "110px 32px 70px", maxWidth: 1100, margin: "0 auto" }}>
+      <div className="page-pad" style={{ padding: "110px 32px 70px", maxWidth: 1100, margin: "0 auto" }}>
         <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 26 }}>
           Моніторинг держзакупівель Prozorro
         </div>
@@ -74,9 +172,10 @@ export default function LandingPage() {
         >
           Тендер, який ти шукав, вже опубліковано.
         </h1>
-        <p style={{ marginTop: 24, fontSize: 19, color: MUTED, maxWidth: 540, lineHeight: 1.7, fontWeight: 300 }}>
-          TenderIntel читає Prozorro за тебе — і показує лише те, що варте твоєї уваги: нові тендери,
-          аналітику замовників, досьє конкурентів і AI-чернетку заявки.
+        <p style={{ marginTop: 24, fontSize: 19, color: MUTED, maxWidth: 560, lineHeight: 1.7, fontWeight: 300 }}>
+          TenderIntel щодня читає всі тендери Prozorro за тебе — і показує лише те, що варте твоєї уваги: нові
+          закупівлі за твоїми фільтрами, аналітику замовників і конкурентів, прогноз переторгів, оцінку шансів на
+          перемогу (Fit Score) і готову AI-чернетку заявки.
         </p>
         <div style={{ marginTop: 34, display: "flex", gap: 24, alignItems: "center" }}>
           <a
@@ -98,7 +197,7 @@ export default function LandingPage() {
       </div>
 
       {/* СІРА СЕКЦІЯ */}
-      <section style={{ background: GRAY_100, borderTop: `1px solid ${LINE}`, padding: "100px 32px" }}>
+      <section className="page-pad" style={{ background: GRAY_100, borderTop: `1px solid ${LINE}`, padding: "100px 32px" }}>
         <div style={{ maxWidth: 1100, margin: "0 auto", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 40 }}>
           <div>
             <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
@@ -111,14 +210,45 @@ export default function LandingPage() {
             </div>
           </div>
           <p style={{ fontSize: 17, color: MUTED, lineHeight: 1.75, fontWeight: 300, marginTop: 4 }}>
-            Кожного дня на Prozorro публікуються тисячі тендерів. Фільтруй за категорією, регіоном і бюджетом,
-            шукай за ключовим словом і зберігай найцікавіші в обране — залишається тільки те, що дійсно варте заявки.
+            Щодня на Prozorro публікуються тисячі нових тендерів державних закупівель. TenderIntel фільтрує їх за
+            категорією (CPV), регіоном і бюджетом, шукає за ключовим словом у назві й дозволяє зберігати найцікавіші в
+            обране — залишається тільки те, що дійсно варте заявки. Підпишись на email-сповіщення за своїми фільтрами
+            і дізнавайся про нові тендери держзакупівель першим, а не через тиждень після дедлайну.
           </p>
+        </div>
+      </section>
+
+      {/* ПОВНИЙ ФУНКЦІОНАЛ */}
+      <section className="page-pad" style={{ padding: "100px 32px" }}>
+        <div style={{ maxWidth: 1100, margin: "0 auto" }}>
+          <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
+            Що вміє TenderIntel
+          </div>
+          <h2 style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(26px, 3.5vw, 40px)", marginBottom: 56, maxWidth: 720 }}>
+            Від пошуку тендеру до готової заявки — в одному сервісі
+          </h2>
+
+          {FEATURE_GROUPS.map((g) => (
+            <div key={g.group} style={{ marginBottom: 48 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: "#1C1B1A", marginBottom: 20, paddingBottom: 12, borderBottom: `2px solid ${GREEN}`, display: "inline-block" }}>
+                {g.group}
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 24 }}>
+                {g.items.map((f) => (
+                  <div key={f.n}>
+                    <div style={{ fontWeight: 500, fontSize: 16, marginBottom: 8 }}>{f.n}</div>
+                    <div style={{ color: MUTED, fontSize: 14, lineHeight: 1.65 }}>{f.d}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 
       {/* ЧОРНА СЕКЦІЯ */}
       <section
+        className="page-pad"
         style={{
           background: `radial-gradient(ellipse 900px 500px at 20% 20%, #0F3A26 0%, transparent 60%),
                        radial-gradient(ellipse 700px 500px at 85% 80%, #12291E 0%, transparent 60%), ${BLACK}`,
@@ -158,7 +288,7 @@ export default function LandingPage() {
       </section>
 
       {/* СІРА СЕКЦІЯ 2 — AI-диференціатор */}
-      <section style={{ background: GRAY_100, padding: "100px 32px" }}>
+      <section className="page-pad" style={{ background: GRAY_100, padding: "100px 32px" }}>
         <div style={{ maxWidth: 1100, margin: "0 auto" }}>
           <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
             Розділ другий
@@ -192,9 +322,30 @@ export default function LandingPage() {
             >
               <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 20, marginBottom: 12 }}>Ми готуємо заявку</div>
               <div style={{ color: MUTED, fontSize: 15, lineHeight: 1.6 }}>
-                AI читає технічне завдання тендеру і одразу генерує чернетку технічної пропозиції.
+                AI читає технічне завдання тендеру (навіть скановані PDF) і одразу генерує чернетку технічної
+                пропозиції, а в чаті відповідає на запитання про умови закупівлі.
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ — для SEO і швидких відповідей на типові запитання */}
+      <section className="page-pad" style={{ padding: "100px 32px" }}>
+        <div style={{ maxWidth: 760, margin: "0 auto" }}>
+          <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
+            Питання, які нам ставлять
+          </div>
+          <h2 style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(24px, 3vw, 32px)", marginBottom: 40 }}>
+            Часті запитання
+          </h2>
+          <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
+            {FAQ.map((f, i) => (
+              <div key={i} style={{ borderBottom: `1px solid ${LINE}`, padding: "24px 0" }}>
+                <div style={{ fontWeight: 500, fontSize: 16.5, marginBottom: 10 }}>{f.q}</div>
+                <div style={{ color: MUTED, fontSize: 15, lineHeight: 1.7 }}>{f.a}</div>
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -227,10 +378,6 @@ export default function LandingPage() {
           </a>
         </div>
       </section>
-
-      <footer style={{ padding: "32px", borderTop: `1px solid ${LINE}`, color: MUTED, fontSize: 13, textAlign: "center", background: GRAY_100 }}>
-        TenderIntel · дані Prozorro, оновлення в реальному часі
-      </footer>
     </div>
   );
 }

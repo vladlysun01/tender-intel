@@ -32,6 +32,11 @@ export default function AccountPage() {
   const [expandedDraft, setExpandedDraft] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Email/назва компанії/тариф — довідкова інформація, не те, заради чого
+  // клієнт заходить у кабінет щодня. Ховаємо за розгортанням, щоб перше, що
+  // видно на екрані, було корисне: збережені тендери й AI-чернетки.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
   useEffect(() => {
     loadAll();
   }, []);
@@ -110,73 +115,6 @@ export default function AccountPage() {
       </div>
       <h1 style={{ fontSize: 32, fontWeight: 500, marginBottom: 40 }}>Мій кабінет</h1>
 
-      {/* Профіль і тариф */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 20, marginBottom: 48 }}>
-        <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px" }}>
-          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
-            Профіль
-          </div>
-          <div style={{ fontSize: 13, color: MUTED, marginBottom: 4 }}>Email</div>
-          <div style={{ fontSize: 15, marginBottom: 16 }}>{email}</div>
-          <div style={{ fontSize: 13, color: MUTED, marginBottom: 4 }}>Назва компанії</div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <input
-              value={companyName}
-              onChange={(e) => setCompanyName(e.target.value)}
-              placeholder="Не вказано"
-              style={{
-                flex: 1,
-                padding: "8px 12px",
-                border: `1px solid ${LINE}`,
-                borderRadius: 8,
-                fontFamily: "'Inter', sans-serif",
-                fontSize: 14,
-              }}
-            />
-            {companyName !== companyNameSaved && (
-              <button
-                onClick={saveProfile}
-                disabled={savingProfile}
-                style={{
-                  background: GREEN,
-                  color: "white",
-                  border: "none",
-                  borderRadius: 8,
-                  padding: "8px 16px",
-                  fontSize: 13,
-                  fontWeight: 500,
-                  cursor: "pointer",
-                }}
-              >
-                {savingProfile ? "..." : "Зберегти"}
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px" }}>
-          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
-            Тариф
-          </div>
-          <div style={{ fontWeight: 500, fontSize: 22, marginBottom: 6 }}>
-            {TIER_LABELS[subscription?.plan] ?? "Basic"}
-          </div>
-          <div style={{ fontSize: 13, color: MUTED, marginBottom: 4 }}>
-            {subscription?.status === "active" ? "Активна підписка" : "Безкоштовний тариф"}
-          </div>
-          {subscription?.current_period_end && (
-            <div style={{ fontSize: 13, color: MUTED }}>
-              Діє до {new Date(subscription.current_period_end).toLocaleDateString("uk-UA")}
-            </div>
-          )}
-          {(!subscription || subscription.status !== "active") && (
-            <div style={{ marginTop: 12, fontSize: 13, color: MUTED }}>
-              Платних тарифів поки нема в продажу — скоро зʼявляться Pro й Enterprise.
-            </div>
-          )}
-        </div>
-      </div>
-
       {/* Збережені тендери */}
       <div style={{ marginBottom: 48 }}>
         <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
@@ -224,7 +162,7 @@ export default function AccountPage() {
       </div>
 
       {/* AI-чернетки */}
-      <div>
+      <div style={{ marginBottom: 48 }}>
         <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
           Мої AI-чернетки {drafts.length > 0 ? `(${drafts.length})` : ""}
         </div>
@@ -262,6 +200,96 @@ export default function AccountPage() {
                 )}
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      {/* Профіль і тариф — довідкова інформація, згорнута за замовчуванням */}
+      <div style={{ borderTop: `1px solid ${LINE}`, paddingTop: 20 }}>
+        <button
+          onClick={() => setSettingsOpen((v) => !v)}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            background: "none",
+            border: "none",
+            cursor: "pointer",
+            padding: 0,
+            fontSize: 13,
+            fontWeight: 500,
+            color: MUTED,
+            fontFamily: "'Inter', sans-serif",
+          }}
+        >
+          Профіль і тариф ({email}) {settingsOpen ? "▲" : "▼"}
+        </button>
+
+        {settingsOpen && (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 20, marginTop: 20 }}>
+            <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px" }}>
+              <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+                Профіль
+              </div>
+              <div style={{ fontSize: 13, color: MUTED, marginBottom: 4 }}>Email</div>
+              <div style={{ fontSize: 15, marginBottom: 16 }}>{email}</div>
+              <div style={{ fontSize: 13, color: MUTED, marginBottom: 4 }}>Назва компанії</div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <input
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  placeholder="Не вказано"
+                  style={{
+                    flex: 1,
+                    padding: "8px 12px",
+                    border: `1px solid ${LINE}`,
+                    borderRadius: 8,
+                    fontFamily: "'Inter', sans-serif",
+                    fontSize: 14,
+                  }}
+                />
+                {companyName !== companyNameSaved && (
+                  <button
+                    onClick={saveProfile}
+                    disabled={savingProfile}
+                    style={{
+                      background: GREEN,
+                      color: "white",
+                      border: "none",
+                      borderRadius: 8,
+                      padding: "8px 16px",
+                      fontSize: 13,
+                      fontWeight: 500,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {savingProfile ? "..." : "Зберегти"}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px" }}>
+              <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+                Тариф
+              </div>
+              <div style={{ fontWeight: 500, fontSize: 22, marginBottom: 6 }}>
+                {TIER_LABELS[subscription?.plan] ?? "Basic"}
+              </div>
+              <div style={{ fontSize: 13, color: MUTED, marginBottom: 4 }}>
+                {subscription?.status === "active" ? "Активна підписка" : "Безкоштовний тариф"}
+              </div>
+              {subscription?.current_period_end && (
+                <div style={{ fontSize: 13, color: MUTED }}>
+                  Діє до {new Date(subscription.current_period_end).toLocaleDateString("uk-UA")}
+                </div>
+              )}
+              {(!subscription || subscription.status !== "active") && (
+                <div style={{ marginTop: 12, fontSize: 13, color: MUTED }}>
+                  Платних тарифів поки нема в продажу — скоро зʼявляться Pro й Enterprise.
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
