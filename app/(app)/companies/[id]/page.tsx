@@ -85,7 +85,7 @@ export default function CompanyDetailPage() {
 
   if (loading) {
     return (
-      <div style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
+      <div className="page-pad" style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
         Завантаження...
       </div>
     );
@@ -93,14 +93,14 @@ export default function CompanyDetailPage() {
 
   if (!company) {
     return (
-      <div style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
+      <div className="page-pad" style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
         Компанію не знайдено.
       </div>
     );
   }
 
   return (
-    <div style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
+    <div className="page-pad" style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
       <Link href="/companies" style={{ color: GREEN, fontSize: 13, textDecoration: "none" }}>
         ← Назад до компаній
       </Link>
@@ -236,7 +236,7 @@ export default function CompanyDetailPage() {
 
       {dossier && (
         <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px", marginBottom: 32 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 24 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 24 }}>
             <div>
               <div style={{ fontWeight: 100, fontSize: 32 }}>{dossier.total_wins ?? company.total_wins}</div>
               <div style={{ color: MUTED, fontSize: 12 }}>перемог всього</div>
@@ -262,7 +262,7 @@ export default function CompanyDetailPage() {
               <div style={{ fontSize: 12, color: MUTED, marginBottom: 14 }}>
                 Порівняння з середнім по категорії "{dossier.top_category}" ({benchmark.win_count} перемог всього, {benchmark.unique_winners} різних компаній)
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "160px 1fr 1fr", gap: 16, alignItems: "center" }}>
+              <div className="row-collapse" style={{ display: "grid", gridTemplateColumns: "160px 1fr 1fr", gap: 16, alignItems: "center" }}>
                 <div />
                 <div style={{ fontSize: 12, color: MUTED, textTransform: "uppercase" }}>{company.name}</div>
                 <div style={{ fontSize: 12, color: MUTED, textTransform: "uppercase" }}>Середнє по категорії</div>

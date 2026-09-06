@@ -85,7 +85,7 @@ function CalculatorContent() {
   }
 
   return (
-    <div style={{ maxWidth: 820, margin: "0 auto", padding: "60px 32px" }}>
+    <div className="page-pad" style={{ maxWidth: 820, margin: "0 auto", padding: "60px 32px" }}>
       <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         TenderIntel · калькулятор
       </div>
@@ -109,7 +109,7 @@ function CalculatorContent() {
         <label style={labelStyle}>Собівартість — статті витрат</label>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {costItems.map((item) => (
-            <div key={item.id} style={{ display: "flex", gap: 8 }}>
+            <div key={item.id} className="cost-row" style={{ display: "flex", gap: 8 }}>
               <input
                 style={{ ...inputStyle, flex: 2 }}
                 value={item.label}
@@ -159,7 +159,7 @@ function CalculatorContent() {
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 20, marginBottom: 12 }}>
         <div>
           <label style={labelStyle}>Логістика (% від ставки)</label>
           <input style={inputStyle} value={logisticsPct} onChange={(e) => setLogisticsPct(e.target.value)} />
@@ -228,7 +228,7 @@ function CalculatorContent() {
 
 export default function CalculatorPage() {
   return (
-    <Suspense fallback={<div style={{ maxWidth: 820, margin: "0 auto", padding: "60px 32px", color: MUTED }}>Завантаження...</div>}>
+    <Suspense fallback={<div className="page-pad" style={{ maxWidth: 820, margin: "0 auto", padding: "60px 32px", color: MUTED }}>Завантаження...</div>}>
       <CalculatorContent />
     </Suspense>
   );

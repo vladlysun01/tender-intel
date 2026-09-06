@@ -175,7 +175,7 @@ export default function TenderDetailPage() {
 
   if (loading) {
     return (
-      <div style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
+      <div className="page-pad" style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
         Завантаження...
       </div>
     );
@@ -183,7 +183,7 @@ export default function TenderDetailPage() {
 
   if (!tender) {
     return (
-      <div style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
+      <div className="page-pad" style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
         Тендер не знайдено.
       </div>
     );
@@ -207,7 +207,7 @@ export default function TenderDetailPage() {
   }));
 
   return (
-    <div style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
+    <div className="page-pad" style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
       <Link href="/dashboard" style={{ color: GREEN, fontSize: 13, textDecoration: "none" }}>
         ← Назад до тендерів
       </Link>
@@ -443,7 +443,7 @@ export default function TenderDetailPage() {
               <div style={{ fontWeight: 600, fontSize: 22 }}>{analytics.win_score}</div>
               <div style={{ fontSize: 9, color: MUTED, textTransform: "uppercase" }}>Win Score</div>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 24, flex: 1 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 24, flex: 1 }}>
               <div>
                 <div style={{ fontWeight: 100, fontSize: 28 }}>{analytics.total_tenders}</div>
                 <div style={{ color: MUTED, fontSize: 12 }}>тендерів всього</div>

@@ -97,21 +97,21 @@ export default function AccountPage() {
 
   if (loading) {
     return (
-      <div style={{ maxWidth: 900, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
+      <div className="page-pad" style={{ maxWidth: 900, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
         Завантаження...
       </div>
     );
   }
 
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", padding: "60px 32px" }}>
+    <div className="page-pad" style={{ maxWidth: 900, margin: "0 auto", padding: "60px 32px" }}>
       <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         TenderIntel · особистий кабінет
       </div>
       <h1 style={{ fontSize: 32, fontWeight: 500, marginBottom: 40 }}>Мій кабінет</h1>
 
       {/* Профіль і тариф */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 48 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 20, marginBottom: 48 }}>
         <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px" }}>
           <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
             Профіль

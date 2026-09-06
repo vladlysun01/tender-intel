@@ -99,7 +99,7 @@ export default function LandingPage() {
 
       {/* СІРА СЕКЦІЯ */}
       <section style={{ background: GRAY_100, borderTop: `1px solid ${LINE}`, padding: "100px 32px" }}>
-        <div style={{ maxWidth: 1100, margin: "0 auto", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 80 }}>
+        <div style={{ maxWidth: 1100, margin: "0 auto", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 40 }}>
           <div>
             <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
               Розділ перший
@@ -133,7 +133,7 @@ export default function LandingPage() {
           <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(26px, 4vw, 42px)", marginBottom: 60, color: WHITE }}>
             Аналітика на реальній історії тендерів, не здогадки
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 24 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 24 }}>
             {[
               { n: "Аналітика замовника", d: "скільки переможців, середня знижка, ознаки \"закритого\" тендеру" },
               { n: "Досьє компанії", d: "топ-категорії, улюблені замовники, типова знижка кожного конкурента" },
@@ -166,7 +166,7 @@ export default function LandingPage() {
           <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(26px, 3.5vw, 38px)", marginBottom: 40, maxWidth: 640 }}>
             AI-чернетка заявки — крок, якого немає в жодного конкурента
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 24 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 24 }}>
             <div
               style={{
                 background: "rgba(255,255,255,0.6)",

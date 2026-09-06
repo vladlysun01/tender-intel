@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 
@@ -27,6 +28,7 @@ const ADMIN_EMAILS = (process.env.NEXT_PUBLIC_ADMIN_EMAILS ?? "")
 export default function Nav({ userEmail }: { userEmail?: string | null }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [mobileOpen, setMobileOpen] = useState(false);
   const isAdmin = !!userEmail && ADMIN_EMAILS.includes(userEmail.toLowerCase());
   const links = isAdmin ? [...LINKS, { href: "/admin", label: "Адмінка" }] : LINKS;
 
@@ -41,65 +43,108 @@ export default function Nav({ userEmail }: { userEmail?: string | null }) {
         position: "sticky",
         top: 0,
         zIndex: 50,
-        background: "rgba(255,255,255,0.85)",
+        background: "rgba(255,255,255,0.92)",
         backdropFilter: "blur(12px)",
         borderBottom: `1px solid ${LINE}`,
         padding: "16px 32px",
-        display: "flex",
-        alignItems: "center",
-        gap: 32,
-        flexWrap: "wrap",
       }}
     >
-      <a
-        href="/"
-        style={{
-          fontFamily: "'Fraunces', serif",
-          fontWeight: 500,
-          fontSize: 18,
-          color: "#1C1B1A",
-          textDecoration: "none",
-        }}
-      >
-        TenderIntel
-      </a>
-      <div style={{ display: "flex", gap: 22, flexWrap: "wrap", flex: 1 }}>
-        {links.map((l) => (
-          <a
-            key={l.href}
-            href={l.href}
-            style={{
-              fontSize: 14,
-              fontWeight: 500,
-              textDecoration: "none",
-              color: pathname === l.href ? GREEN : MUTED,
-            }}
-          >
-            {l.label}
-          </a>
-        ))}
-      </div>
-      {userEmail && (
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <span style={{ fontSize: 13, color: MUTED }}>{userEmail}</span>
-          <button
-            onClick={handleLogout}
-            style={{
-              fontSize: 13,
-              fontWeight: 500,
-              color: MUTED,
-              background: "none",
-              border: `1px solid ${LINE}`,
-              borderRadius: 100,
-              padding: "6px 14px",
-              cursor: "pointer",
-              fontFamily: "'Inter', sans-serif",
-            }}
-          >
-            Вийти
-          </button>
+      {/* 8 пунктів меню + email + вихід не влазять на телефон — на вузьких
+          екранах ховаємо посилання за гамбургером замість того, щоб вони
+          переносились некерованим "стовпчиком" по всій ширині. */}
+      <style>{`
+        .nav-row { display: flex; align-items: center; gap: 32px; }
+        .nav-links { display: flex; gap: 22px; flex-wrap: wrap; flex: 1; }
+        .nav-toggle { display: none; }
+        .nav-user { display: flex; align-items: center; gap: 14px; }
+        @media (max-width: 720px) {
+          .nav-row { gap: 12px; }
+          .nav-links { display: none; }
+          .nav-toggle { display: flex; }
+          .nav-links.open {
+            display: flex; flex-direction: column; gap: 4px;
+            position: absolute; left: 0; right: 0; top: 100%;
+            background: #FFFFFF; border-bottom: 1px solid ${LINE};
+            padding: 12px 32px 20px;
+          }
+          .nav-links.open a { padding: 8px 0; }
+          .nav-user span { display: none; }
+        }
+      `}</style>
+      <div className="nav-row">
+        <a
+          href="/"
+          style={{
+            fontFamily: "'Fraunces', serif",
+            fontWeight: 500,
+            fontSize: 18,
+            color: "#1C1B1A",
+            textDecoration: "none",
+          }}
+        >
+          TenderIntel
+        </a>
+
+        <div className={`nav-links ${mobileOpen ? "open" : ""}`}>
+          {links.map((l) => (
+            <a
+              key={l.href}
+              href={l.href}
+              onClick={() => setMobileOpen(false)}
+              style={{
+                fontSize: 14,
+                fontWeight: 500,
+                textDecoration: "none",
+                color: pathname === l.href ? GREEN : MUTED,
+              }}
+            >
+              {l.label}
+            </a>
+          ))}
         </div>
-      )}
+
+        <button
+          className="nav-toggle"
+          onClick={() => setMobileOpen((v) => !v)}
+          aria-label="Меню"
+          style={{
+            background: "none",
+            border: `1px solid ${LINE}`,
+            borderRadius: 8,
+            width: 36,
+            height: 36,
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+            fontSize: 16,
+          }}
+        >
+          {mobileOpen ? "✕" : "☰"}
+        </button>
+
+        {userEmail && (
+          <div className="nav-user">
+            <span style={{ fontSize: 13, color: MUTED }}>{userEmail}</span>
+            <button
+              onClick={handleLogout}
+              style={{
+                fontSize: 13,
+                fontWeight: 500,
+                color: MUTED,
+                background: "none",
+                border: `1px solid ${LINE}`,
+                borderRadius: 100,
+                padding: "6px 14px",
+                cursor: "pointer",
+                fontFamily: "'Inter', sans-serif",
+                whiteSpace: "nowrap",
+              }}
+            >
+              Вийти
+            </button>
+          </div>
+        )}
+      </div>
     </nav>
   );
 }

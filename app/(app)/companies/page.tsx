@@ -122,7 +122,7 @@ export default function CompaniesPage() {
   const selectedCompanies = companies.filter((c) => selected.includes(c.id));
 
   return (
-    <div style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
+    <div className="page-pad" style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
       <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         TenderIntel · компанії
       </div>
@@ -155,7 +155,8 @@ export default function CompaniesPage() {
       )}
 
       {compareMode && selectedCompanies.length > 0 && (
-        <div style={{ marginBottom: 40 }}>
+        <div style={{ marginBottom: 40, overflowX: "auto" }}>
+          <div style={{ minWidth: 160 + selectedCompanies.length * 160 }}>
           <div
             style={{
               display: "grid",
@@ -200,6 +201,7 @@ export default function CompaniesPage() {
               ))}
             </div>
           ))}
+          </div>
         </div>
       )}
 
@@ -210,6 +212,7 @@ export default function CompaniesPage() {
           {companies.map((c) => (
             <div key={c.id} style={{ borderBottom: `1px solid ${LINE}` }}>
               <div
+                className="row-collapse"
                 style={{
                   display: "grid",
                   gridTemplateColumns: compareMode ? "32px 1fr 120px 120px 110px" : "1fr 120px 120px 110px",
@@ -332,7 +335,7 @@ export default function CompaniesPage() {
                   {dossierLoading === c.id ? (
                     <div style={{ color: MUTED, fontSize: 14 }}>Рахую...</div>
                   ) : dossiers[c.id] ? (
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 24 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 24 }}>
                       <div>
                         <div style={{ color: MUTED, fontSize: 12, textTransform: "uppercase", marginBottom: 6 }}>
                           Топ-категорія

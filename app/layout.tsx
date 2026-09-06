@@ -1,6 +1,16 @@
+import type { Viewport } from "next";
+import "./globals.css";
+
 export const metadata = {
   title: "TenderIntel — моніторинг держзакупівель",
   description: "AI-моніторинг тендерів Prozorro з оцінкою шансів на перемогу",
+};
+
+// БЕЗ ЦЬОГО мобільний браузер рендерить сторінку як десктоп (~980px) і
+// масштабує під екран — саме тому весь UI "поламаний" на телефоні.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

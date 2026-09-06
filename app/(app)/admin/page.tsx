@@ -56,19 +56,19 @@ export default function AdminPage() {
   }
 
   if (loading) {
-    return <div style={{ maxWidth: 1000, margin: "0 auto", padding: "60px 32px", color: MUTED }}>Завантаження...</div>;
+    return <div className="page-pad" style={{ maxWidth: 1000, margin: "0 auto", padding: "60px 32px", color: MUTED }}>Завантаження...</div>;
   }
 
   if (denied) {
     return (
-      <div style={{ maxWidth: 1000, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
+      <div className="page-pad" style={{ maxWidth: 1000, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
         Ця сторінка лише для адміністратора.
       </div>
     );
   }
 
   return (
-    <div style={{ maxWidth: 1000, margin: "0 auto", padding: "60px 32px" }}>
+    <div className="page-pad" style={{ maxWidth: 1000, margin: "0 auto", padding: "60px 32px" }}>
       <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         TenderIntel · адмінка
       </div>
@@ -77,7 +77,7 @@ export default function AdminPage() {
       <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         Клієнти
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 40 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 14, marginBottom: 40 }}>
         <StatTile label="зареєстровано акаунтів" value={stats?.total_users ?? 0} />
         <StatTile label="активних email-підписок" value={stats?.active_email_subscriptions ?? 0} />
         <StatTile label="стежень за компаніями" value={stats?.company_watches_count ?? 0} />
@@ -87,7 +87,7 @@ export default function AdminPage() {
       <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         Використання продукту
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 14, marginBottom: 40 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 14, marginBottom: 40 }}>
         <StatTile label="AI-чернеток згенеровано" value={stats?.ai_drafts_count ?? 0} />
         <StatTile label="повідомлень у чаті з AI" value={stats?.chat_messages_count ?? 0} />
         <StatTile label="листів надіслано всього" value={stats?.emails_sent_total ?? 0} />
@@ -96,7 +96,7 @@ export default function AdminPage() {
       <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         Холодний аутріч (outreach_contacts)
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 14, marginBottom: 40 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 14, marginBottom: 40 }}>
         <StatTile label="компаній у базі контактів" value={stats?.outreach_total ?? 0} />
         <StatTile label="знайдено email" value={stats?.outreach_with_email ?? 0} />
         <StatTile label="відповіли" value={stats?.outreach_replied ?? 0} />
@@ -105,7 +105,7 @@ export default function AdminPage() {
       <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         Дані в базі
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 40 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 14, marginBottom: 40 }}>
         <StatTile label="тендерів" value={(stats?.total_tenders ?? 0).toLocaleString?.("uk-UA") ?? stats?.total_tenders} />
         <StatTile label="компаній" value={stats?.total_companies ?? 0} />
         <StatTile label="замовників" value={stats?.total_buyers ?? 0} />

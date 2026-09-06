@@ -1,0 +1,30 @@
+/**
+ * Мобільні виправлення для рядків-таблиць із фіксованими grid-колонками
+ * (наприклад "1fr 160px 160px") — на вузькому екрані такі колонки просто
+ * не влазять і текст ламається/накладається. !important тут навмисно:
+ * це єдиний спосіб медіа-запиту в звичайному CSS-файлі перебити inline
+ * style={{ gridTemplateColumns: ... }} на конкретних елементах.
+ *
+ * "Карткові" grid (однакові плитки, де auto-fit доречний) виправлені
+ * прямо в коді компонента (gridTemplateColumns: "repeat(auto-fit, ...)"),
+ * їм ці класи не потрібні.
+ */
+@media (max-width: 640px) {
+  .page-pad {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+  .row-collapse {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+  /* Рядок "назва статті + сума + ✕" у чернетці витрат калькулятора —
+     на вузькому екрані два input поруч не влазять, ламаємо в колонку. */
+  .cost-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  .cost-row > button {
+    align-self: flex-end !important;
+  }
+}

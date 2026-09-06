@@ -35,7 +35,7 @@ export default function RadarPage() {
   }
 
   return (
-    <div style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
+    <div className="page-pad" style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
       <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         TenderIntel · радар переторгів
       </div>
@@ -54,6 +54,7 @@ export default function RadarPage() {
           {radar.map((r, i) => (
             <div
               key={i}
+              className="row-collapse"
               style={{
                 display: "grid",
                 gridTemplateColumns: "1fr 160px 160px 130px",

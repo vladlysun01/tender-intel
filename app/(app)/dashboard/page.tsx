@@ -410,7 +410,7 @@ export default function DashboardPage() {
   const visibleTenders = tenders.filter((t) => (showFavoritesOnly ? favorites.includes(t.id) : true));
 
   return (
-    <div style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
+    <div className="page-pad" style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
       {/* Заголовок з великою тонкою цифрою — фірмовий стиль */}
       <div style={{ marginBottom: 56 }}>
         <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
@@ -565,6 +565,7 @@ export default function DashboardPage() {
           {visibleTenders.map((t) => (
             <div key={t.id} style={{ borderBottom: `1px solid ${LINE}` }}>
               <div
+                className="row-collapse"
                 style={{
                   display: "grid",
                   gridTemplateColumns: "32px 1fr 180px 160px",
@@ -831,7 +832,7 @@ export default function DashboardPage() {
                         </div>
                       </div>
 
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 24 }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 24 }}>
                         <div>
                           <div style={{ fontWeight: 100, fontSize: 36 }}>{analytics[t.buyer_id].total_tenders}</div>
                           <div style={{ color: MUTED, fontSize: 12 }}>тендерів всього</div>
