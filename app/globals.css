@@ -52,3 +52,60 @@
     align-self: flex-end !important;
   }
 }
+
+/**
+ * Анімації — швидкі й чіткі (200-450мс), у стилі тонкого шрифту сайту:
+ * ніякого "затягнутого" повільного руху, тільки короткий crisp fade/slide.
+ * Все вимикається при prefers-reduced-motion (частина логіки — в JS-хуках
+ * animHooks.ts, частина — тут через !important).
+ */
+
+/* Плавне розкриття відповіді в FAQ через grid-template-rows 0fr → 1fr —
+   не потребує вимірювання висоти в JS, працює для будь-якого тексту. */
+.faq-answer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.faq-answer.open {
+  grid-template-rows: 1fr;
+}
+.faq-answer-inner {
+  overflow: hidden;
+}
+
+/* Швидка мікро-реакція на hover для основних CTA-кнопок */
+.btn-pop {
+  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.15s ease;
+}
+.btn-pop:hover {
+  transform: translateY(-2px);
+}
+.btn-pop:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* Легкий hover-ліфт для карток фіч */
+.card-lift {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+}
+.card-lift:hover {
+  transform: translateY(-3px);
+}
+
+/* Три крапки, що пульсують по черзі — індикатор "Генерую...", "AI друкує..." */
+@keyframes dot-pulse {
+  0%, 80%, 100% { opacity: 0.25; transform: scale(0.85); }
+  40% { opacity: 1; transform: scale(1); }
+}
+.dot-pulse {
+  display: inline-block;
+  animation: dot-pulse 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faq-answer, .btn-pop, .card-lift, .dot-pulse {
+    transition: none !important;
+    animation: none !important;
+  }
+}

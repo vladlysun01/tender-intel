@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import { useReveal, useCountUp, useParallax } from "./animHooks";
 
 const WHITE = "#FFFFFF";
 const BLACK = "#0A0A0A";
@@ -66,8 +67,86 @@ const FAQ = [
   },
 ];
 
+// ---- Reveal: fade+slide-up при появі у в'юпорті — швидко (450мс), один раз ----
+function Reveal({
+  children,
+  delay = 0,
+  style,
+}: {
+  children: React.ReactNode;
+  delay?: number;
+  style?: React.CSSProperties;
+}) {
+  const { ref, visible } = useReveal<HTMLDivElement>();
+  return (
+    <div
+      ref={ref}
+      style={{
+        opacity: visible ? 1 : 0,
+        transform: visible ? "translateY(0)" : "translateY(18px)",
+        transition: `opacity 0.45s cubic-bezier(.16,1,.3,1) ${delay}ms, transform 0.45s cubic-bezier(.16,1,.3,1) ${delay}ms`,
+        ...style,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function FaqItem({ q, a }: { q: string; a: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ borderBottom: `1px solid ${LINE}` }}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        style={{
+          width: "100%",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 16,
+          background: "none",
+          border: "none",
+          textAlign: "left",
+          cursor: "pointer",
+          padding: "22px 0",
+          fontFamily: "'Inter', sans-serif",
+        }}
+      >
+        <span style={{ fontWeight: 500, fontSize: 16.5, color: INK }}>{q}</span>
+        <span
+          style={{
+            flexShrink: 0,
+            width: 22,
+            height: 22,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: GREEN,
+            fontSize: 18,
+            lineHeight: 1,
+            transition: "transform 0.25s cubic-bezier(.16,1,.3,1)",
+            transform: open ? "rotate(45deg)" : "rotate(0deg)",
+          }}
+        >
+          +
+        </span>
+      </button>
+      <div className={`faq-answer ${open ? "open" : ""}`}>
+        <div className="faq-answer-inner">
+          <p style={{ color: MUTED, fontSize: 15, lineHeight: 1.7, margin: 0, paddingBottom: 22, maxWidth: 680 }}>{a}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function LandingPage() {
   const [tenderCount, setTenderCount] = useState<number | null>(null);
+  const heroCount = useCountUp(tenderCount, 900);
+  const blobRefA = useParallax<HTMLDivElement>(0.1);
+  const blobRefB = useParallax<HTMLDivElement>(-0.06);
+  const ctaBlobRef = useParallax<HTMLDivElement>(0.12);
 
   useEffect(() => {
     supabase
@@ -137,7 +216,7 @@ export default function LandingPage() {
         <span style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 19 }}>TenderIntel</span>
         <a
           href="/dashboard"
-          className="landing-cta"
+          className="landing-cta btn-pop"
           style={{
             background: BLACK,
             color: WHITE,
@@ -180,6 +259,7 @@ export default function LandingPage() {
         <div style={{ marginTop: 34, display: "flex", gap: 24, alignItems: "center" }}>
           <a
             href="/dashboard"
+            className="btn-pop"
             style={{ background: BLACK, color: WHITE, padding: "15px 30px", borderRadius: 100, fontSize: 15, fontWeight: 500, textDecoration: "none" }}
           >
             Почати безкоштовно
@@ -187,8 +267,8 @@ export default function LandingPage() {
         </div>
 
         <div style={{ marginTop: 90 }}>
-          <div style={{ fontWeight: 100, fontSize: "clamp(64px, 12vw, 160px)", letterSpacing: -3, lineHeight: 1 }}>
-            {tenderCount !== null ? tenderCount.toLocaleString("uk-UA") : "…"}
+          <div style={{ fontWeight: 100, fontSize: "clamp(64px, 12vw, 160px)", letterSpacing: -3, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
+            {tenderCount !== null ? heroCount.toLocaleString("uk-UA") : "…"}
           </div>
           <div style={{ fontSize: 14, color: MUTED, textTransform: "uppercase", letterSpacing: 2, marginTop: 10 }}>
             тендерів вже в базі
@@ -198,7 +278,7 @@ export default function LandingPage() {
 
       {/* СІРА СЕКЦІЯ */}
       <section className="page-pad" style={{ background: GRAY_100, borderTop: `1px solid ${LINE}`, padding: "100px 32px" }}>
-        <div style={{ maxWidth: 1100, margin: "0 auto", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 40 }}>
+        <Reveal style={{ maxWidth: 1100, margin: "0 auto", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 40 }}>
           <div>
             <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
               Розділ перший
@@ -215,30 +295,36 @@ export default function LandingPage() {
             обране — залишається тільки те, що дійсно варте заявки. Підпишись на email-сповіщення за своїми фільтрами
             і дізнавайся про нові тендери держзакупівель першим, а не через тиждень після дедлайну.
           </p>
-        </div>
+        </Reveal>
       </section>
 
       {/* ПОВНИЙ ФУНКЦІОНАЛ */}
       <section className="page-pad" style={{ padding: "100px 32px" }}>
         <div style={{ maxWidth: 1100, margin: "0 auto" }}>
-          <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
-            Що вміє TenderIntel
-          </div>
-          <h2 style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(26px, 3.5vw, 40px)", marginBottom: 56, maxWidth: 720 }}>
-            Від пошуку тендеру до готової заявки — в одному сервісі
-          </h2>
+          <Reveal>
+            <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
+              Що вміє TenderIntel
+            </div>
+            <h2 style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(26px, 3.5vw, 40px)", marginBottom: 56, maxWidth: 720 }}>
+              Від пошуку тендеру до готової заявки — в одному сервісі
+            </h2>
+          </Reveal>
 
           {FEATURE_GROUPS.map((g) => (
             <div key={g.group} style={{ marginBottom: 48 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: "#1C1B1A", marginBottom: 20, paddingBottom: 12, borderBottom: `2px solid ${GREEN}`, display: "inline-block" }}>
-                {g.group}
-              </div>
+              <Reveal>
+                <div style={{ fontSize: 13, fontWeight: 600, color: "#1C1B1A", marginBottom: 20, paddingBottom: 12, borderBottom: `2px solid ${GREEN}`, display: "inline-block" }}>
+                  {g.group}
+                </div>
+              </Reveal>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 24 }}>
-                {g.items.map((f) => (
-                  <div key={f.n}>
-                    <div style={{ fontWeight: 500, fontSize: 16, marginBottom: 8 }}>{f.n}</div>
-                    <div style={{ color: MUTED, fontSize: 14, lineHeight: 1.65 }}>{f.d}</div>
-                  </div>
+                {g.items.map((f, i) => (
+                  <Reveal key={f.n} delay={i * 40}>
+                    <div className="card-lift" style={{ padding: 4 }}>
+                      <div style={{ fontWeight: 500, fontSize: 16, marginBottom: 8 }}>{f.n}</div>
+                      <div style={{ color: MUTED, fontSize: 14, lineHeight: 1.65 }}>{f.d}</div>
+                    </div>
+                  </Reveal>
                 ))}
               </div>
             </div>
@@ -246,42 +332,73 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ЧОРНА СЕКЦІЯ */}
+      {/* ЧОРНА СЕКЦІЯ — з паралакс-плямами глибини */}
       <section
         className="page-pad"
         style={{
-          background: `radial-gradient(ellipse 900px 500px at 20% 20%, #0F3A26 0%, transparent 60%),
-                       radial-gradient(ellipse 700px 500px at 85% 80%, #12291E 0%, transparent 60%), ${BLACK}`,
+          position: "relative",
+          overflow: "hidden",
+          background: BLACK,
           color: WHITE,
           padding: "100px 32px",
         }}
       >
-        <div style={{ maxWidth: 1100, margin: "0 auto" }}>
-          <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN_LIGHT, fontWeight: 500, marginBottom: 20 }}>
-            Живі показники
-          </div>
-          <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(26px, 4vw, 42px)", marginBottom: 60, color: WHITE }}>
-            Аналітика на реальній історії тендерів, не здогадки
-          </div>
+        <div
+          ref={blobRefA}
+          style={{
+            position: "absolute",
+            width: 900,
+            height: 500,
+            top: "10%",
+            left: "12%",
+            background: "radial-gradient(ellipse, #0F3A26 0%, transparent 65%)",
+            pointerEvents: "none",
+          }}
+        />
+        <div
+          ref={blobRefB}
+          style={{
+            position: "absolute",
+            width: 700,
+            height: 500,
+            bottom: "5%",
+            right: "8%",
+            background: "radial-gradient(ellipse, #12291E 0%, transparent 65%)",
+            pointerEvents: "none",
+          }}
+        />
+        <div style={{ maxWidth: 1100, margin: "0 auto", position: "relative" }}>
+          <Reveal>
+            <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN_LIGHT, fontWeight: 500, marginBottom: 20 }}>
+              Живі показники
+            </div>
+            <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(26px, 4vw, 42px)", marginBottom: 60, color: WHITE }}>
+              Аналітика на реальній історії тендерів, не здогадки
+            </div>
+          </Reveal>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 24 }}>
             {[
               { n: "Аналітика замовника", d: "скільки переможців, середня знижка, ознаки \"закритого\" тендеру" },
               { n: "Досьє компанії", d: "топ-категорії, улюблені замовники, типова знижка кожного конкурента" },
               { n: "Радар переторгів", d: "тендер, який скоро повториться — ще до офіційної публікації" },
-            ].map((f) => (
-              <div
-                key={f.n}
-                style={{
-                  background: "rgba(255,255,255,0.06)",
-                  backdropFilter: "blur(20px)",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  borderRadius: 20,
-                  padding: "32px 28px",
-                }}
-              >
-                <div style={{ fontWeight: 500, fontSize: 17, marginBottom: 10 }}>{f.n}</div>
-                <div style={{ color: "#B9BDB8", fontSize: 14, lineHeight: 1.6 }}>{f.d}</div>
-              </div>
+            ].map((f, i) => (
+              <Reveal key={f.n} delay={i * 60}>
+                <div
+                  className="card-lift"
+                  style={{
+                    background: "rgba(255,255,255,0.06)",
+                    backdropFilter: "blur(20px)",
+                    border: "1px solid rgba(255,255,255,0.1)",
+                    borderRadius: 20,
+                    padding: "32px 28px",
+                    height: "100%",
+                    boxSizing: "border-box",
+                  }}
+                >
+                  <div style={{ fontWeight: 500, fontSize: 17, marginBottom: 10 }}>{f.n}</div>
+                  <div style={{ color: "#B9BDB8", fontSize: 14, lineHeight: 1.6 }}>{f.d}</div>
+                </div>
+              </Reveal>
             ))}
           </div>
         </div>
@@ -290,69 +407,63 @@ export default function LandingPage() {
       {/* СІРА СЕКЦІЯ 2 — AI-диференціатор */}
       <section className="page-pad" style={{ background: GRAY_100, padding: "100px 32px" }}>
         <div style={{ maxWidth: 1100, margin: "0 auto" }}>
-          <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
-            Розділ другий
-          </div>
-          <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(26px, 3.5vw, 38px)", marginBottom: 40, maxWidth: 640 }}>
-            AI-чернетка заявки — крок, якого немає в жодного конкурента
-          </div>
+          <Reveal>
+            <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
+              Розділ другий
+            </div>
+            <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(26px, 3.5vw, 38px)", marginBottom: 40, maxWidth: 640 }}>
+              AI-чернетка заявки — крок, якого немає в жодного конкурента
+            </div>
+          </Reveal>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 24 }}>
-            <div
-              style={{
-                background: "rgba(255,255,255,0.6)",
-                backdropFilter: "blur(24px)",
-                border: "1px solid rgba(0,0,0,0.06)",
-                borderRadius: 20,
-                padding: 36,
-              }}
-            >
-              <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 20, marginBottom: 12 }}>Інші дають дані</div>
-              <div style={{ color: MUTED, fontSize: 15, lineHeight: 1.6 }}>
-                YouControl, Clarity, zakupki.pro — усі показують інформацію про тендер і зупиняються.
+            <Reveal>
+              <div
+                className="card-lift"
+                style={{
+                  background: "rgba(255,255,255,0.6)",
+                  backdropFilter: "blur(24px)",
+                  border: "1px solid rgba(0,0,0,0.06)",
+                  borderRadius: 20,
+                  padding: 36,
+                  height: "100%",
+                  boxSizing: "border-box",
+                }}
+              >
+                <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 20, marginBottom: 12 }}>Інші дають дані</div>
+                <div style={{ color: MUTED, fontSize: 15, lineHeight: 1.6 }}>
+                  YouControl, Clarity, zakupki.pro — усі показують інформацію про тендер і зупиняються.
+                </div>
               </div>
-            </div>
-            <div
-              style={{
-                background: "rgba(255,255,255,0.6)",
-                backdropFilter: "blur(24px)",
-                border: "1px solid rgba(0,0,0,0.06)",
-                borderRadius: 20,
-                padding: 36,
-              }}
-            >
-              <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 20, marginBottom: 12 }}>Ми готуємо заявку</div>
-              <div style={{ color: MUTED, fontSize: 15, lineHeight: 1.6 }}>
-                AI читає технічне завдання тендеру (навіть скановані PDF) і одразу генерує чернетку технічної
-                пропозиції, а в чаті відповідає на запитання про умови закупівлі.
+            </Reveal>
+            <Reveal delay={60}>
+              <div
+                className="card-lift"
+                style={{
+                  background: "rgba(255,255,255,0.6)",
+                  backdropFilter: "blur(24px)",
+                  border: "1px solid rgba(0,0,0,0.06)",
+                  borderRadius: 20,
+                  padding: 36,
+                  height: "100%",
+                  boxSizing: "border-box",
+                }}
+              >
+                <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 20, marginBottom: 12 }}>Ми готуємо заявку</div>
+                <div style={{ color: MUTED, fontSize: 15, lineHeight: 1.6 }}>
+                  AI читає технічне завдання тендеру (навіть скановані PDF) і одразу генерує чернетку технічної
+                  пропозиції, а в чаті відповідає на запитання про умови закупівлі.
+                </div>
               </div>
-            </div>
+            </Reveal>
           </div>
         </div>
       </section>
 
-      {/* FAQ — для SEO і швидких відповідей на типові запитання */}
-      <section className="page-pad" style={{ padding: "100px 32px" }}>
-        <div style={{ maxWidth: 760, margin: "0 auto" }}>
-          <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
-            Питання, які нам ставлять
-          </div>
-          <h2 style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(24px, 3vw, 32px)", marginBottom: 40 }}>
-            Часті запитання
-          </h2>
-          <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
-            {FAQ.map((f, i) => (
-              <div key={i} style={{ borderBottom: `1px solid ${LINE}`, padding: "24px 0" }}>
-                <div style={{ fontWeight: 500, fontSize: 16.5, marginBottom: 10 }}>{f.q}</div>
-                <div style={{ color: MUTED, fontSize: 15, lineHeight: 1.7 }}>{f.a}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ФІНАЛЬНИЙ CTA */}
+      {/* ФІНАЛЬНИЙ CTA — темний, з паралакс-плямою; FAQ (світлий) іде ПІСЛЯ,
+          щоб цей блок не впирався прямо у темний футер */}
       <section style={{ background: BLACK, color: WHITE, textAlign: "center", padding: "150px 24px", position: "relative", overflow: "hidden" }}>
         <div
+          ref={ctaBlobRef}
           style={{
             position: "absolute",
             width: 800,
@@ -361,10 +472,10 @@ export default function LandingPage() {
             background: `radial-gradient(circle, rgba(31,122,77,0.3), transparent 70%)`,
             top: -300,
             left: "50%",
-            transform: "translateX(-50%)",
+            marginLeft: -400,
           }}
         />
-        <div style={{ position: "relative" }}>
+        <Reveal style={{ position: "relative" }}>
           <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(30px, 5.5vw, 52px)", marginBottom: 32, letterSpacing: -0.5 }}>
             Твій наступний тендер
             <br />
@@ -372,10 +483,32 @@ export default function LandingPage() {
           </div>
           <a
             href="/dashboard"
+            className="btn-pop"
             style={{ background: WHITE, color: BLACK, padding: "15px 32px", borderRadius: 100, fontSize: 15, fontWeight: 600, textDecoration: "none" }}
           >
             Відкрити застосунок
           </a>
+        </Reveal>
+      </section>
+
+      {/* FAQ — світлий блок-прошарок між темним CTA і темним футером, для SEO */}
+      <section className="page-pad" style={{ padding: "100px 32px" }}>
+        <div style={{ maxWidth: 760, margin: "0 auto" }}>
+          <Reveal>
+            <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
+              Питання, які нам ставлять
+            </div>
+            <h2 style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(24px, 3vw, 32px)", marginBottom: 40 }}>
+              Часті запитання
+            </h2>
+          </Reveal>
+          <Reveal delay={80}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
+              {FAQ.map((f, i) => (
+                <FaqItem key={i} q={f.q} a={f.a} />
+              ))}
+            </div>
+          </Reveal>
         </div>
       </section>
     </div>

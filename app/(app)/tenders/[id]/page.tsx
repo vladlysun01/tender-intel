@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import PulseDots from "@/app/Loader";
 import {
   LineChart,
   Line,
@@ -382,7 +383,11 @@ export default function TenderDetailPage() {
                 {m.content}
               </div>
             ))}
-            {chatLoading && <div style={{ color: MUTED, fontSize: 13, alignSelf: "flex-start" }}>AI друкує...</div>}
+            {chatLoading && (
+              <div style={{ color: MUTED, fontSize: 13, alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 8 }}>
+                AI друкує <PulseDots color={MUTED} />
+              </div>
+            )}
           </div>
         )}
 

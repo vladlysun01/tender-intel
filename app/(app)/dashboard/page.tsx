@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
+import { useCountUp } from "@/app/animHooks";
+import PulseDots from "@/app/Loader";
 
 type Tender = {
   id: string;
@@ -409,6 +411,8 @@ export default function DashboardPage() {
   // за визначенням не може бути на сервері).
   const visibleTenders = tenders.filter((t) => (showFavoritesOnly ? favorites.includes(t.id) : true));
 
+  const animatedTotal = useCountUp(totalCount, 700);
+
   return (
     <div className="page-pad" style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
       {/* Заголовок з великою тонкою цифрою — фірмовий стиль */}
@@ -417,8 +421,8 @@ export default function DashboardPage() {
           TenderIntel · живий моніторинг
         </div>
         <div style={{ display: "flex", alignItems: "baseline", gap: 20 }}>
-          <div style={{ fontWeight: 100, fontSize: "clamp(48px, 8vw, 96px)", letterSpacing: -2, lineHeight: 1 }}>
-            {totalCount !== null ? totalCount.toLocaleString("uk-UA") : "…"}
+          <div style={{ fontWeight: 100, fontSize: "clamp(48px, 8vw, 96px)", letterSpacing: -2, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
+            {totalCount !== null ? animatedTotal.toLocaleString("uk-UA") : "…"}
           </div>
           <div style={{ color: MUTED, fontSize: 15, paddingBottom: 8 }}>тендерів у базі</div>
         </div>
@@ -1072,9 +1076,18 @@ export default function DashboardPage() {
                           fontWeight: 500,
                           fontSize: 14,
                           cursor: draftLoading === t.id ? "default" : "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 10,
                         }}
                       >
-                        {draftLoading === t.id ? "Генерую..." : "Згенерувати чернетку заявки"}
+                        {draftLoading === t.id ? (
+                          <>
+                            Генерую <PulseDots color="white" />
+                          </>
+                        ) : (
+                          "Згенерувати чернетку заявки"
+                        )}
                       </button>
                     )}
 

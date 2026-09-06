@@ -1,8 +1,11 @@
 // Спільний футер на кожній сторінці (лендінг, кабінет, дашборд тощо) —
 // підключений у кореневому layout.tsx, тому один компонент покриває весь сайт.
-const FOOTER_BG = "#0F3D28"; // темно-зелений, темніший за акцентний GREEN (#1F7A4D)
-const LINE_DARK = "rgba(255,255,255,0.12)";
+// Той самий "преміальний" темно-зелений→чорний градієнт, що й у чорних секціях
+// лендінгу (не суцільна плашка) — щоб футер читався як частина того самого
+// візуального язика, а не окремий блок.
+const LINE_DARK = "rgba(255,255,255,0.1)";
 const MUTED_LIGHT = "#9FC2AE";
+const GREEN_LIGHT = "#3FAE7A";
 
 const PRODUCT_LINKS = [
   { href: "/dashboard", label: "Тендери" },
@@ -22,7 +25,25 @@ const LEGAL_LINKS = [
 
 export default function Footer() {
   return (
-    <footer style={{ background: FOOTER_BG, color: "white" }}>
+    <footer
+      style={{
+        background: "linear-gradient(175deg, #12291E 0%, #0A1712 45%, #050705 100%)",
+        color: "white",
+        position: "relative",
+      }}
+    >
+      {/* тонка світна лінія зверху — межа з попереднім блоком, а не різкий обрив */}
+      <div
+        style={{
+          height: 1,
+          background: "linear-gradient(90deg, transparent, rgba(63,174,122,0.5), transparent)",
+        }}
+      />
+      <style>{`
+        .footer-link { transition: color .15s ease; }
+        .footer-link:hover { color: ${GREEN_LIGHT} !important; }
+      `}</style>
+
       <div
         style={{
           maxWidth: 1100,
@@ -49,7 +70,7 @@ export default function Footer() {
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {PRODUCT_LINKS.map((l) => (
-              <a key={l.href} href={l.href} style={{ color: "white", fontSize: 13.5, textDecoration: "none" }}>
+              <a key={l.href} href={l.href} className="footer-link" style={{ color: "white", fontSize: 13.5, textDecoration: "none" }}>
                 {l.label}
               </a>
             ))}
@@ -62,7 +83,7 @@ export default function Footer() {
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {LEGAL_LINKS.map((l) => (
-              <a key={l.href} href={l.href} style={{ color: "white", fontSize: 13.5, textDecoration: "none" }}>
+              <a key={l.href} href={l.href} className="footer-link" style={{ color: "white", fontSize: 13.5, textDecoration: "none" }}>
                 {l.label}
               </a>
             ))}
@@ -73,7 +94,7 @@ export default function Footer() {
           <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: MUTED_LIGHT, marginBottom: 14 }}>
             Звʼязок
           </div>
-          <a href="mailto:vladlysun01@gmail.com" style={{ color: "white", fontSize: 13.5, textDecoration: "none" }}>
+          <a href="mailto:vladlysun01@gmail.com" className="footer-link" style={{ color: "white", fontSize: 13.5, textDecoration: "none" }}>
             vladlysun01@gmail.com
           </a>
         </div>
