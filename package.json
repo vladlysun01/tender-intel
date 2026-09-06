@@ -7,24 +7,30 @@
     "build": "next build",
     "start": "next start",
     "sync": "tsx scripts/sync-prozorro.ts",
+    "backfill": "SYNC_DESCENDING=true SYNC_MAX_TENDERS=25000 tsx scripts/sync-prozorro.ts",
+    "sample-history": "SYNC_DESCENDING=true SYNC_HISTORICAL_SAMPLE=true HISTORICAL_MONTHS=12 HISTORICAL_SAMPLE_PER_MONTH=300 tsx scripts/sync-prozorro.ts",
     "sync-plans": "tsx scripts/sync-plans.ts",
+    "backfill-plans": "SYNC_DESCENDING=true SYNC_MAX_PLANS=3000 tsx scripts/sync-plans.ts",
     "contacts": "tsx scripts/scrape-contacts.ts",
     "check-alerts": "tsx scripts/check-alerts.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.45.0",
+    "dotenv": "^16.4.0",
+    "mammoth": "^1.12.1",
     "next": "^14.2.5",
+    "pdfjs-dist": "^5.4.624",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "recharts": "^2.12.7",
-    "@supabase/supabase-js": "^2.45.0",
-    "dotenv": "^16.4.0",
+    "word-extractor": "^1.0.4",
     "ws": "^8.18.0"
   },
   "devDependencies": {
-    "tsx": "^4.7.0",
-    "typescript": "^5.5.0",
     "@types/node": "^20.14.0",
     "@types/react": "^18.3.0",
-    "@types/ws": "^8.5.10"
+    "@types/ws": "^8.5.10",
+    "tsx": "^4.7.0",
+    "typescript": "^5.5.0"
   }
 }

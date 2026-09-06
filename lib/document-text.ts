@@ -1,0 +1,187 @@
+/**
+ * lib/document-text.ts
+ *
+ * Спільна логіка витягування тексту з документів тендеру (.doc/.docx/.pdf).
+ * Раніше жила тільки всередині app/api/analyze-documents/route.ts — винесена
+ * сюди, бо тепер її використовує і /api/tender-chat, і /api/document-preview.
+ * Результат кешується в tender_document_text_cache: качати й перепарсювати
+ * документи на КОЖЕН запит (кожне повідомлення чату, кожен force-реаналіз) —
+ * дорого й повільно.
+ *
+ * .doc (старий бінарний формат, ще з Word 97-2003) — через word-extractor,
+ * mammoth уміє лише .docx (сучасний ZIP/XML-формат).
+ *
+ * Скановані PDF (без текстового шару) — коли pdfjs витягує майже порожній
+ * текст, віддаємо той самий файл напряму в Gemini як мультимодальний ввід
+ * (він "бачить" сторінки, а не тільки читає текстовий шар) і просимо
+ * розшифрувати. Свідомо НЕ через Tesseract чи Google Vision — Gemini вже
+ * безкоштовно використовується для чернеток/аналізу/чату, тож жодних нових
+ * залежностей чи витрат.
+ */
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import mammoth from "mammoth";
+// @ts-ignore — legacy-збірка pdfjs-dist призначена саме для Node.js без DOM
+import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
+// @ts-ignore — немає офіційних типів
+import WordExtractor from "word-extractor";
+import { fetchTenderDetails } from "@/lib/prozorro";
+
+const NON_PREVIEWABLE_EXT = [".p7s", ".zip", ".rar", ".7z", ".sig", ".dat"];
+const MAX_TOTAL_CHARS = 60000; // обмежуємо обсяг тексту, що йде в промпт
+const MIN_TEXT_LAYER_CHARS = 30; // менше цього з текстового шару PDF — вважаємо скан, пробуємо OCR
+
+export function extOf(url: string): string {
+  const clean = url.split("?")[0].toLowerCase();
+  const idx = clean.lastIndexOf(".");
+  return idx === -1 ? "" : clean.slice(idx);
+}
+
+async function extractPdfText(buffer: Buffer): Promise<string> {
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+  let text = "";
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    const content = await page.getTextContent();
+    text += content.items.map((item: any) => item.str ?? "").join(" ") + "\n";
+  }
+  return text;
+}
+
+async function extractDocText(buffer: Buffer): Promise<string> {
+  const extractor = new WordExtractor();
+  const doc = await extractor.extract(buffer);
+  return doc.getBody();
+}
+
+async function ocrPdfViaGemini(buffer: Buffer): Promise<string | null> {
+  if (!process.env.GEMINI_API_KEY) return null;
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${process.env.GEMINI_API_KEY}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { inlineData: { mimeType: "application/pdf", data: buffer.toString("base64") } },
+                {
+                  text: "Це скановане зображення документа без текстового шару. Розшифруй (OCR) увесь текст, який бачиш на сторінках, дослівно, без власних коментарів чи пояснень — лише сам текст документа.",
+                },
+              ],
+            },
+          ],
+          generationConfig: { maxOutputTokens: 8000 },
+        }),
+      }
+    );
+    if (!res.ok) {
+      console.error("Gemini OCR помилка:", await res.text());
+      return null;
+    }
+    const data = await res.json();
+    return data.candidates?.[0]?.content?.parts?.[0]?.text ?? null;
+  } catch (err) {
+    console.error("Gemini OCR виняток:", err);
+    return null;
+  }
+}
+
+export async function downloadDocument(url: string): Promise<Buffer | null> {
+  const res = await fetch(url);
+  if (!res.ok) return null;
+  return Buffer.from(await res.arrayBuffer());
+}
+
+async function extractOne(url: string, title: string): Promise<string | null> {
+  try {
+    const buffer = await downloadDocument(url);
+    if (!buffer) return null;
+    const ext = extOf(title) || extOf(url);
+
+    if (ext === ".docx") return (await mammoth.extractRawText({ buffer })).value;
+    if (ext === ".doc") return await extractDocText(buffer);
+    if (ext === ".pdf") {
+      const textLayer = await extractPdfText(buffer);
+      if (textLayer.trim().length >= MIN_TEXT_LAYER_CHARS) return textLayer;
+      // Текстового шару майже нема — імовірно скан, пробуємо OCR через Gemini
+      return (await ocrPdfViaGemini(buffer)) ?? textLayer;
+    }
+    return null;
+  } catch (err) {
+    console.error(`Не вдалось витягти текст з "${title}":`, err);
+    return null;
+  }
+}
+
+export interface TenderDocumentText {
+  combinedText: string;
+  documentsExtracted: number;
+  fromCache: boolean;
+}
+
+/**
+ * Повертає закешований текст документів тендеру, або витягує його заново
+ * (Prozorro -> завантаження .docx/.pdf -> текст) і кешує на майбутнє.
+ * force=true ігнорує кеш (використовує "Оновити аналіз" в analyze-documents).
+ */
+export async function getTenderDocumentText(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabaseAdmin: SupabaseClient<any, any, any>,
+  tenderId: string,
+  force = false
+): Promise<TenderDocumentText | null> {
+  if (!force) {
+    const { data: cached } = await supabaseAdmin
+      .from("tender_document_text_cache")
+      .select("combined_text, documents_extracted")
+      .eq("tender_id", tenderId)
+      .maybeSingle();
+    if (cached) {
+      return {
+        combinedText: (cached as any).combined_text,
+        documentsExtracted: (cached as any).documents_extracted,
+        fromCache: true,
+      };
+    }
+  }
+
+  const raw = await fetchTenderDetails(tenderId);
+  if (!raw) return null;
+
+  const allDocs = (raw.documents ?? []) as any[];
+  // ВАЖЛИВО: розширення визначаємо спершу з НАЗВИ файлу, а не з URL —
+  // Prozorro зазвичай віддає посилання виду .../get/<id> БЕЗ розширення
+  // в самому URL, воно є лише в title. URL — лише запасний варіант.
+  const candidates = allDocs.filter((d) => {
+    const ext = extOf(d.title ?? "") || extOf(d.url ?? "");
+    return !NON_PREVIEWABLE_EXT.includes(ext) && (ext === ".docx" || ext === ".doc" || ext === ".pdf");
+  });
+
+  let combinedText = "";
+  let documentsExtracted = 0;
+  for (const doc of candidates) {
+    if (combinedText.length >= MAX_TOTAL_CHARS) break;
+    const text = await extractOne(doc.url, doc.title ?? doc.documentType);
+    if (text) {
+      combinedText += `\n\n=== Документ: ${doc.title ?? doc.documentType} ===\n${text}`.slice(
+        0,
+        MAX_TOTAL_CHARS - combinedText.length
+      );
+      documentsExtracted++;
+    }
+  }
+
+  if (documentsExtracted === 0) return null;
+
+  await supabaseAdmin.from("tender_document_text_cache").upsert({
+    tender_id: tenderId,
+    combined_text: combinedText,
+    documents_extracted: documentsExtracted,
+    extracted_at: new Date().toISOString(),
+  });
+
+  return { combinedText, documentsExtracted, fromCache: false };
+}

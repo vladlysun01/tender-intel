@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 
 const GREEN = "#1F7A4D";
@@ -17,6 +18,18 @@ type Company = {
   total_wins: number;
 };
 
+const selectStyle: React.CSSProperties = {
+  padding: "10px 14px",
+  border: `1px solid ${LINE}`,
+  borderRadius: 8,
+  fontFamily: "'Inter', sans-serif",
+  fontSize: 14,
+  color: "#1C1B1A",
+  background: "white",
+};
+
+const PAGE_SIZE = 50;
+
 export default function CompaniesPage() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,18 +40,30 @@ export default function CompaniesPage() {
   const [compareMode, setCompareMode] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
 
+  const [page, setPage] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
+
+  // Стеження за компанією-конкурентом
+  const [watchOpenId, setWatchOpenId] = useState<string | null>(null);
+  const [watchEmail, setWatchEmail] = useState("");
+  const [watchFrequency, setWatchFrequency] = useState<"instant" | "weekly">("instant");
+  const [watchStatus, setWatchStatus] = useState<Record<string, "idle" | "saving" | "done" | "error" | "already">>({});
+
   useEffect(() => {
     loadCompanies();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
 
   async function loadCompanies() {
     setLoading(true);
-    const { data } = await supabase
+    const from = page * PAGE_SIZE;
+    const { data, count } = await supabase
       .from("companies")
-      .select("id, name, edrpou, region, total_bids, total_wins")
+      .select("id, name, edrpou, region, total_bids, total_wins", { count: "exact" })
       .order("total_wins", { ascending: false })
-      .limit(100);
+      .range(from, from + PAGE_SIZE - 1);
     setCompanies(data ?? []);
+    if (count != null) setTotalCount(count);
     setLoading(false);
   }
 
@@ -69,6 +94,29 @@ export default function CompaniesPage() {
     if (selected.length >= 2) return; // максимум 2 для порівняння
     setSelected([...selected, companyId]);
     await ensureDossier(companyId);
+  }
+
+  async function submitWatch(companyId: string) {
+    if (!watchEmail || !watchEmail.includes("@")) {
+      setWatchStatus((prev) => ({ ...prev, [companyId]: "error" }));
+      return;
+    }
+    setWatchStatus((prev) => ({ ...prev, [companyId]: "saving" }));
+    const { error } = await supabase.from("company_watches").insert({
+      company_id: companyId,
+      email: watchEmail,
+      frequency: watchFrequency,
+    });
+    if (error) {
+      // unique(company_id, email) — якщо вже стежить, це не помилка користувача
+      if (error.code === "23505") {
+        setWatchStatus((prev) => ({ ...prev, [companyId]: "already" }));
+      } else {
+        setWatchStatus((prev) => ({ ...prev, [companyId]: "error" }));
+      }
+      return;
+    }
+    setWatchStatus((prev) => ({ ...prev, [companyId]: "done" }));
   }
 
   const selectedCompanies = companies.filter((c) => selected.includes(c.id));
@@ -164,7 +212,7 @@ export default function CompaniesPage() {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: compareMode ? "32px 1fr 120px 120px" : "1fr 120px 120px",
+                  gridTemplateColumns: compareMode ? "32px 1fr 120px 120px 110px" : "1fr 120px 120px 110px",
                   gap: 16,
                   padding: "18px 0",
                   alignItems: "center",
@@ -180,14 +228,104 @@ export default function CompaniesPage() {
                   />
                 )}
                 <div onClick={() => !compareMode && toggleExpand(c)} style={{ cursor: compareMode ? "default" : "pointer" }}>
-                  <div style={{ fontWeight: 500 }}>{c.name}</div>
-                  <div style={{ color: MUTED, fontSize: 13 }}>
-                    ЄДРПОУ {c.edrpou} · {c.region ?? "—"}
+                  {compareMode ? (
+                    <div style={{ fontWeight: 500 }}>{c.name}</div>
+                  ) : (
+                    <Link
+                      href={`/companies/${c.id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      style={{ fontWeight: 500, color: "#1C1B1A", textDecoration: "none" }}
+                    >
+                      {c.name}
+                    </Link>
+                  )}
+                  <div style={{ color: MUTED, fontSize: 13, display: "flex", gap: 8, alignItems: "center" }}>
+                    <span>ЄДРПОУ {c.edrpou} · {c.region ?? "—"}</span>
+                    <a
+                      href={`https://opendatabot.ua/c/${c.edrpou}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      style={{ color: GREEN, textDecoration: "none" }}
+                    >
+                      контакти ↗
+                    </a>
                   </div>
                 </div>
                 <div style={{ fontSize: 14 }}>{c.total_wins} перемог</div>
                 <div style={{ fontSize: 14, color: MUTED }}>{c.total_bids} заявок</div>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setWatchOpenId(watchOpenId === c.id ? null : c.id);
+                    setWatchStatus((prev) => ({ ...prev, [c.id]: prev[c.id] === "done" ? "done" : "idle" }));
+                  }}
+                  style={{
+                    ...selectStyle,
+                    padding: "6px 14px",
+                    fontSize: 13,
+                    cursor: "pointer",
+                    background: watchStatus[c.id] === "done" || watchStatus[c.id] === "already" ? "#EFF9F3" : "white",
+                    color: watchStatus[c.id] === "done" || watchStatus[c.id] === "already" ? GREEN : "#1C1B1A",
+                    borderColor: watchStatus[c.id] === "done" || watchStatus[c.id] === "already" ? GREEN : LINE,
+                  }}
+                >
+                  {watchStatus[c.id] === "done" || watchStatus[c.id] === "already" ? "🔔 Стежиш" : "🔔 Стежити"}
+                </button>
               </div>
+
+              {watchOpenId === c.id && watchStatus[c.id] !== "done" && watchStatus[c.id] !== "already" && (
+                <div
+                  style={{
+                    background: GRAY_BG,
+                    borderRadius: 12,
+                    padding: "16px 20px",
+                    marginBottom: 16,
+                    display: "flex",
+                    gap: 10,
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div style={{ fontSize: 13, color: MUTED }}>
+                    Отримувати email, коли "{c.name}" зʼявляється учасником чи переможцем нового тендеру:
+                  </div>
+                  <input
+                    type="email"
+                    placeholder="твій email"
+                    value={watchEmail}
+                    onChange={(e) => setWatchEmail(e.target.value)}
+                    style={{ ...selectStyle, flex: 1, minWidth: 200 }}
+                  />
+                  <select
+                    value={watchFrequency}
+                    onChange={(e) => setWatchFrequency(e.target.value as "instant" | "weekly")}
+                    style={selectStyle}
+                  >
+                    <option value="instant">Миттєво</option>
+                    <option value="weekly">Тижневий дайджест</option>
+                  </select>
+                  <button
+                    onClick={() => submitWatch(c.id)}
+                    disabled={watchStatus[c.id] === "saving"}
+                    style={{
+                      background: GREEN,
+                      color: "white",
+                      border: "none",
+                      padding: "10px 20px",
+                      borderRadius: 8,
+                      fontSize: 13,
+                      fontWeight: 500,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {watchStatus[c.id] === "saving" ? "..." : "Підтвердити"}
+                  </button>
+                  {watchStatus[c.id] === "error" && (
+                    <span style={{ color: "#991B1B", fontSize: 13 }}>Перевір email і спробуй ще раз</span>
+                  )}
+                </div>
+              )}
 
               {!compareMode && expandedId === c.id && (
                 <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px", marginBottom: 20 }}>
@@ -225,6 +363,34 @@ export default function CompaniesPage() {
               )}
             </div>
           ))}
+        </div>
+      )}
+
+      {!loading && totalCount > PAGE_SIZE && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "24px 0", flexWrap: "wrap", gap: 12 }}>
+          <div style={{ color: MUTED, fontSize: 13 }}>
+            {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalCount)} з {totalCount.toLocaleString("uk-UA")}
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              disabled={page === 0}
+              style={{ ...selectStyle, cursor: page === 0 ? "default" : "pointer", opacity: page === 0 ? 0.4 : 1 }}
+            >
+              ← Назад
+            </button>
+            <button
+              onClick={() => setPage((p) => p + 1)}
+              disabled={(page + 1) * PAGE_SIZE >= totalCount}
+              style={{
+                ...selectStyle,
+                cursor: (page + 1) * PAGE_SIZE >= totalCount ? "default" : "pointer",
+                opacity: (page + 1) * PAGE_SIZE >= totalCount ? 0.4 : 1,
+              }}
+            >
+              Далі →
+            </button>
+          </div>
         </div>
       )}
     </div>

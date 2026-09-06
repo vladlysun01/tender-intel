@@ -38,13 +38,12 @@ export default function TrendsPage() {
   }, [category]);
 
   async function loadCategories() {
-    const { data } = await supabase
-      .from("tenders")
-      .select("category")
-      .not("category", "is", null)
-      .limit(2000);
-    const unique = Array.from(new Set((data ?? []).map((t: any) => t.category))).filter(Boolean) as string[];
-    setCategories(unique.slice(0, 50));
+    // get_distinct_categories() рахує по ВСІХ тендерах, а не по довільних
+    // перших N без сортування — і сортує за кількістю, щоб найпопулярніші
+    // (з реальним розкидом по місяцях) йшли першими в списку.
+    const { data } = await supabase.rpc("get_distinct_categories");
+    const unique = (data ?? []).map((row: any) => row.category as string);
+    setCategories(unique.slice(0, 100));
     if (unique.length > 0) setCategory(unique[0]);
   }
 

@@ -10,12 +10,22 @@
  * документ без юридичної перевірки — це чітко зазначено і в промпті,
  * і в самому UI.
  *
- * Потребує ANTHROPIC_API_KEY у .env (той самий, що для звичайного
- * доступу до Claude API — platform.claude.com)
+ * ТИМЧАСОВО на Google Gemini (безкоштовний тариф через AI Studio) —
+ * на Anthropic API немає балансу. GEMINI_API_KEY у .env, безкоштовно
+ * на aistudio.google.com/apikey, без картки.
+ * Коли зʼявиться баланс на Anthropic — розкоментуй ANTHROPIC-блок
+ * нижче і закоментуй Gemini-блок замість нього.
+ *
+ * ROADMAP-06: якщо запит прийшов із заголовком Authorization (токен сесії
+ * з lib/supabaseClient на фронтенді), зберігаємо чернетку в ai_bid_drafts —
+ * щоб вона з'являлась у кабінеті користувача (/account), а не губилась
+ * одразу після закриття вкладки. Без токена (чи з недійсним) — і так
+ * повертаємо згенерований текст, просто нікуди не зберігаємо.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { fetchTenderDetails } from "@/lib/prozorro";
 
 const supabaseAdmin = createClient(
   process.env.SUPABASE_URL!,
@@ -31,7 +41,7 @@ export async function POST(req: NextRequest) {
 
     const { data: tender, error } = await supabaseAdmin
       .from("tenders")
-      .select("title, category, cpv_code, estimated_value, currency, raw_data, buyers(name, region)")
+      .select("title, category, cpv_code, estimated_value, currency, buyers(name, region)")
       .eq("id", tenderId)
       .single();
 
@@ -39,7 +49,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Тендер не знайдено" }, { status: 404 });
     }
 
-    const raw: any = tender.raw_data ?? {};
+    // Опис/позиції/документи не зберігаємо в базі (щоб не роздувати сховище) —
+    // тягнемо їх наживо з Prozorro саме зараз, під конкретний запит генерації.
+    const raw: any = (await fetchTenderDetails(tenderId)) ?? {};
     const description = raw.description ?? "(опис відсутній у Prozorro)";
     const items = (raw.items ?? [])
       .map((it: any) => `- ${it.description ?? ""} (${it.classification?.description ?? ""}), к-сть: ${it.quantity ?? "?"} ${it.unit?.name ?? ""}`)
@@ -73,28 +85,60 @@ ${documents || "(перелік документів відсутній у да�
 
 Не вигадуй конкретних цін чи строків — став плейсхолдери на кшталт [ВСТАВИТИ СУМУ]. Пиши by-the-book діловою мовою, без зайвої води.`;
 
-    const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "x-api-key": process.env.ANTHROPIC_API_KEY!,
-        "anthropic-version": "2023-06-01",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-5",
-        max_tokens: 2000,
-        messages: [{ role: "user", content: prompt }],
-      }),
-    });
+    // === ANTHROPIC-ВЕРСІЯ (закоментовано, поки немає балансу) ===
+    // const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
+    //   method: "POST",
+    //   headers: {
+    //     "x-api-key": process.env.ANTHROPIC_API_KEY!,
+    //     "anthropic-version": "2023-06-01",
+    //     "Content-Type": "application/json",
+    //   },
+    //   body: JSON.stringify({
+    //     model: "claude-sonnet-4-5",
+    //     max_tokens: 2000,
+    //     messages: [{ role: "user", content: prompt }],
+    //   }),
+    // });
+    // if (!anthropicRes.ok) {
+    //   const body = await anthropicRes.text();
+    //   console.error("Anthropic API помилка:", body);
+    //   return NextResponse.json({ error: "Помилка генерації через AI" }, { status: 502 });
+    // }
+    // const anthropicData = await anthropicRes.json();
+    // const draftText = anthropicData.content?.[0]?.text ?? "Не вдалось згенерувати текст.";
+    // === КІНЕЦЬ ANTHROPIC-ВЕРСІЇ ===
 
-    if (!anthropicRes.ok) {
-      const body = await anthropicRes.text();
-      console.error("Anthropic API помилка:", body);
+    const geminiRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${process.env.GEMINI_API_KEY}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { maxOutputTokens: 2000 },
+        }),
+      }
+    );
+
+    if (!geminiRes.ok) {
+      const body = await geminiRes.text();
+      console.error("Gemini API помилка:", body);
       return NextResponse.json({ error: "Помилка генерації через AI" }, { status: 502 });
     }
 
-    const anthropicData = await anthropicRes.json();
-    const draftText = anthropicData.content?.[0]?.text ?? "Не вдалось згенерувати текст.";
+    const geminiData = await geminiRes.json();
+    const draftText = geminiData.candidates?.[0]?.content?.parts?.[0]?.text ?? "Не вдалось згенерувати текст.";
+
+    const authHeader = req.headers.get("authorization");
+    if (authHeader?.startsWith("Bearer ")) {
+      const token = authHeader.slice("Bearer ".length);
+      const { data: userData } = await supabaseAdmin.auth.getUser(token);
+      if (userData?.user) {
+        await supabaseAdmin
+          .from("ai_bid_drafts")
+          .insert({ tender_id: tenderId, user_id: userData.user.id, draft_content: draftText });
+      }
+    }
 
     return NextResponse.json({ draft: draftText });
   } catch (err: any) {

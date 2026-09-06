@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabaseClient";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -13,10 +14,26 @@ const LINKS = [
   { href: "/radar", label: "Радар" },
   { href: "/trends", label: "Тренди" },
   { href: "/calculator", label: "Калькулятор" },
+  { href: "/account", label: "Кабінет" },
 ];
 
-export default function Nav() {
+// Лише для UI (показати/сховати пункт меню) — реальний захист сторінки й
+// даних робить /api/admin/stats на сервері через ADMIN_EMAILS (без NEXT_PUBLIC_).
+const ADMIN_EMAILS = (process.env.NEXT_PUBLIC_ADMIN_EMAILS ?? "")
+  .split(",")
+  .map((e) => e.trim().toLowerCase())
+  .filter(Boolean);
+
+export default function Nav({ userEmail }: { userEmail?: string | null }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const isAdmin = !!userEmail && ADMIN_EMAILS.includes(userEmail.toLowerCase());
+  const links = isAdmin ? [...LINKS, { href: "/admin", label: "Адмінка" }] : LINKS;
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    router.replace("/login");
+  }
 
   return (
     <nav
@@ -46,8 +63,8 @@ export default function Nav() {
       >
         TenderIntel
       </a>
-      <div style={{ display: "flex", gap: 22, flexWrap: "wrap" }}>
-        {LINKS.map((l) => (
+      <div style={{ display: "flex", gap: 22, flexWrap: "wrap", flex: 1 }}>
+        {links.map((l) => (
           <a
             key={l.href}
             href={l.href}
@@ -62,6 +79,27 @@ export default function Nav() {
           </a>
         ))}
       </div>
+      {userEmail && (
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <span style={{ fontSize: 13, color: MUTED }}>{userEmail}</span>
+          <button
+            onClick={handleLogout}
+            style={{
+              fontSize: 13,
+              fontWeight: 500,
+              color: MUTED,
+              background: "none",
+              border: `1px solid ${LINE}`,
+              borderRadius: 100,
+              padding: "6px 14px",
+              cursor: "pointer",
+              fontFamily: "'Inter', sans-serif",
+            }}
+          >
+            Вийти
+          </button>
+        </div>
+      )}
     </nav>
   );
 }

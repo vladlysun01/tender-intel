@@ -11,6 +11,11 @@
  *   незалежно від того, як часто сам скрипт запускається. Використовує
  *   last_digest_sent_at, щоб не слати частіше за раз на тиждень.
  *
+ * ДОДАТКОВО: стеження за компаніями-конкурентами (company_watches) —
+ * коли обрана компанія зʼявляється учасником/переможцем у щойно
+ * синхронізованому тендері (за bid.created_at, а не за датою тендеру),
+ * летить окремий email. Дедуплікація через company_watch_alert_log.
+ *
  * ВАЖЛИВО: Resend призначений для транзакційних листів людям, які самі
  * підписались (opt-in) — НЕ для холодних розсилок.
  *
@@ -30,6 +35,22 @@ const supabase = createClient(
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY!;
 const FROM_EMAIL = process.env.ALERT_FROM_EMAIL ?? "onboarding@resend.dev";
+
+// ROADMAP-03: не турбувати алертами про тендери, які Fit Score позначив
+// "Ризиковано" (get_fit_score < 35) — замовник закритий і/або шалена
+// конкуренція в категорії. Невідомий score (null, бракує даних) пропускаємо
+// без фільтра — краще зайвий лист, ніж пропущена можливість.
+const MIN_FIT_SCORE = 35;
+
+async function filterByFitScore(tenders: any[]): Promise<any[]> {
+  const kept: any[] = [];
+  for (const t of tenders) {
+    const { data } = await supabase.rpc("get_fit_score", { p_tender_id: t.id });
+    const score = data?.[0]?.fit_score;
+    if (score == null || score >= MIN_FIT_SCORE) kept.push(t);
+  }
+  return kept;
+}
 
 async function sendEmail(to: string, subject: string, html: string) {
   const res = await fetch("https://api.resend.com/emails", {
@@ -70,6 +91,26 @@ function buildEmailHtml(title: string, tenders: any[]) {
   `;
 }
 
+function buildWatchEmailHtml(companyName: string, items: any[]) {
+  return `
+    <h2>Нова активність: ${companyName}</h2>
+    <ul>
+      ${items
+        .map(
+          (i: any) => `
+        <li style="margin-bottom:16px;">
+          <strong>${i.tender?.title ?? "—"}</strong><br/>
+          ${i.tender?.buyers?.name ?? "Невідомий замовник"} · ${i.tender?.buyers?.region ?? "—"}<br/>
+          Роль: ${i.is_winner ? "🏆 переможець" : "учасник"}<br/>
+          Сума пропозиції: ${formatMoney(i.bid_amount, i.tender?.currency)}
+        </li>`
+        )
+        .join("")}
+    </ul>
+    <p style="color:#888;font-size:12px;">TenderIntel · стеження за компанією</p>
+  `;
+}
+
 async function fetchMatchingTenders(sub: any, since: string) {
   let query = supabase
     .from("tenders")
@@ -107,6 +148,98 @@ async function logSent(sub: any, tenders: any[]) {
   }
 }
 
+async function checkCompanyWatches(instantSince: string): Promise<number> {
+  console.log("\n=== Стеження за компаніями ===");
+
+  const { data: watches, error: watchesError } = await supabase
+    .from("company_watches")
+    .select("id, email, company_id, frequency, last_digest_sent_at, companies(name)")
+    .eq("is_active", true);
+
+  if (watchesError) {
+    console.error("Помилка завантаження company_watches:", watchesError);
+    return 0;
+  }
+  if (!watches || watches.length === 0) {
+    console.log("Немає активних стежень за компаніями.");
+    return 0;
+  }
+
+  console.log(`Активних стежень: ${watches.length}`);
+  let totalSent = 0;
+
+  for (const watch of watches as any[]) {
+    const companyName = watch.companies?.name ?? "Невідома компанія";
+    const isWeekly = watch.frequency === "weekly";
+    console.log(`\n— ${watch.email} стежить за "${companyName}" (${isWeekly ? "тижневий дайджест" : "миттєво"})`);
+
+    let since = instantSince;
+    if (isWeekly) {
+      const lastSent = watch.last_digest_sent_at ? new Date(watch.last_digest_sent_at) : null;
+      const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      if (lastSent && lastSent > weekAgo) {
+        console.log(`  Ще не минув тиждень з останнього дайджесту (${lastSent.toISOString()}), пропускаю.`);
+        continue;
+      }
+      since = (lastSent ?? weekAgo).toISOString();
+    }
+
+    const { data: bids, error: bidsError } = await supabase
+      .from("tender_bids")
+      .select("tender_id, bid_amount, is_winner, created_at, tenders(title, estimated_value, currency, buyers(name, region))")
+      .eq("company_id", watch.company_id)
+      .gte("created_at", since);
+
+    if (bidsError) {
+      console.error(`  Помилка завантаження ставок:`, bidsError);
+      continue;
+    }
+    if (!bids || bids.length === 0) {
+      console.log("  Нової активності немає.");
+      if (isWeekly) await supabase.from("company_watches").update({ last_digest_sent_at: new Date().toISOString() }).eq("id", watch.id);
+      continue;
+    }
+
+    const newOnes: any[] = [];
+    for (const b of bids as any[]) {
+      const { data: existing } = await supabase
+        .from("company_watch_alert_log")
+        .select("id")
+        .eq("watch_id", watch.id)
+        .eq("tender_id", b.tender_id)
+        .maybeSingle();
+      if (!existing) {
+        newOnes.push({ ...b, tender: b.tenders });
+      }
+    }
+
+    console.log(`  Нових подій: ${newOnes.length}`);
+    if (newOnes.length === 0) {
+      if (isWeekly) await supabase.from("company_watches").update({ last_digest_sent_at: new Date().toISOString() }).eq("id", watch.id);
+      continue;
+    }
+
+    const html = buildWatchEmailHtml(companyName, newOnes);
+    try {
+      await sendEmail(
+        watch.email,
+        isWeekly ? `TenderIntel: тижневий дайджест — ${companyName}` : `TenderIntel: нова активність — ${companyName}`,
+        html
+      );
+      console.log(`  Надіслано: ${newOnes.length} подій`);
+      totalSent++;
+      for (const item of newOnes) {
+        await supabase.from("company_watch_alert_log").insert({ watch_id: watch.id, tender_id: item.tender_id });
+      }
+      if (isWeekly) await supabase.from("company_watches").update({ last_digest_sent_at: new Date().toISOString() }).eq("id", watch.id);
+    } catch (err) {
+      console.error(`  Помилка відправки:`, err);
+    }
+  }
+
+  return totalSent;
+}
+
 async function main() {
   if (!RESEND_API_KEY) {
     console.error("Відсутній RESEND_API_KEY у .env.");
@@ -125,71 +258,76 @@ async function main() {
     .eq("is_active", true);
 
   if (subsError) throw subsError;
-  if (!subs || subs.length === 0) {
-    console.log("Немає активних підписок.");
-    return;
-  }
 
-  console.log(`Активних підписок: ${subs.length}`);
   let totalSent = 0;
 
-  for (const sub of subs) {
-    const isWeekly = sub.frequency === "weekly";
-    console.log(
-      `\n— ${sub.email} (${isWeekly ? "тижневий дайджест" : "миттєво"}, категорія=${sub.category ?? "-"}, регіон=${sub.region ?? "-"})`
-    );
+  if (!subs || subs.length === 0) {
+    console.log("Немає активних підписок на тендери.");
+  } else {
+    console.log(`Активних підписок: ${subs.length}`);
 
-    if (isWeekly) {
-      const lastSent = sub.last_digest_sent_at ? new Date(sub.last_digest_sent_at) : null;
-      const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    for (const sub of subs) {
+      const isWeekly = sub.frequency === "weekly";
+      console.log(
+        `\n— ${sub.email} (${isWeekly ? "тижневий дайджест" : "миттєво"}, категорія=${sub.category ?? "-"}, регіон=${sub.region ?? "-"})`
+      );
 
-      if (lastSent && lastSent > weekAgo) {
-        console.log(`  Ще не минув тиждень з останнього дайджесту (${lastSent.toISOString()}), пропускаю.`);
-        continue;
-      }
+      if (isWeekly) {
+        const lastSent = sub.last_digest_sent_at ? new Date(sub.last_digest_sent_at) : null;
+        const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-      const since = (lastSent ?? weekAgo).toISOString();
-      const tenders = await fetchMatchingTenders(sub, since);
-      console.log(`  Тендерів за тиждень: ${tenders.length}`);
+        if (lastSent && lastSent > weekAgo) {
+          console.log(`  Ще не минув тиждень з останнього дайджесту (${lastSent.toISOString()}), пропускаю.`);
+          continue;
+        }
 
-      if (tenders.length === 0) {
-        // Все одно оновлюємо позначку, щоб не перевіряти цю підписку щогодини даремно
-        await supabase.from("email_subscriptions").update({ last_digest_sent_at: new Date().toISOString() }).eq("id", sub.id);
-        continue;
-      }
+        const since = (lastSent ?? weekAgo).toISOString();
+        const rawTenders = await fetchMatchingTenders(sub, since);
+        const tenders = await filterByFitScore(rawTenders);
+        console.log(`  Тендерів за тиждень: ${tenders.length} (з ${rawTenders.length}, відсіяно за Fit Score: ${rawTenders.length - tenders.length})`);
 
-      const html = buildEmailHtml("Твій тижневий дайджест тендерів", tenders);
-      try {
-        await sendEmail(sub.email, `TenderIntel: тижневий дайджест (${tenders.length} тендерів)`, html);
-        console.log(`  Дайджест надіслано: ${tenders.length} тендерів`);
-        totalSent++;
-        await supabase
-          .from("email_subscriptions")
-          .update({ last_digest_sent_at: new Date().toISOString() })
-          .eq("id", sub.id);
-      } catch (err) {
-        console.error(`  Помилка відправки дайджесту:`, err);
-      }
-    } else {
-      const tenders = await fetchMatchingTenders(sub, instantSince);
-      console.log(`  Знайдено тендерів: ${tenders.length}`);
-      if (tenders.length === 0) continue;
+        if (tenders.length === 0) {
+          await supabase.from("email_subscriptions").update({ last_digest_sent_at: new Date().toISOString() }).eq("id", sub.id);
+          continue;
+        }
 
-      const newOnes = await filterUnsent(sub, tenders);
-      console.log(`  Ще не надсилались раніше: ${newOnes.length}`);
-      if (newOnes.length === 0) continue;
+        const html = buildEmailHtml("Твій тижневий дайджест тендерів", tenders);
+        try {
+          await sendEmail(sub.email, `TenderIntel: тижневий дайджест (${tenders.length} тендерів)`, html);
+          console.log(`  Дайджест надіслано: ${tenders.length} тендерів`);
+          totalSent++;
+          await supabase
+            .from("email_subscriptions")
+            .update({ last_digest_sent_at: new Date().toISOString() })
+            .eq("id", sub.id);
+        } catch (err) {
+          console.error(`  Помилка відправки дайджесту:`, err);
+        }
+      } else {
+        const rawTenders = await fetchMatchingTenders(sub, instantSince);
+        const tenders = await filterByFitScore(rawTenders);
+        console.log(`  Знайдено тендерів: ${tenders.length} (з ${rawTenders.length}, відсіяно за Fit Score: ${rawTenders.length - tenders.length})`);
+        if (tenders.length === 0) continue;
 
-      const html = buildEmailHtml("Нові тендери за твоїми критеріями", newOnes);
-      try {
-        await sendEmail(sub.email, `TenderIntel: ${newOnes.length} нових тендерів`, html);
-        console.log(`  Надіслано: ${newOnes.length} тендерів`);
-        totalSent++;
-        await logSent(sub, newOnes);
-      } catch (err) {
-        console.error(`  Помилка відправки:`, err);
+        const newOnes = await filterUnsent(sub, tenders);
+        console.log(`  Ще не надсилались раніше: ${newOnes.length}`);
+        if (newOnes.length === 0) continue;
+
+        const html = buildEmailHtml("Нові тендери за твоїми критеріями", newOnes);
+        try {
+          await sendEmail(sub.email, `TenderIntel: ${newOnes.length} нових тендерів`, html);
+          console.log(`  Надіслано: ${newOnes.length} тендерів`);
+          totalSent++;
+          await logSent(sub, newOnes);
+        } catch (err) {
+          console.error(`  Помилка відправки:`, err);
+        }
       }
     }
   }
+
+  const watchesSent = await checkCompanyWatches(instantSince);
+  totalSent += watchesSent;
 
   console.log(`\nЗавершено. Листів відправлено: ${totalSent}`);
 }

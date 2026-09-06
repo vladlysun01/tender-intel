@@ -22,22 +22,39 @@ type Plan = {
   buyers: { name: string; region: string | null } | null;
 };
 
+const PAGE_SIZE = 50;
+
+const selectStyle: React.CSSProperties = {
+  padding: "10px 14px",
+  border: `1px solid ${LINE}`,
+  borderRadius: 8,
+  fontFamily: "'Inter', sans-serif",
+  fontSize: 14,
+  color: "#1C1B1A",
+  background: "white",
+};
+
 export default function PlansPage() {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
 
   useEffect(() => {
     loadPlans();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
 
   async function loadPlans() {
     setLoading(true);
-    const { data } = await supabase
+    const from = page * PAGE_SIZE;
+    const { data, count } = await supabase
       .from("procurement_plans")
-      .select("id, title, category, budget, currency, planned_date, buyers(name, region)")
+      .select("id, title, category, budget, currency, planned_date, buyers(name, region)", { count: "exact" })
       .order("date_published", { ascending: false })
-      .limit(50);
+      .range(from, from + PAGE_SIZE - 1);
     setPlans((data as any) ?? []);
+    if (count != null) setTotalCount(count);
     setLoading(false);
   }
 
@@ -84,6 +101,34 @@ export default function PlansPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {!loading && totalCount > PAGE_SIZE && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "24px 0", flexWrap: "wrap", gap: 12 }}>
+          <div style={{ color: MUTED, fontSize: 13 }}>
+            {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalCount)} з {totalCount.toLocaleString("uk-UA")}
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              disabled={page === 0}
+              style={{ ...selectStyle, cursor: page === 0 ? "default" : "pointer", opacity: page === 0 ? 0.4 : 1 }}
+            >
+              ← Назад
+            </button>
+            <button
+              onClick={() => setPage((p) => p + 1)}
+              disabled={(page + 1) * PAGE_SIZE >= totalCount}
+              style={{
+                ...selectStyle,
+                cursor: (page + 1) * PAGE_SIZE >= totalCount ? "default" : "pointer",
+                opacity: (page + 1) * PAGE_SIZE >= totalCount ? 0.4 : 1,
+              }}
+            >
+              Далі →
+            </button>
+          </div>
         </div>
       )}
     </div>

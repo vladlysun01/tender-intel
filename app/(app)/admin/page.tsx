@@ -1,0 +1,141 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabaseClient";
+
+const GREEN = "#1F7A4D";
+const MUTED = "#87877F";
+const LINE = "#E4E3DF";
+const GRAY_BG = "#F3F3F1";
+
+function StatTile({ label, value }: { label: string; value: number | string }) {
+  return (
+    <div style={{ background: GRAY_BG, borderRadius: 12, padding: "20px 22px" }}>
+      <div style={{ fontWeight: 100, fontSize: 32 }}>{value}</div>
+      <div style={{ color: MUTED, fontSize: 12.5, marginTop: 4 }}>{label}</div>
+    </div>
+  );
+}
+
+export default function AdminPage() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [denied, setDenied] = useState(false);
+  const [stats, setStats] = useState<any>(null);
+  const [recentSignups, setRecentSignups] = useState<any[]>([]);
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function load() {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) {
+      router.replace("/login");
+      return;
+    }
+
+    const res = await fetch("/api/admin/stats", {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    });
+
+    if (res.status === 403 || res.status === 401) {
+      setDenied(true);
+      setLoading(false);
+      return;
+    }
+
+    const body = await res.json();
+    setStats(body.stats);
+    setRecentSignups(body.recentSignups ?? []);
+    setLoading(false);
+  }
+
+  if (loading) {
+    return <div style={{ maxWidth: 1000, margin: "0 auto", padding: "60px 32px", color: MUTED }}>Завантаження...</div>;
+  }
+
+  if (denied) {
+    return (
+      <div style={{ maxWidth: 1000, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
+        Ця сторінка лише для адміністратора.
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ maxWidth: 1000, margin: "0 auto", padding: "60px 32px" }}>
+      <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+        TenderIntel · адмінка
+      </div>
+      <h1 style={{ fontSize: 32, fontWeight: 500, marginBottom: 40 }}>Стан продукту</h1>
+
+      <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+        Клієнти
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 40 }}>
+        <StatTile label="зареєстровано акаунтів" value={stats?.total_users ?? 0} />
+        <StatTile label="активних email-підписок" value={stats?.active_email_subscriptions ?? 0} />
+        <StatTile label="стежень за компаніями" value={stats?.company_watches_count ?? 0} />
+        <StatTile label="збережених тендерів" value={stats?.saved_tenders_count ?? 0} />
+      </div>
+
+      <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+        Використання продукту
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 14, marginBottom: 40 }}>
+        <StatTile label="AI-чернеток згенеровано" value={stats?.ai_drafts_count ?? 0} />
+        <StatTile label="повідомлень у чаті з AI" value={stats?.chat_messages_count ?? 0} />
+        <StatTile label="листів надіслано всього" value={stats?.emails_sent_total ?? 0} />
+      </div>
+
+      <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+        Холодний аутріч (outreach_contacts)
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 14, marginBottom: 40 }}>
+        <StatTile label="компаній у базі контактів" value={stats?.outreach_total ?? 0} />
+        <StatTile label="знайдено email" value={stats?.outreach_with_email ?? 0} />
+        <StatTile label="відповіли" value={stats?.outreach_replied ?? 0} />
+      </div>
+
+      <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+        Дані в базі
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 40 }}>
+        <StatTile label="тендерів" value={(stats?.total_tenders ?? 0).toLocaleString?.("uk-UA") ?? stats?.total_tenders} />
+        <StatTile label="компаній" value={stats?.total_companies ?? 0} />
+        <StatTile label="замовників" value={stats?.total_buyers ?? 0} />
+        <StatTile label="планів закупівель" value={stats?.total_plans ?? 0} />
+      </div>
+
+      <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+        Останні реєстрації
+      </div>
+      {recentSignups.length === 0 ? (
+        <div style={{ color: MUTED, fontSize: 14 }}>Ще нема жодної реєстрації.</div>
+      ) : (
+        <div>
+          {recentSignups.map((s: any, i: number) => (
+            <div
+              key={i}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                padding: "10px 0",
+                borderBottom: `1px solid ${LINE}`,
+                fontSize: 13.5,
+              }}
+            >
+              <span>{s.email}</span>
+              <span style={{ color: MUTED }}>{new Date(s.created_at).toLocaleString("uk-UA")}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,332 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import Link from "next/link";
+import { supabase } from "@/lib/supabaseClient";
+
+const GREEN = "#1F7A4D";
+const MUTED = "#87877F";
+const LINE = "#E4E3DF";
+const GRAY_BG = "#F3F3F1";
+
+function formatMoney(amount: number | null, currency: string | null) {
+  if (!amount) return "—";
+  return new Intl.NumberFormat("uk-UA").format(amount) + " " + (currency ?? "UAH");
+}
+
+export default function CompanyDetailPage() {
+  const params = useParams();
+  const companyId = params?.id as string;
+
+  const [company, setCompany] = useState<any>(null);
+  const [dossier, setDossier] = useState<any>(null);
+  const [benchmark, setBenchmark] = useState<any>(null);
+  const [bids, setBids] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [watchOpen, setWatchOpen] = useState(false);
+  const [watchEmail, setWatchEmail] = useState("");
+  const [watchFrequency, setWatchFrequency] = useState<"instant" | "weekly">("instant");
+  const [watchStatus, setWatchStatus] = useState<"idle" | "saving" | "done" | "error" | "already">("idle");
+
+  useEffect(() => {
+    if (companyId) loadAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId]);
+
+  async function loadAll() {
+    setLoading(true);
+
+    const { data: companyData } = await supabase
+      .from("companies")
+      .select("id, name, edrpou, region, total_bids, total_wins")
+      .eq("id", companyId)
+      .single();
+    setCompany(companyData);
+
+    const { data: dossierData } = await supabase.rpc("get_company_analytics", { p_company_id: companyId });
+    const dossierRow = dossierData?.[0] ?? null;
+    setDossier(dossierRow);
+
+    if (dossierRow?.top_category) {
+      const { data: benchmarkData } = await supabase.rpc("get_category_benchmark", {
+        p_category: dossierRow.top_category,
+      });
+      if (benchmarkData && benchmarkData[0]) setBenchmark(benchmarkData[0]);
+    }
+
+    const { data: bidsData } = await supabase
+      .from("tender_bids")
+      .select("bid_amount, is_winner, date_submitted, tenders(id, title, status, estimated_value, currency, date_published, buyers(name, region))")
+      .eq("company_id", companyId)
+      .order("date_submitted", { ascending: false, nullsFirst: false })
+      .limit(50);
+    setBids(bidsData ?? []);
+
+    setLoading(false);
+  }
+
+  async function submitWatch() {
+    if (!watchEmail || !watchEmail.includes("@")) {
+      setWatchStatus("error");
+      return;
+    }
+    setWatchStatus("saving");
+    const { error } = await supabase
+      .from("company_watches")
+      .insert({ company_id: companyId, email: watchEmail, frequency: watchFrequency });
+    if (error) {
+      setWatchStatus(error.code === "23505" ? "already" : "error");
+      return;
+    }
+    setWatchStatus("done");
+  }
+
+  if (loading) {
+    return (
+      <div style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
+        Завантаження...
+      </div>
+    );
+  }
+
+  if (!company) {
+    return (
+      <div style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
+        Компанію не знайдено.
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
+      <Link href="/companies" style={{ color: GREEN, fontSize: 13, textDecoration: "none" }}>
+        ← Назад до компаній
+      </Link>
+
+      <div style={{ marginTop: 20, marginBottom: 32 }}>
+        <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
+          TenderIntel · досьє компанії
+        </div>
+        <h1 style={{ fontSize: 28, fontWeight: 500, marginBottom: 8 }}>{company.name}</h1>
+        <div style={{ color: MUTED, fontSize: 14, marginBottom: 16 }}>
+          ЄДРПОУ {company.edrpou} · {company.region ?? "—"}
+        </div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <a
+            href={`https://opendatabot.ua/c/${company.edrpou}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: "inline-block",
+              padding: "10px 18px",
+              border: `1px solid ${LINE}`,
+              borderRadius: 100,
+              color: GREEN,
+              fontSize: 13,
+              fontWeight: 500,
+              textDecoration: "none",
+            }}
+          >
+            Контакти й реєстраційні дані (opendatabot) ↗
+          </a>
+          {watchStatus !== "done" && watchStatus !== "already" ? (
+            <button
+              onClick={() => setWatchOpen((v) => !v)}
+              style={{
+                padding: "10px 18px",
+                border: `1px solid ${LINE}`,
+                borderRadius: 100,
+                background: "white",
+                color: "#1C1B1A",
+                fontSize: 13,
+                fontWeight: 500,
+                cursor: "pointer",
+              }}
+            >
+              🔔 Стежити за компанією
+            </button>
+          ) : (
+            <span
+              style={{
+                padding: "10px 18px",
+                border: `1px solid ${GREEN}`,
+                borderRadius: 100,
+                background: "#EFF9F3",
+                color: GREEN,
+                fontSize: 13,
+                fontWeight: 500,
+              }}
+            >
+              🔔 Стежиш за цією компанією
+            </span>
+          )}
+        </div>
+
+        {watchOpen && watchStatus !== "done" && watchStatus !== "already" && (
+          <div
+            style={{
+              background: GRAY_BG,
+              borderRadius: 12,
+              padding: "16px 20px",
+              marginTop: 14,
+              display: "flex",
+              gap: 10,
+              alignItems: "center",
+              flexWrap: "wrap",
+              maxWidth: 520,
+            }}
+          >
+            <div style={{ fontSize: 13, color: MUTED, flexBasis: "100%" }}>
+              Отримувати email, коли "{company.name}" зʼявляється учасником чи переможцем нового тендеру:
+            </div>
+            <input
+              type="email"
+              placeholder="твій email"
+              value={watchEmail}
+              onChange={(e) => setWatchEmail(e.target.value)}
+              style={{
+                flex: 1,
+                minWidth: 200,
+                padding: "10px 14px",
+                border: `1px solid ${LINE}`,
+                borderRadius: 8,
+                fontFamily: "'Inter', sans-serif",
+                fontSize: 14,
+              }}
+            />
+            <select
+              value={watchFrequency}
+              onChange={(e) => setWatchFrequency(e.target.value as "instant" | "weekly")}
+              style={{
+                padding: "10px 14px",
+                border: `1px solid ${LINE}`,
+                borderRadius: 8,
+                fontFamily: "'Inter', sans-serif",
+                fontSize: 14,
+                background: "white",
+              }}
+            >
+              <option value="instant">Миттєво</option>
+              <option value="weekly">Тижневий дайджест</option>
+            </select>
+            <button
+              onClick={submitWatch}
+              disabled={watchStatus === "saving"}
+              style={{
+                background: GREEN,
+                color: "white",
+                border: "none",
+                padding: "10px 20px",
+                borderRadius: 8,
+                fontSize: 13,
+                fontWeight: 500,
+                cursor: "pointer",
+              }}
+            >
+              {watchStatus === "saving" ? "..." : "Підтвердити"}
+            </button>
+            {watchStatus === "error" && (
+              <span style={{ color: "#991B1B", fontSize: 13 }}>Перевір email і спробуй ще раз</span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {dossier && (
+        <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px", marginBottom: 32 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 24 }}>
+            <div>
+              <div style={{ fontWeight: 100, fontSize: 32 }}>{dossier.total_wins ?? company.total_wins}</div>
+              <div style={{ color: MUTED, fontSize: 12 }}>перемог всього</div>
+            </div>
+            <div>
+              <div style={{ fontWeight: 100, fontSize: 32 }}>{dossier.total_bids ?? company.total_bids}</div>
+              <div style={{ color: MUTED, fontSize: 12 }}>заявок всього</div>
+            </div>
+            <div>
+              <div style={{ fontWeight: 100, fontSize: 32 }}>
+                {dossier.avg_discount_pct != null ? `${dossier.avg_discount_pct}%` : "—"}
+              </div>
+              <div style={{ color: MUTED, fontSize: 12 }}>типова знижка</div>
+            </div>
+            <div>
+              <div style={{ fontWeight: 500, fontSize: 16 }}>{dossier.top_category ?? "—"}</div>
+              <div style={{ color: MUTED, fontSize: 12 }}>топ-категорія</div>
+            </div>
+          </div>
+
+          {benchmark && dossier.top_category && (
+            <div style={{ marginTop: 24, paddingTop: 24, borderTop: `1px solid ${LINE}` }}>
+              <div style={{ fontSize: 12, color: MUTED, marginBottom: 14 }}>
+                Порівняння з середнім по категорії "{dossier.top_category}" ({benchmark.win_count} перемог всього, {benchmark.unique_winners} різних компаній)
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "160px 1fr 1fr", gap: 16, alignItems: "center" }}>
+                <div />
+                <div style={{ fontSize: 12, color: MUTED, textTransform: "uppercase" }}>{company.name}</div>
+                <div style={{ fontSize: 12, color: MUTED, textTransform: "uppercase" }}>Середнє по категорії</div>
+
+                <div style={{ fontSize: 13, color: MUTED }}>Типова знижка</div>
+                <div style={{ fontSize: 18, fontWeight: 500 }}>
+                  {dossier.avg_discount_pct != null ? `${dossier.avg_discount_pct}%` : "—"}
+                </div>
+                <div style={{ fontSize: 18, fontWeight: 500, color: MUTED }}>
+                  {benchmark.avg_discount_pct != null ? `${benchmark.avg_discount_pct}%` : "—"}
+                </div>
+              </div>
+              <div style={{ marginTop: 14, fontSize: 12.5, color: MUTED }}>
+                В середньому {benchmark.avg_bidders ?? "—"} учасників на тендер у цій категорії.
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div>
+        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+          Тендери з участю компанії {bids.length > 0 ? `(${bids.length})` : ""}
+        </div>
+        {bids.length === 0 ? (
+          <div style={{ color: MUTED, fontSize: 14 }}>Даних про участь у тендерах немає.</div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            {bids.map((b: any, i: number) => {
+              const t: any = b.tenders;
+              if (!t) return null;
+              return (
+                <Link
+                  key={i}
+                  href={`/tenders/${t.id}`}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 16,
+                    padding: "16px 0",
+                    borderBottom: `1px solid ${LINE}`,
+                    textDecoration: "none",
+                    color: "#1C1B1A",
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 500, fontSize: 15, display: "flex", alignItems: "center", gap: 8 }}>
+                      {b.is_winner && <span style={{ color: "#D4A017" }}>🏆</span>}
+                      {t.title}
+                    </div>
+                    <div style={{ color: MUTED, fontSize: 13 }}>
+                      {t.buyers?.name ?? "—"} · {t.buyers?.region ?? "—"}
+                    </div>
+                  </div>
+                  <div style={{ fontWeight: 500, fontSize: 15, flexShrink: 0 }}>
+                    {formatMoney(b.bid_amount, t.currency)}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

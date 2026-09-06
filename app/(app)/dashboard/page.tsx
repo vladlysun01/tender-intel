@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 
 type Tender = {
@@ -137,24 +138,6 @@ function isPreviewable(title: string): boolean {
   return !NON_PREVIEWABLE_EXT.some((ext) => lower.endsWith(ext));
 }
 
-const FAVORITES_KEY = "tenderintel_favorites";
-
-function getFavorites(): string[] {
-  if (typeof window === "undefined") return [];
-  try {
-    return JSON.parse(localStorage.getItem(FAVORITES_KEY) ?? "[]");
-  } catch {
-    return [];
-  }
-}
-
-function toggleFavorite(id: string): string[] {
-  const current = getFavorites();
-  const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
-  localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
-  return next;
-}
-
 export default function DashboardPage() {
   const [tenders, setTenders] = useState<Tender[]>([]);
   const [loading, setLoading] = useState(true);
@@ -180,8 +163,23 @@ export default function DashboardPage() {
   const [subStatus, setSubStatus] = useState<"idle" | "saving" | "done" | "error">("idle");
 
   useEffect(() => {
-    setFavorites(getFavorites());
+    // ROADMAP-06: обрані тепер в акаунті (saved_tenders), не в localStorage —
+    // видно з будь-якого пристрою. RLS сам обмежує до власних записів.
+    supabase
+      .from("saved_tenders")
+      .select("tender_id")
+      .then(({ data }) => setFavorites((data ?? []).map((r: any) => r.tender_id)));
   }, []);
+
+  async function toggleFavorite(tenderId: string) {
+    if (favorites.includes(tenderId)) {
+      setFavorites((prev) => prev.filter((id) => id !== tenderId));
+      await supabase.from("saved_tenders").delete().eq("tender_id", tenderId);
+    } else {
+      setFavorites((prev) => [...prev, tenderId]);
+      await supabase.from("saved_tenders").insert({ tender_id: tenderId });
+    }
+  }
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<Record<string, any>>({});
@@ -216,13 +214,24 @@ export default function DashboardPage() {
   const [draftLoading, setDraftLoading] = useState<string | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
 
+  const [docAnalysis, setDocAnalysis] = useState<Record<string, any>>({});
+  const [docAnalysisLoading, setDocAnalysisLoading] = useState<string | null>(null);
+  const [docAnalysisError, setDocAnalysisError] = useState<string | null>(null);
+
   async function generateDraft(tenderId: string) {
     setDraftLoading(tenderId);
     setDraftError(null);
     try {
+      const { data: { session } } = await supabase.auth.getSession();
       const res = await fetch("/api/generate-draft", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          // Токен — щоб роут міг привʼязати чернетку до акаунту (ai_bid_drafts).
+          // Без сесії теж працює, просто не зберігає — генерація не залежить
+          // від цього, тільки історія в кабінеті.
+          ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
         body: JSON.stringify({ tenderId }),
       });
       const body = await res.json();
@@ -235,6 +244,25 @@ export default function DashboardPage() {
     }
   }
 
+  async function analyzeDocuments(tenderId: string) {
+    setDocAnalysisLoading(tenderId);
+    setDocAnalysisError(null);
+    try {
+      const res = await fetch("/api/analyze-documents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tenderId }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "Помилка аналізу");
+      setDocAnalysis((prev) => ({ ...prev, [tenderId]: body.analysis }));
+    } catch (err: any) {
+      setDocAnalysisError(err.message);
+    } finally {
+      setDocAnalysisLoading(null);
+    }
+  }
+
   async function toggleExpand(tender: Tender) {
     if (expandedId === tender.id) {
       setExpandedId(null);
@@ -243,22 +271,21 @@ export default function DashboardPage() {
     setExpandedId(tender.id);
 
     if (!documents[tender.id]) {
-      const { data: docData } = await supabase
-        .from("tenders")
-        .select("raw_data")
-        .eq("id", tender.id)
-        .single();
-      const raw = (docData as any)?.raw_data ?? {};
+      // Документи й стадії тендеру не зберігаються в базі — тягнемо наживо
+      // з Prozorro через наш проксі-роут (CORS на боці Prozorro).
+      const res = await fetch(`/api/tender-live-details?tenderId=${tender.id}`);
+      const raw = res.ok ? await res.json() : {};
       const docs = raw.documents ?? [];
       setDocuments((prev) => ({ ...prev, [tender.id]: docs }));
       setStages((prev) => ({
         ...prev,
         [tender.id]: {
+          tenderID: raw.tenderID ?? null,
           procurementMethodType: raw.procurementMethodType ?? null,
           status: raw.status ?? null,
           enquiryPeriod: raw.enquiryPeriod ?? null,
           tenderPeriod: raw.tenderPeriod ?? null,
-          auctionPeriod: raw.auctionPeriod ?? raw.auctionPeriods?.[0] ?? null,
+          auctionPeriod: raw.auctionPeriod ?? null,
           qualificationPeriod: raw.qualificationPeriod ?? null,
           awardPeriod: raw.awardPeriod ?? null,
         },
@@ -315,13 +342,16 @@ export default function DashboardPage() {
 
     let query = supabase
       .from("tenders")
-      .select("id, title, category, cpv_code, estimated_value, currency, status, date_published, deadline, buyer_id, buyers(name, region)", {
+      // !inner — щоб .eq("buyers.region", ...) нижче реально фільтрував (без
+      // !inner PostgREST ігнорує filter на embedded resource)
+      .select("id, title, category, cpv_code, estimated_value, currency, status, date_published, deadline, buyer_id, buyers!inner(name, region)", {
         count: "exact",
       })
-      .order("date_published", { ascending: false })
+      .order("date_published", { ascending: false, nullsFirst: false })
       .range(from, to);
 
     if (category) query = query.eq("category", category);
+    if (region) query = query.eq("buyers.region", region);
     if (minValue) query = query.gte("estimated_value", Number(minValue));
     if (search) query = query.ilike("title", `%${search}%`);
     if (activeOnly) query = query.not("status", "in", "(complete,cancelled,unsuccessful)");
@@ -342,7 +372,7 @@ export default function DashboardPage() {
     if (page === 0) loadTenders();
     else setPage(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category, minValue, activeOnly]);
+  }, [category, region, minValue, activeOnly]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -374,10 +404,10 @@ export default function DashboardPage() {
     setSubStatus(error ? "error" : "done");
   }
 
-  const filteredByRegion = (region
-    ? tenders.filter((t) => t.buyers?.region === region)
-    : tenders
-  ).filter((t) => (showFavoritesOnly ? favorites.includes(t.id) : true));
+  // Регіон тепер фільтрується на сервері (query.eq("buyers.region", ...)
+  // вище) — тут лишається тільки клієнтський фільтр "обрані" (localStorage,
+  // за визначенням не може бути на сервері).
+  const visibleTenders = tenders.filter((t) => (showFavoritesOnly ? favorites.includes(t.id) : true));
 
   return (
     <div style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
@@ -528,11 +558,11 @@ export default function DashboardPage() {
       )}
       {loading ? (
         <div style={{ color: MUTED, padding: "40px 0" }}>Завантаження...</div>
-      ) : filteredByRegion.length === 0 ? (
+      ) : visibleTenders.length === 0 ? (
         <div style={{ color: MUTED, padding: "40px 0" }}>Тендерів за цими фільтрами не знайдено.</div>
       ) : (
         <div>
-          {filteredByRegion.map((t) => (
+          {visibleTenders.map((t) => (
             <div key={t.id} style={{ borderBottom: `1px solid ${LINE}` }}>
               <div
                 style={{
@@ -546,7 +576,7 @@ export default function DashboardPage() {
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    setFavorites(toggleFavorite(t.id));
+                    toggleFavorite(t.id);
                   }}
                   style={{
                     background: "none",
@@ -604,6 +634,50 @@ export default function DashboardPage() {
 
               {expandedId === t.id && (
                 <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px", marginBottom: 20 }}>
+                  {/* Лінк на оригінальний тендер на Prozorro + повну сторінку тендера в нас */}
+                  <div style={{ marginBottom: 20, display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    {stages[t.id]?.tenderID && (
+                      <a
+                        href={`https://prozorro.gov.ua/tender/${stages[t.id].tenderID}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 6,
+                          color: GREEN,
+                          fontSize: 13,
+                          fontWeight: 500,
+                          textDecoration: "none",
+                          background: "white",
+                          border: `1px solid ${LINE}`,
+                          borderRadius: 100,
+                          padding: "6px 14px",
+                        }}
+                      >
+                        Переглянути на Prozorro ↗
+                      </a>
+                    )}
+                    <Link
+                      href={`/tenders/${t.id}`}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 6,
+                        color: "#1C1B1A",
+                        fontSize: 13,
+                        fontWeight: 500,
+                        textDecoration: "none",
+                        background: "white",
+                        border: `1px solid ${LINE}`,
+                        borderRadius: 100,
+                        padding: "6px 14px",
+                      }}
+                    >
+                      Повна сторінка тендера (учасники, графік цін) →
+                    </Link>
+                  </div>
+
                   {/* Стадії тендеру — компактна горизонтальна шкала */}
                   {stages[t.id] && (
                     <div style={{ marginBottom: 28, paddingBottom: 24, borderBottom: `1px solid ${LINE}` }}>
@@ -854,6 +928,85 @@ export default function DashboardPage() {
                     </div>
                   </div>
 
+                  {/* AI-аналіз документів тендеру — читає реальний зміст, не тільки метадані */}
+                  {documents[t.id] && documents[t.id].length > 0 && (
+                    <div style={{ marginTop: 24, paddingTop: 24, borderTop: `1px solid ${LINE}` }}>
+                      <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
+                        AI-аналіз документів
+                      </div>
+
+                      {!docAnalysis[t.id] && (
+                        <button
+                          onClick={() => analyzeDocuments(t.id)}
+                          disabled={docAnalysisLoading === t.id}
+                          style={{
+                            background: docAnalysisLoading === t.id ? MUTED : GREEN,
+                            color: "white",
+                            border: "none",
+                            padding: "10px 22px",
+                            borderRadius: 8,
+                            fontWeight: 500,
+                            fontSize: 14,
+                            cursor: docAnalysisLoading === t.id ? "default" : "pointer",
+                          }}
+                        >
+                          {docAnalysisLoading === t.id ? "Аналізую документи..." : "Проаналізувати документи"}
+                        </button>
+                      )}
+
+                      {docAnalysisError && (
+                        <div style={{ color: "#991B1B", fontSize: 13, marginTop: 8 }}>{docAnalysisError}</div>
+                      )}
+
+                      {docAnalysis[t.id] && (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                          <div>
+                            <div style={{ fontSize: 12, color: MUTED, textTransform: "uppercase", marginBottom: 4 }}>
+                              Кваліфікаційні вимоги
+                            </div>
+                            <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
+                              {docAnalysis[t.id].qualification_requirements ?? "—"}
+                            </div>
+                          </div>
+                          <div>
+                            <div style={{ fontSize: 12, color: MUTED, textTransform: "uppercase", marginBottom: 4 }}>
+                              Потрібні документи для подачі
+                            </div>
+                            <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
+                              {docAnalysis[t.id].required_documents ?? "—"}
+                            </div>
+                          </div>
+                          <div>
+                            <div style={{ fontSize: 12, color: MUTED, textTransform: "uppercase", marginBottom: 4 }}>
+                              Ключові дедлайни (з тексту документів)
+                            </div>
+                            <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
+                              {docAnalysis[t.id].key_deadlines ?? "—"}
+                            </div>
+                          </div>
+                          <div
+                            style={{
+                              background: "#FFFBEB",
+                              border: "1px solid #FDE68A",
+                              borderRadius: 8,
+                              padding: "12px 16px",
+                            }}
+                          >
+                            <div style={{ fontSize: 12, color: "#92400E", textTransform: "uppercase", marginBottom: 4, fontWeight: 600 }}>
+                              ⚠️ На що звернути увагу
+                            </div>
+                            <div style={{ fontSize: 14, lineHeight: 1.6, color: "#78350F", whiteSpace: "pre-wrap" }}>
+                              {docAnalysis[t.id].risks_notes ?? "—"}
+                            </div>
+                          </div>
+                          <div style={{ fontSize: 11, color: MUTED }}>
+                            Проаналізовано документів: {docAnalysis[t.id].documents_analyzed ?? "—"} · це не заміна юридичної перевірки
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Документи тендеру */}
                   {documents[t.id] && documents[t.id].length > 0 && (
                     <div style={{ marginTop: 24, paddingTop: 24, borderTop: `1px solid ${LINE}` }}>
@@ -1088,11 +1241,7 @@ export default function DashboardPage() {
               </button>
             </div>
             <iframe
-              src={
-                previewDoc.url.toLowerCase().endsWith(".pdf")
-                  ? previewDoc.url
-                  : `https://docs.google.com/viewer?url=${encodeURIComponent(previewDoc.url)}&embedded=true`
-              }
+              src={`/api/document-preview?url=${encodeURIComponent(previewDoc.url)}&title=${encodeURIComponent(previewDoc.title)}`}
               style={{ flex: 1, border: "none" }}
               title={previewDoc.title}
             />
