@@ -36,6 +36,8 @@ export default function AccountPage() {
   // клієнт заходить у кабінет щодня. Ховаємо за розгортанням, щоб перше, що
   // видно на екрані, було корисне: збережені тендери й AI-чернетки.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   useEffect(() => {
     loadAll();
@@ -93,6 +95,51 @@ export default function AccountPage() {
       setCompanyNameSaved(companyName);
     }
     setSavingProfile(false);
+  }
+
+  // Перехід на Pro: бекенд повертає готовий набір полів для форми
+  // WayForPay — сабмітимо приховану форму, браузер сам піде на їхню
+  // сторінку оплати (стандартний Purchase-флоу, без їхнього JS-віджета).
+  async function startCheckout() {
+    setCheckoutError(null);
+    setCheckoutLoading(true);
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) {
+        setCheckoutError("Спочатку увійди в акаунт.");
+        return;
+      }
+      const res = await fetch("/api/checkout/create", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      const body = await res.json();
+      if (res.status !== 200) {
+        setCheckoutError(body.error ?? "Не вдалось почати оплату.");
+        return;
+      }
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = body.action;
+      for (const [key, value] of Object.entries(body.fields)) {
+        const values = Array.isArray(value) ? value : [value];
+        for (const v of values) {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = key;
+          input.value = String(v);
+          form.appendChild(input);
+        }
+      }
+      document.body.appendChild(form);
+      form.submit();
+    } catch (err) {
+      setCheckoutError("Не вдалось звʼязатись із сервером оплати.");
+    } finally {
+      setCheckoutLoading(false);
+    }
   }
 
   async function removeSaved(tenderId: string) {
@@ -285,8 +332,27 @@ export default function AccountPage() {
                 </div>
               )}
               {(!subscription || subscription.status !== "active") && (
-                <div style={{ marginTop: 12, fontSize: 13, color: MUTED }}>
-                  Pro (899 ₴/міс) уже на підході — оплата картою через WayForPay зʼявиться тут найближчим часом.
+                <div style={{ marginTop: 12 }}>
+                  <button
+                    onClick={startCheckout}
+                    disabled={checkoutLoading}
+                    style={{
+                      background: GREEN,
+                      color: "white",
+                      border: "none",
+                      borderRadius: 8,
+                      padding: "10px 20px",
+                      fontSize: 13,
+                      fontWeight: 500,
+                      cursor: checkoutLoading ? "default" : "pointer",
+                      opacity: checkoutLoading ? 0.6 : 1,
+                    }}
+                  >
+                    {checkoutLoading ? "Зачекай..." : "Перейти на Pro — 899 ₴/міс"}
+                  </button>
+                  {checkoutError && (
+                    <div style={{ color: "#991B1B", fontSize: 13, marginTop: 8 }}>{checkoutError}</div>
+                  )}
                 </div>
               )}
             </div>
