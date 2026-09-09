@@ -7,9 +7,10 @@
  * підпис перевіряємо обовʼязково, інакше будь-хто міг би самостійно
  * "підтвердити" собі оплату Pro фейковим запитом.
  *
- * ⚠️ Не перевірено наживо (немає ще реальних merchantAccount/secretKey) —
- * див. застереження у lib/wayforpay.ts. Обовʼязково протестувати одним
- * реальним платежем, щойно зʼявляться ключі.
+ * Реальні merchantAccount/secretKey підключено (2026-09-09). Кожна
+ * спроба списання (перша й кожна регулярна) додатково пишеться в
+ * payment_events — окремий журнал для звітності, бо subscriptions
+ * зберігає лише ПОТОЧНИЙ статус, а не історію.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -48,6 +49,27 @@ export async function POST(req: NextRequest) {
     // Все одно підтверджуємо отримання — інакше WayForPay продовжить ретраїти
     // запит, а знайти цю підписку він від того не почне.
     return NextResponse.json(buildAckResponse(payload.orderReference));
+  }
+
+  // Журнал КОЖНОЇ спроби списання — і першої, і кожного наступного
+  // регулярного платежу (WayForPay шле однаковий orderReference на всі
+  // з них). Раніше цей вебхук лише оновлював subscriptions.status, тому
+  // не було способу дізнатись, скільки й коли реально надійшло за
+  // конкретний період — критично для бухгалтерії/звітності ФОП.
+  const { error: logError } = await supabaseAdmin.from("payment_events").insert({
+    user_id: sub.user_id,
+    order_reference: payload.orderReference,
+    amount: payload.amount,
+    currency: payload.currency,
+    transaction_status: payload.transactionStatus,
+    reason_code: payload.reasonCode,
+    reason: (payload as any).reason ?? null,
+    raw_payload: payload,
+  });
+  if (logError) {
+    // Не провалюємо весь вебхук через збій логування — підписку все
+    // одно треба оновити, інакше WayForPay ретраїтиме запит.
+    console.error("wayforpay webhook: не вдалось залогувати payment_events:", logError);
   }
 
   if (payload.transactionStatus === "Approved") {
