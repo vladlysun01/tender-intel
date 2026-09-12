@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 
 const GREEN = "#1F7A4D";
@@ -24,6 +25,8 @@ export default function AdminPage() {
   const [denied, setDenied] = useState(false);
   const [stats, setStats] = useState<any>(null);
   const [recentSignups, setRecentSignups] = useState<any[]>([]);
+  const [testPayLoading, setTestPayLoading] = useState(false);
+  const [testPayError, setTestPayError] = useState<string | null>(null);
 
   useEffect(() => {
     load();
@@ -53,6 +56,48 @@ export default function AdminPage() {
     setStats(body.stats);
     setRecentSignups(body.recentSignups ?? []);
     setLoading(false);
+  }
+
+  async function startTestPayment() {
+    setTestPayError(null);
+    setTestPayLoading(true);
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) {
+        setTestPayError("Спочатку увійди в акаунт.");
+        return;
+      }
+      const res = await fetch("/api/admin/checkout/test", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      const body = await res.json();
+      if (res.status !== 200) {
+        setTestPayError(body.error ?? "Не вдалось почати тестовий платіж.");
+        return;
+      }
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = body.action;
+      for (const [key, value] of Object.entries(body.fields)) {
+        const values = Array.isArray(value) ? value : [value];
+        for (const v of values) {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = key;
+          input.value = String(v);
+          form.appendChild(input);
+        }
+      }
+      document.body.appendChild(form);
+      form.submit();
+    } catch {
+      setTestPayError("Не вдалось звʼязатись із сервером оплати.");
+    } finally {
+      setTestPayLoading(false);
+    }
   }
 
   if (loading) {
@@ -110,6 +155,38 @@ export default function AdminPage() {
         <StatTile label="компаній" value={stats?.total_companies ?? 0} />
         <StatTile label="замовників" value={stats?.total_buyers ?? 0} />
         <StatTile label="планів закупівель" value={stats?.total_plans ?? 0} />
+      </div>
+
+      <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+        Дії
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 40 }}>
+        <Link
+          href="/admin/schools"
+          style={{ padding: "10px 18px", borderRadius: 8, background: GREEN, color: "#fff", fontSize: 14, fontWeight: 500 }}
+        >
+          Школи — розсилка пропозиції →
+        </Link>
+        <button
+          onClick={startTestPayment}
+          disabled={testPayLoading}
+          style={{
+            padding: "10px 18px",
+            borderRadius: 8,
+            background: GRAY_BG,
+            border: `1px solid ${LINE}`,
+            fontSize: 14,
+            cursor: testPayLoading ? "default" : "pointer",
+            opacity: testPayLoading ? 0.6 : 1,
+          }}
+        >
+          {testPayLoading ? "Готую платіж…" : "Тестовий платіж WayForPay (2 ₴)"}
+        </button>
+        {testPayError && <span style={{ color: "#B33", fontSize: 13 }}>{testPayError}</span>}
+      </div>
+      <div style={{ color: MUTED, fontSize: 12.5, marginTop: -28, marginBottom: 40 }}>
+        Та сама форма й вебхук, що й реальна підписка (899 ₴/міс) — тільки сума 2 ₴ і без regularMode,
+        щоб перевірити весь ланцюжок (3DS → вебхук → payment_events), не оформлюючи собі реальну щомісячну підписку.
       </div>
 
       <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
