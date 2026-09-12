@@ -38,6 +38,8 @@ export default function AccountPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [testCheckoutLoading, setTestCheckoutLoading] = useState(false);
+  const [testCheckoutError, setTestCheckoutError] = useState<string | null>(null);
 
   useEffect(() => {
     loadAll();
@@ -139,6 +141,52 @@ export default function AccountPage() {
       setCheckoutError("Не вдалось звʼязатись із сервером оплати.");
     } finally {
       setCheckoutLoading(false);
+    }
+  }
+
+  // ТИМЧАСОВО (2026-09-12): та сама форма/вебхук, що й реальна Pro-підписка,
+  // але сума 2 ₴ і без regularMode — щоб перевірити живий платіж наскрізно
+  // (3DS → вебхук → payment_events), не витрачаючи 899 ₴ на кожну спробу.
+  // Прибрати цю кнопку й startTestCheckout, коли перевірка завершена.
+  async function startTestCheckout() {
+    setTestCheckoutError(null);
+    setTestCheckoutLoading(true);
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) {
+        setTestCheckoutError("Спочатку увійди в акаунт.");
+        return;
+      }
+      const res = await fetch("/api/admin/checkout/test", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      const body = await res.json();
+      if (res.status !== 200) {
+        setTestCheckoutError(body.error ?? "Не вдалось почати тестовий платіж.");
+        return;
+      }
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = body.action;
+      for (const [key, value] of Object.entries(body.fields)) {
+        const values = Array.isArray(value) ? value : [value];
+        for (const v of values) {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = key;
+          input.value = String(v);
+          form.appendChild(input);
+        }
+      }
+      document.body.appendChild(form);
+      form.submit();
+    } catch {
+      setTestCheckoutError("Не вдалось звʼязатись із сервером оплати.");
+    } finally {
+      setTestCheckoutLoading(false);
     }
   }
 
@@ -353,6 +401,30 @@ export default function AccountPage() {
                   {checkoutError && (
                     <div style={{ color: "#991B1B", fontSize: 13, marginTop: 8 }}>{checkoutError}</div>
                   )}
+
+                  {/* ТИМЧАСОВО, лише для перевірки живого платежу — прибрати після тесту */}
+                  <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px dashed #D8B84A" }}>
+                    <button
+                      onClick={startTestCheckout}
+                      disabled={testCheckoutLoading}
+                      style={{
+                        background: "#FFF7E0",
+                        color: "#8A6D00",
+                        border: "1px solid #D8B84A",
+                        borderRadius: 8,
+                        padding: "8px 16px",
+                        fontSize: 12.5,
+                        fontWeight: 500,
+                        cursor: testCheckoutLoading ? "default" : "pointer",
+                        opacity: testCheckoutLoading ? 0.6 : 1,
+                      }}
+                    >
+                      ⚠️ {testCheckoutLoading ? "Зачекай..." : "ТЕСТ: платіж на 2 ₴ (тимчасово, для перевірки)"}
+                    </button>
+                    {testCheckoutError && (
+                      <div style={{ color: "#991B1B", fontSize: 13, marginTop: 8 }}>{testCheckoutError}</div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
