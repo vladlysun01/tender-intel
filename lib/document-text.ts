@@ -21,8 +21,6 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import mammoth from "mammoth";
-// @ts-ignore — legacy-збірка pdfjs-dist призначена саме для Node.js без DOM
-import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 // @ts-ignore — немає офіційних типів
 import WordExtractor from "word-extractor";
 import { fetchTenderDetails } from "@/lib/prozorro";
@@ -37,7 +35,36 @@ export function extOf(url: string): string {
   return idx === -1 ? "" : clean.slice(idx);
 }
 
+// БАГ, знайдений через реальні логи Vercel (не відтворювався локально —
+// на macOS опційна нативна залежність @napi-rs/canvas-darwin-arm64
+// встановлюється й усе працює): "legacy"-збірка pdfjs-dist під час
+// власної ініціалізації перевіряє наявність DOMMatrix/Path2D/ImageData
+// в global scope, щоб підключити @napi-rs/canvas як полізаповнення для
+// рендерингу в Node.js. На Vercel ця опційна нативна залежність не
+// встановлюється (типова проблема @napi-rs/* пакетів у serverless) —
+// pdfjs-dist сам це виявляє (пише Warning: Cannot find module
+// '@napi-rs/canvas'), але тоді падає з ReferenceError: DOMMatrix is not
+// defined ще на етапі імпорту, ще ДО виклику будь-якої нашої функції.
+//
+// Нам рендеринг сторінок у зображення не потрібен ВЗАГАЛІ — тільки
+// getTextContent() для витягу тексту, тому досить порожніх заглушок
+// замість реального canvas.
+//
+// ВАЖЛИВО: статичний `import ... from "pdfjs-dist/..."` хостився б на
+// початок файлу і виконався б РАНІШЕ за будь-який наш код (в т.ч. цю
+// заглушку) — тому імпорт зроблено динамічним (await import), яка
+// виконується саме в точці виклику, після встановлення заглушок нижче.
+function ensurePdfjsNodePolyfills() {
+  const g = globalThis as any;
+  if (typeof g.DOMMatrix === "undefined") g.DOMMatrix = class DOMMatrix {};
+  if (typeof g.Path2D === "undefined") g.Path2D = class Path2D {};
+  if (typeof g.ImageData === "undefined") g.ImageData = class ImageData {};
+}
+
 async function extractPdfText(buffer: Buffer): Promise<string> {
+  ensurePdfjsNodePolyfills();
+  // @ts-ignore — legacy-збірка pdfjs-dist призначена саме для Node.js без DOM
+  const pdfjsLib = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
   let text = "";
   for (let i = 1; i <= doc.numPages; i++) {

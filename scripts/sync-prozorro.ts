@@ -57,6 +57,48 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Жорстка вимога від користувача (після минулої аварії — база "лягла",
+// бо скінчилось місце на free-тарифі Supabase): під час bulk backfill'у
+// завжди тримати мінімум 15-20% вільного місця. Postgres не знає ліміт
+// тарифного плану (це платформне обмеження) — задаємо його явно, за
+// замовчуванням 500 МБ (free tier Supabase). Якщо тариф інший — передати
+// SUPABASE_STORAGE_LIMIT_MB.
+const STORAGE_LIMIT_MB = process.env.SUPABASE_STORAGE_LIMIT_MB
+  ? parseInt(process.env.SUPABASE_STORAGE_LIMIT_MB, 10)
+  : 500;
+const MIN_FREE_PERCENT = 20; // зупиняємось ще ДО того, як вільного місця стане менше 15-20%
+let storageExhausted = false; // виставляється checkStorageHeadroom(), читається обома циклами main()
+
+async function checkStorageHeadroom(): Promise<boolean> {
+  const { data, error } = await supabase.rpc("get_db_size_info");
+  if (error) {
+    // Функція get_db_size_info() зʼявляється лише після відповідної
+    // міграції — якщо її ще не застосовано, не блокуємо синк повністю,
+    // але гучно попереджаємо, бо це саме та перевірка, що має захистити
+    // від повторної аварії.
+    console.warn(
+      "Не вдалось перевірити розмір бази (get_db_size_info відсутня? застосуй міграцію 20260912090000):",
+      error.message
+    );
+    return true;
+  }
+  const totalBytes = data?.[0]?.total_bytes ?? 0;
+  const limitBytes = STORAGE_LIMIT_MB * 1024 * 1024;
+  const usedPercent = (totalBytes / limitBytes) * 100;
+  const freePercent = 100 - usedPercent;
+  console.log(
+    `Місце на базі: ${data?.[0]?.total_pretty ?? totalBytes} з ${STORAGE_LIMIT_MB} МБ ліміту (${usedPercent.toFixed(1)}% зайнято, ${freePercent.toFixed(1)}% вільно).`
+  );
+  if (freePercent < MIN_FREE_PERCENT) {
+    console.error(
+      `СТОП: вільного місця залишилось ${freePercent.toFixed(1)}% — менше вимоги ${MIN_FREE_PERCENT}%. Зупиняю backfill, щоб не повторити минулу аварію.`
+    );
+    storageExhausted = true;
+    return false;
+  }
+  return true;
+}
+
 const supabase = createClient(
   process.env.SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!, // service role — обхід RLS для запису синком, як і в TeacherPlan
@@ -163,18 +205,68 @@ async function upsertCompany(edrpou: string, name: string, address?: string, reg
   return inserted.id;
 }
 
-async function upsertBuyer(edrpou: string, name: string, region?: string) {
+// Prozorro procuringEntity.kind не мапиться 1:1 на бажані ярлики ('школа',
+// 'лікарня' тощо — це своя класифікація) — kind там радше про рівень/тип
+// органу закупівлі (authority/central/social/special/defense/general...).
+// Тому головне джерело класифікації — ключові слова в НАЗВІ замовника
+// (найнадійніший спосіб знайти школи/лікарні, що і було первинною ціллю),
+// а raw kind — лише запасний варіант, якщо назва нічого не підказала.
+function classifyBuyerType(name: string, kind?: string | null): string | null {
+  const n = (name ?? "").toLowerCase();
+  if (/заклад.*освіт|шкіл|ліце[йю]|гімназі|навчально-виховн|нвк\b/.test(n)) return "школа";
+  if (/дитяч(ий|ого)?\s*садок|дошкільн|днз\b/.test(n)) return "дитсадок";
+  if (/лікарн|поліклінік|медичн|клінічн|шпитал/.test(n)) return "лікарня";
+  if (/університет|коледж|технікум|інститут|академі/.test(n)) return "внз";
+  if (/військов|збройн|оборон/.test(n)) return "військова частина";
+  if (/виконавч.*ком|рад[аи]\b|адміністраці/.test(n)) return "держорган";
+  if (kind === "authority" || kind === "central") return "держорган";
+  if (kind === "defense") return "оборонна установа";
+  if (kind === "social") return "соціальна установа";
+  if (kind === "general") return "комунальне підприємство";
+  // "special"/"other" та інші прозорівські значення kind без чіткого
+  // українського відповідника — краще лишити незаповненим, ніж писати
+  // сире англійське слово в поле, де очікуються українські лейбли.
+  return null;
+}
+
+async function upsertBuyer(
+  edrpou: string,
+  name: string,
+  region?: string,
+  contactPoint?: { name?: string; email?: string; telephone?: string },
+  kind?: string,
+  address?: { streetAddress?: string; locality?: string; postalCode?: string }
+) {
+  const buyerType = classifyBuyerType(name, kind);
+  const patch = {
+    contact_name: contactPoint?.name ?? undefined,
+    contact_email: contactPoint?.email ?? undefined,
+    contact_phone: contactPoint?.telephone ?? undefined,
+    buyer_type: buyerType ?? undefined,
+    street_address: address?.streetAddress ?? undefined,
+    locality: address?.locality ?? undefined,
+    postal_code: address?.postalCode ?? undefined,
+  };
+  // undefined-поля Supabase просто не чіпає при update — не затираємо вже
+  // наявні значення відсутніми в цьому конкретному тендері даними.
+  const definedPatch = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+
   const { data: existing } = await supabase
     .from("buyers")
     .select("id")
     .eq("edrpou", edrpou)
     .maybeSingle();
 
-  if (existing) return existing.id;
+  if (existing) {
+    if (Object.keys(definedPatch).length > 0) {
+      await supabase.from("buyers").update(definedPatch).eq("id", existing.id);
+    }
+    return existing.id;
+  }
 
   const { data: inserted, error } = await supabase
     .from("buyers")
-    .insert({ edrpou, name, region })
+    .insert({ edrpou, name, region, ...definedPatch })
     .select("id")
     .single();
 
@@ -187,7 +279,10 @@ async function processTender(raw: any) {
   const buyerId = await upsertBuyer(
     procuringEntity?.identifier?.id ?? "unknown",
     procuringEntity?.name ?? "Невідомий замовник",
-    procuringEntity?.address?.region
+    procuringEntity?.address?.region,
+    procuringEntity?.contactPoint,
+    procuringEntity?.kind,
+    procuringEntity?.address
   );
 
   await supabase.from("tenders").upsert({
@@ -233,6 +328,63 @@ async function processTender(raw: any) {
       { onConflict: "tender_id,company_id" }
     );
   }
+
+  // Позиції закупівлі (items) — лише легкі структуровані поля (CPV/
+  // кількість/одиниці/дата й регіон поставки), БЕЗ документів чи бінарних
+  // даних. delete+insert на кожен reprocessing, щоб не плодити дублі при
+  // повторній обробці того самого тендеру (backfill ідемпотентний).
+  const items = raw.items ?? [];
+  if (items.length > 0) {
+    await supabase.from("tender_items").delete().eq("tender_id", raw.id);
+    await supabase.from("tender_items").insert(
+      items.map((item: any) => ({
+        tender_id: raw.id,
+        cpv_code: item.classification?.id,
+        description: item.description,
+        quantity: item.quantity,
+        unit: item.unit?.name,
+        delivery_date: item.deliveryDate?.endDate ?? null,
+        delivery_region: item.deliveryAddress?.region,
+      }))
+    );
+  }
+
+  // Документи тендеру — ЛИШЕ метадані (url/назва/тип/дата публікації).
+  // Вміст файлів свідомо НЕ завантажуємо й не зберігаємо тут — це вже
+  // робить lib/prozorro.ts + tender_document_text_cache НАЖИВО, і лише
+  // для тендерів, які реально відкрив платний користувач (не для всіх
+  // 80k+ тендерів одразу, саме це переповнило базу минулого разу).
+  const documents = raw.documents ?? [];
+  if (documents.length > 0) {
+    await supabase.from("tender_documents").delete().eq("tender_id", raw.id);
+    await supabase.from("tender_documents").insert(
+      documents.map((doc: any) => ({
+        tender_id: raw.id,
+        document_type: doc.documentType,
+        title: doc.title,
+        url: doc.url,
+        date_published: doc.datePublished ?? null,
+      }))
+    );
+  }
+
+  // Питання/відповіді — автор часто учасник-постачальник (не замовник),
+  // теж потенційний контакт для аутріча, тому зберігаємо окремо.
+  const questions = raw.questions ?? [];
+  if (questions.length > 0) {
+    await supabase.from("tender_questions").delete().eq("tender_id", raw.id);
+    await supabase.from("tender_questions").insert(
+      questions.map((q: any) => ({
+        tender_id: raw.id,
+        author_name: q.author?.name,
+        title: q.title,
+        description: q.description,
+        answer: q.answer,
+        date_asked: q.date ?? null,
+        date_answered: q.dateAnswered ?? null,
+      }))
+    );
+  }
 }
 
 async function main() {
@@ -265,6 +417,17 @@ async function main() {
 
   let totalProcessed = 0;
 
+  // Жорстка вимога користувача: перед bulk backfill'ом (SYNC_MAX_TENDERS
+  // заданий) перевірити вільне місце на базі ще ДО старту, а не тільки
+  // під час — щоб не зробити жодного зайвого запису, якщо вже й так тісно.
+  if (SYNC_MAX_TENDERS) {
+    const okay = await checkStorageHeadroom();
+    if (!okay) {
+      console.error("Backfill не почато: недостатньо вільного місця на базі (див. попередження вище).");
+      return;
+    }
+  }
+
   // Звичайний (cron) режим: обмежуємо кількість сторінок за один запуск —
   // cron викликає це регулярно, немає сенсу тягнути всю історію за один
   // прохід. У backfill-режимі (SYNC_MAX_TENDERS заданий) сторінки не
@@ -273,12 +436,14 @@ async function main() {
 
   for (let page = 0; page < MAX_PAGES_PER_RUN; page++) {
     if (SYNC_MAX_TENDERS && totalProcessed >= SYNC_MAX_TENDERS) break;
+    if (storageExhausted) break;
 
     const list = await fetchTenderList(offset);
     if (!list.data.length) break;
 
     for (const item of list.data) {
       if (SYNC_MAX_TENDERS && totalProcessed >= SYNC_MAX_TENDERS) break;
+      if (storageExhausted) break;
 
       const details = await fetchTenderDetails(item.id);
       if (details) {
@@ -291,6 +456,11 @@ async function main() {
             await processTender(details);
             totalProcessed++;
             if (totalProcessed % 500 === 0) console.log(`...оброблено ${totalProcessed} тендерів`);
+            // Перевіряємо вільне місце кожні 1000 записів під час backfill —
+            // не на кожен тендер (зайве навантаження на rpc), але достатньо
+            // часто, щоб зупинитись ДО того, як вільного місця стане менше
+            // вимоги 15-20%, а не вже ПІСЛЯ.
+            if (SYNC_MAX_TENDERS && totalProcessed % 1000 === 0) await checkStorageHeadroom();
             break;
           } catch (err) {
             if (attempt === 3) {
@@ -303,6 +473,8 @@ async function main() {
       }
       if (SYNC_DESCENDING) await sleep(120); // не спамити публічний API під час великого одноразового backfill
     }
+
+    if (storageExhausted) break;
 
     if (!list.next_page?.offset) break;
     offset = list.next_page.offset;
