@@ -26,6 +26,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { fetchTenderDetails } from "@/lib/prozorro";
+import { checkAndRecordAiUsage, FREE_DAILY_LIMIT } from "@/lib/aiUsageLimit";
 
 const supabaseAdmin = createClient(
   process.env.SUPABASE_URL!,
@@ -37,6 +38,26 @@ export async function POST(req: NextRequest) {
     const { tenderId } = await req.json();
     if (!tenderId) {
       return NextResponse.json({ error: "Відсутній tenderId" }, { status: 400 });
+    }
+
+    // Резолвимо користувача ОДРАЗУ (не лише в кінці для збереження) — потрібен
+    // і для ліміту безкоштовних дій, і для прив'язки чернетки до акаунту.
+    const authHeader = req.headers.get("authorization");
+    let userId: string | null = null;
+    if (authHeader?.startsWith("Bearer ")) {
+      const { data: userData } = await supabaseAdmin.auth.getUser(authHeader.slice("Bearer ".length));
+      userId = userData?.user?.id ?? null;
+    }
+
+    const usage = await checkAndRecordAiUsage(supabaseAdmin, req, "generate_draft", userId);
+    if (!usage.allowed) {
+      return NextResponse.json(
+        {
+          error: `Досягнуто безкоштовний ліміт ${FREE_DAILY_LIMIT} чернеток на добу. Перейди на Pro для необмеженої генерації.`,
+          limitReached: true,
+        },
+        { status: 429 }
+      );
     }
 
     const { data: tender, error } = await supabaseAdmin
@@ -129,15 +150,10 @@ ${documents || "(перелік документів відсутній у да�
     const geminiData = await geminiRes.json();
     const draftText = geminiData.candidates?.[0]?.content?.parts?.[0]?.text ?? "Не вдалось згенерувати текст.";
 
-    const authHeader = req.headers.get("authorization");
-    if (authHeader?.startsWith("Bearer ")) {
-      const token = authHeader.slice("Bearer ".length);
-      const { data: userData } = await supabaseAdmin.auth.getUser(token);
-      if (userData?.user) {
-        await supabaseAdmin
-          .from("ai_bid_drafts")
-          .insert({ tender_id: tenderId, user_id: userData.user.id, draft_content: draftText });
-      }
+    // userId вже зрезолвлено вище (там же, де й перевірка ліміту) —
+    // не робимо повторний auth.getUser.
+    if (userId) {
+      await supabaseAdmin.from("ai_bid_drafts").insert({ tender_id: tenderId, user_id: userId, draft_content: draftText });
     }
 
     return NextResponse.json({ draft: draftText });

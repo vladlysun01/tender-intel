@@ -18,6 +18,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getTenderDocumentText } from "@/lib/document-text";
+import { checkAndRecordAiUsage, FREE_DAILY_LIMIT } from "@/lib/aiUsageLimit";
 
 const supabaseAdmin = createClient(
   process.env.SUPABASE_URL!,
@@ -31,7 +32,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Відсутній tenderId" }, { status: 400 });
     }
 
-    // Якщо аналіз вже є і force не переданий — віддаємо кешоване
+    // Якщо аналіз вже є і force не переданий — віддаємо кешоване. НЕ рахуємо
+    // проти ліміту — це лише читання з бази, жодного нового виклику AI.
     if (!force) {
       const { data: existing } = await supabaseAdmin
         .from("tender_document_analysis")
@@ -41,6 +43,25 @@ export async function POST(req: NextRequest) {
       if (existing) {
         return NextResponse.json({ analysis: existing, cached: true });
       }
+    }
+
+    // Далі — СПРАВЖНІЙ виклик AI (новий аналіз чи примусовий force),
+    // тому рахуємо проти безкоштовного ліміту саме тут.
+    const authHeader = req.headers.get("authorization");
+    let userId: string | null = null;
+    if (authHeader?.startsWith("Bearer ")) {
+      const { data: userData } = await supabaseAdmin.auth.getUser(authHeader.slice("Bearer ".length));
+      userId = userData?.user?.id ?? null;
+    }
+    const usage = await checkAndRecordAiUsage(supabaseAdmin, req, "analyze_documents", userId);
+    if (!usage.allowed) {
+      return NextResponse.json(
+        {
+          error: `Досягнуто безкоштовний ліміт ${FREE_DAILY_LIMIT} AI-аналізів на добу. Перейди на Pro для необмеженого аналізу.`,
+          limitReached: true,
+        },
+        { status: 429 }
+      );
     }
 
     const { data: tender, error } = await supabaseAdmin
