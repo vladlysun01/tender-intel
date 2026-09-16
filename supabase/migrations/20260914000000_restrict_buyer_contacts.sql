@@ -6,21 +6,26 @@
 -- ~940 шкіл (і будь-яких інших замовників) в обхід нашого власного
 -- /admin/schools-outreach.
 --
--- Причина: buyers НІКОЛИ не мав RLS (таблиця відкрита за задумом — назва/
--- регіон/EDRPOU замовника показуються на сторінках /tenders/[id],
--- /plans, /account, /companies/[id] напряму через anon-ключ з браузера,
--- це нормально, ці поля й так публічні на Prozorro). Контактні ж поля
--- додав я сам у міграції 20260912090000 — і вони автоматично успадкували
--- той самий table-level grant, хоча жоден фронтенд-запит їх не читає
--- (перевірено: жоден .select() у app/ не запитує contact_*).
+-- ПЕРША СПРОБА (не спрацювала, залишено як урок): голий
+-- `revoke select (contact_name, contact_email, contact_phone) on buyers
+-- from anon, authenticated` НІЧОГО не змінював — перевірено 2026-09-17
+-- напряму через прямий Postgres-конект: anon/authenticated мали
+-- ТАБЛИЧНИЙ (не колонковий) ACL `arwdDxtm` — GRANT SELECT ЦІЛОЇ таблиці.
+-- Postgres не дозволяє "вирізати" колонку з table-level гранту через
+-- REVOKE SELECT (col) — це прибирає лише окремий КОЛОНКОВИЙ грант,
+-- якого тут не було, тож REVOKE був no-op (без помилки, просто нічого
+-- не робив). Підтверджено: одразу після "успішного" REVOKE
+-- information_schema.column_privileges і далі показував anon SELECT.
 --
--- Фікс — не RLS (row-level тут не підходить: рядки мають лишитись
--- читабельними, приховати треба лише ТРИ КОЛОНКИ), а column-level
--- REVOKE — стандартний Postgres-механізм, синтаксично незалежний від
--- RLS. anon/authenticated більше не побачать ці три колонки в SELECT,
--- service_role (наші /api/admin/schools-outreach/* роути) лишається
--- без обмежень.
+-- РОБОЧИЙ ФІКС: спочатку зняти SELECT на рівні всієї таблиці, потім
+-- видати SELECT заново, але вже явним списком лише безпечних колонок.
+-- INSERT/UPDATE/DELETE/REFERENCES на anon/authenticated свідомо НЕ
+-- чіпаємо тут (це окреме, ширше питання — buyers/tenders/companies
+-- взагалі без RLS, задокументовано окремо, потребує рішення щодо
+-- бізнес-моделі перед зміною).
 -- ==========================================================================
-revoke select (contact_name, contact_email, contact_phone) on public.buyers from anon, authenticated;
+revoke select on public.buyers from anon, authenticated;
+grant select (id, edrpou, name, region, buyer_type, created_at, street_address, locality, postal_code)
+  on public.buyers to anon, authenticated;
 
 NOTIFY pgrst, 'reload schema';
