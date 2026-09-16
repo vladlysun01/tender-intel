@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 
 const GREEN = "#1F7A4D";
@@ -160,6 +161,12 @@ export default function AdminPage() {
         Дії
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 40 }}>
+        <Link
+          href="/admin/funnel"
+          style={{ padding: "10px 18px", borderRadius: 8, background: GREEN, color: "#fff", fontSize: 14, fontWeight: 500 }}
+        >
+          Лійка активації →
+        </Link>
         <button
           onClick={startTestPayment}
           disabled={testPayLoading}

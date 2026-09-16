@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { useCountUp } from "@/app/animHooks";
 import PulseDots from "@/app/Loader";
+import { track } from "@/lib/track";
 
 type Tender = {
   id: string;
@@ -165,6 +166,10 @@ export default function DashboardPage() {
   const [subStatus, setSubStatus] = useState<"idle" | "saving" | "done" | "error">("idle");
 
   useEffect(() => {
+    track("dashboard_view");
+  }, []);
+
+  useEffect(() => {
     // ROADMAP-06: обрані тепер в акаунті (saved_tenders), не в localStorage —
     // видно з будь-якого пристрою. RLS сам обмежує до власних записів.
     supabase
@@ -221,6 +226,7 @@ export default function DashboardPage() {
   const [docAnalysisError, setDocAnalysisError] = useState<string | null>(null);
 
   async function generateDraft(tenderId: string) {
+    track("generate_draft_click", { tenderId });
     setDraftLoading(tenderId);
     setDraftError(null);
     try {
@@ -238,8 +244,10 @@ export default function DashboardPage() {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Помилка генерації");
+      track("generate_draft_success", { tenderId });
       setDrafts((prev) => ({ ...prev, [tenderId]: body.draft }));
     } catch (err: any) {
+      track("generate_draft_error", { tenderId, message: err.message });
       setDraftError(err.message);
     } finally {
       setDraftLoading(null);
@@ -247,6 +255,7 @@ export default function DashboardPage() {
   }
 
   async function analyzeDocuments(tenderId: string) {
+    track("analyze_documents_click", { tenderId });
     setDocAnalysisLoading(tenderId);
     setDocAnalysisError(null);
     try {
@@ -257,8 +266,10 @@ export default function DashboardPage() {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Помилка аналізу");
+      track("analyze_documents_success", { tenderId, cached: body.cached });
       setDocAnalysis((prev) => ({ ...prev, [tenderId]: body.analysis }));
     } catch (err: any) {
+      track("analyze_documents_error", { tenderId, message: err.message });
       setDocAnalysisError(err.message);
     } finally {
       setDocAnalysisLoading(null);
