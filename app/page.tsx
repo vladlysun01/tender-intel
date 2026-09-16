@@ -148,6 +148,32 @@ export default function LandingPage() {
   const blobRefB = useParallax<HTMLDivElement>(-0.06);
   const ctaBlobRef = useParallax<HTMLDivElement>(0.12);
 
+  const [apiCompany, setApiCompany] = useState("");
+  const [apiContact, setApiContact] = useState("");
+  const [apiEmail, setApiEmail] = useState("");
+  const [apiVolume, setApiVolume] = useState("");
+  const [apiStatus, setApiStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+
+  async function submitApiLead(e: React.FormEvent) {
+    e.preventDefault();
+    setApiStatus("sending");
+    try {
+      const res = await fetch("/api/api-leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyName: apiCompany, contactName: apiContact, email: apiEmail, expectedVolume: apiVolume }),
+      });
+      if (!res.ok) throw new Error();
+      setApiStatus("sent");
+      setApiCompany("");
+      setApiContact("");
+      setApiEmail("");
+      setApiVolume("");
+    } catch {
+      setApiStatus("error");
+    }
+  }
+
   useEffect(() => {
     supabase
       .from("tenders")
@@ -456,6 +482,118 @@ export default function LandingPage() {
               </div>
             </Reveal>
           </div>
+        </div>
+      </section>
+
+      {/* РОЗДІЛ ТРЕТІЙ — Enterprise API, окремий канал монетизації поза
+          самим сайтом: для команд, яким потрібні структуровані дані
+          тендерів/компаній у власній системі, а не в браузері. */}
+      <section className="page-pad" style={{ padding: "100px 32px" }}>
+        <div style={{ maxWidth: 1100, margin: "0 auto" }}>
+          <Reveal>
+            <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
+              Розділ третій
+            </div>
+            <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(26px, 3.5vw, 38px)", marginBottom: 16, maxWidth: 640 }}>
+              API для тих, кому потрібні дані у власній системі
+            </div>
+            <div style={{ color: MUTED, fontSize: 15.5, lineHeight: 1.7, maxWidth: 640, marginBottom: 48 }}>
+              Той самий структурований масив тендерів і компаній, що й на сайті, — напряму у ваш CRM, дашборд чи
+              внутрішній сервіс. Один заголовок <code style={{ background: GRAY_100, padding: "1px 6px", borderRadius: 4 }}>X-API-Key</code>, JSON у відповідь.
+            </div>
+          </Reveal>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 24, marginBottom: 56 }}>
+            {[
+              { tier: "Basic", limit: "200 запитів/добу", note: "спробувати інтеграцію" },
+              { tier: "Pro", limit: "2 000 запитів/добу", note: "для регулярного використання" },
+              { tier: "Enterprise", limit: "без практичних обмежень", note: "для продуктів на наших даних" },
+            ].map((t, i) => (
+              <Reveal key={t.tier} delay={i * 60}>
+                <div
+                  className="card-lift"
+                  style={{ border: `1px solid ${LINE}`, borderRadius: 20, padding: 32, height: "100%", boxSizing: "border-box" }}
+                >
+                  <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 20, marginBottom: 8 }}>{t.tier}</div>
+                  <div style={{ color: GREEN, fontWeight: 600, fontSize: 15, marginBottom: 10 }}>{t.limit}</div>
+                  <div style={{ color: MUTED, fontSize: 14 }}>{t.note}</div>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+
+          <Reveal>
+            <div
+              style={{
+                background: GRAY_100,
+                borderRadius: 24,
+                padding: "40px 36px",
+                maxWidth: 640,
+              }}
+            >
+              {apiStatus === "sent" ? (
+                <div style={{ textAlign: "center", padding: "20px 0" }}>
+                  <div style={{ fontFamily: "'Fraunces', serif", fontSize: 20, marginBottom: 8 }}>Дякуємо!</div>
+                  <div style={{ color: MUTED, fontSize: 14.5 }}>Зв'яжемось найближчим часом і обговоримо тариф та ключ доступу.</div>
+                </div>
+              ) : (
+                <form onSubmit={submitApiLead}>
+                  <div style={{ fontWeight: 500, fontSize: 15, marginBottom: 20 }}>Отримати доступ до API</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
+                    <input
+                      required
+                      placeholder="Компанія"
+                      value={apiCompany}
+                      onChange={(e) => setApiCompany(e.target.value)}
+                      style={{ padding: "12px 14px", borderRadius: 10, border: `1px solid ${LINE}`, fontSize: 14 }}
+                    />
+                    <input
+                      required
+                      placeholder="Контактна особа"
+                      value={apiContact}
+                      onChange={(e) => setApiContact(e.target.value)}
+                      style={{ padding: "12px 14px", borderRadius: 10, border: `1px solid ${LINE}`, fontSize: 14 }}
+                    />
+                  </div>
+                  <input
+                    required
+                    type="email"
+                    placeholder="Email"
+                    value={apiEmail}
+                    onChange={(e) => setApiEmail(e.target.value)}
+                    style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px", borderRadius: 10, border: `1px solid ${LINE}`, fontSize: 14, marginBottom: 12 }}
+                  />
+                  <input
+                    placeholder="Очікуваний обсяг запитів (необов'язково)"
+                    value={apiVolume}
+                    onChange={(e) => setApiVolume(e.target.value)}
+                    style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px", borderRadius: 10, border: `1px solid ${LINE}`, fontSize: 14, marginBottom: 16 }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={apiStatus === "sending"}
+                    className="btn-pop"
+                    style={{
+                      background: GREEN,
+                      color: WHITE,
+                      padding: "13px 28px",
+                      borderRadius: 100,
+                      border: "none",
+                      fontSize: 14.5,
+                      fontWeight: 600,
+                      cursor: apiStatus === "sending" ? "default" : "pointer",
+                      opacity: apiStatus === "sending" ? 0.7 : 1,
+                    }}
+                  >
+                    {apiStatus === "sending" ? "Надсилаю…" : "Надіслати заявку"}
+                  </button>
+                  {apiStatus === "error" && (
+                    <div style={{ color: "#B33", fontSize: 13.5, marginTop: 12 }}>Не вдалось надіслати, спробуй ще раз.</div>
+                  )}
+                </form>
+              )}
+            </div>
+          </Reveal>
         </div>
       </section>
 
