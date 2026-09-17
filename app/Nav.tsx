@@ -18,6 +18,7 @@ const LINKS = [
   { href: "/radar", label: "Радар" },
   { href: "/trends", label: "Тренди" },
   { href: "/calculator", label: "Калькулятор" },
+  { href: "/pricing", label: "Тарифи" },
   { href: "/account", label: "Кабінет" },
 ];
 

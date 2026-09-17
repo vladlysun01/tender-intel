@@ -51,7 +51,7 @@ const FAQ = [
   },
   {
     q: "Чи безкоштовний TenderIntel?",
-    a: "Так, тариф Basic — повністю безкоштовний і включає пошук тендерів, аналітику, радар переторгів, тренди цін і калькулятор рентабельності. Платні тарифи Pro й Enterprise (розширені ліміти, API-доступ) готуються до запуску.",
+    a: "Так, тариф Basic — повністю безкоштовний і включає пошук тендерів, аналітику, радар переторгів, тренди цін і калькулятор рентабельності, а також 5 безкоштовних AI-дій (чернетка заявки, аналіз документів, чат) на добу. Pro (899 ₴/міс) знімає цей ліміт повністю. Повний перелік тарифів — на сторінці /pricing.",
   },
   {
     q: "Звідки беруться дані про тендери?",
@@ -240,9 +240,11 @@ export default function LandingPage() {
         }}
       >
         <span style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 19 }}>TenderIntel</span>
-        <a
-          href="/dashboard"
-          className="landing-cta btn-pop"
+        <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
+          <a href="/pricing" style={{ color: INK, fontSize: 14.5, textDecoration: "none" }}>Тарифи</a>
+          <a
+            href="/dashboard"
+            className="landing-cta btn-pop"
           style={{
             background: BLACK,
             color: WHITE,
@@ -256,7 +258,8 @@ export default function LandingPage() {
           <span className="cta-full">Відкрити застосунок</span>
           <span className="cta-short">Застосунок</span>
           <span>→</span>
-        </a>
+          </a>
+        </div>
       </nav>
 
       {/* HERO */}
@@ -487,8 +490,9 @@ export default function LandingPage() {
 
       {/* РОЗДІЛ ТРЕТІЙ — Enterprise API, окремий канал монетизації поза
           самим сайтом: для команд, яким потрібні структуровані дані
-          тендерів/компаній у власній системі, а не в браузері. */}
-      <section className="page-pad" style={{ padding: "100px 32px" }}>
+          тендерів/компаній у власній системі, а не в браузері. id — щоб
+          /pricing могла лінкувати сюди напряму (кнопка "Замовити API"). */}
+      <section id="api" className="page-pad" style={{ padding: "100px 32px" }}>
         <div style={{ maxWidth: 1100, margin: "0 auto" }}>
           <Reveal>
             <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
