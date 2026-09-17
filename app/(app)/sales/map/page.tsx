@@ -208,6 +208,7 @@ export default function SalesMapPage() {
     new Set(["sale", "lease", "land_rental", "privatization", "other"])
   );
   const [is3D, setIs3D] = useState(true);
+  const [currentZoom, setCurrentZoom] = useState(5.3);
 
   useEffect(() => {
     track("sales_map_view");
@@ -376,8 +377,10 @@ export default function SalesMapPage() {
       // refreshBuildingHighlights не викликає новий setData, якщо
       // результат не змінився, тож зациклення не буде.
       map.on("idle", () => refreshBuildingHighlights(map, highlightKeyRef));
+      map.on("zoomend", () => setCurrentZoom(map.getZoom()));
 
       setMapReady(true);
+      setCurrentZoom(map.getZoom());
     });
 
     return () => {
@@ -512,8 +515,10 @@ export default function SalesMapPage() {
             <span style={{ color: MUTED, marginLeft: "auto", fontSize: 12 }}>{categoryCounts[c.key]}</span>
           </label>
         ))}
-        <div style={{ fontSize: 10.5, color: MUTED, marginTop: 8, paddingTop: 8, borderTop: `1px solid ${LINE}`, lineHeight: 1.4, maxWidth: 200 }}>
-          При наближенні будівлі на карті підсвічуються кольором лота. Для землі точних меж ділянки нема — лишається кружечок.
+        <div style={{ fontSize: 10.5, color: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? "#B36B00" : MUTED, marginTop: 8, paddingTop: 8, borderTop: `1px solid ${LINE}`, lineHeight: 1.4, maxWidth: 200, fontWeight: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? 600 : 400 }}>
+          {currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM
+            ? "🔍 Забагато лотів для окремих будівель на цьому масштабі — клікни на кружечок-число або наблизь карту (двома пальцями / коліщатком), щоб побачити кольорові будівлі."
+            : "Кожна будівля — колір категорії лота. Кластер-число все ще означає \"тут забагато лотів разом\" — клікни на нього, щоб розкрити. Для землі точних меж ділянки нема — лишається кружечок."}
         </div>
       </div>
 
