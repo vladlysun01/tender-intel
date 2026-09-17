@@ -1,0 +1,168 @@
+/**
+ * scripts/sync-prozorro-sale.ts
+ *
+ * Синхронізація Prozorro.Продажі (аукціони приватизації, оренди землі,
+ * продажу майна банкрутів тощо) — ОКРЕМЕ від основного Prozorro джерело
+ * даних, досліджено й підтверджено 2026-09-17.
+ *
+ * https://procedure.prozorro.sale/api/search/procedures/byDateModified/
+ * {дата} — публічний, без авторизації, та сама changelog-пагінація
+ * (курсор = dateModified останнього запису), що й основний Prozorro.
+ * АЛЕ на відміну від нього — тут ОДИН запит одразу віддає повний запис
+ * (без окремого запиту деталей на кожен id), тож синк простіший і
+ * дешевший по мережевих запитах.
+ *
+ * Запуск: npx tsx scripts/sync-prozorro-sale.ts
+ * Одноразовий бекфіл: SYNC_MAX_LOTS=5000 npx tsx scripts/sync-prozorro-sale.ts
+ *
+ * Той самий захист від переповнення бази, що й у sync-prozorro.ts —
+ * перевірка вільного місця перед і кожні 1000 записів під час бекфілу.
+ */
+
+import "dotenv/config";
+import { createClient } from "@supabase/supabase-js";
+import ws from "ws";
+
+const SALE_API_BASE = "https://procedure.prozorro.sale/api/search/procedures";
+const SYNC_MAX_LOTS = process.env.SYNC_MAX_LOTS ? parseInt(process.env.SYNC_MAX_LOTS, 10) : null;
+const OFFSET_KEY = "prozorro_sale_offset";
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+const supabase = createClient(
+  process.env.SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!,
+  { realtime: { transport: ws as any } }
+);
+
+const STORAGE_LIMIT_MB = process.env.SUPABASE_STORAGE_LIMIT_MB
+  ? parseInt(process.env.SUPABASE_STORAGE_LIMIT_MB, 10)
+  : 500;
+const MIN_FREE_PERCENT = 20;
+let storageExhausted = false;
+
+async function checkStorageHeadroom(): Promise<boolean> {
+  const { data, error } = await supabase.rpc("get_db_size_info");
+  if (error) {
+    console.warn("Не вдалось перевірити місце на базі, пропускаю (fail-open):", error.message);
+    return true;
+  }
+  const totalBytes = data?.[0]?.total_bytes ?? 0;
+  const limitBytes = STORAGE_LIMIT_MB * 1024 * 1024;
+  const freePercent = 100 - (totalBytes / limitBytes) * 100;
+  console.log(`Місце на базі: ${data?.[0]?.total_pretty} з ${STORAGE_LIMIT_MB} МБ (${freePercent.toFixed(1)}% вільно).`);
+  if (freePercent < MIN_FREE_PERCENT) {
+    console.error(`СТОП: вільного місця ${freePercent.toFixed(1)}% — менше вимоги ${MIN_FREE_PERCENT}%.`);
+    storageExhausted = true;
+    return false;
+  }
+  return true;
+}
+
+async function fetchWithRetry(url: string, attempts = 3): Promise<Response> {
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      return await fetch(url);
+    } catch (err) {
+      if (i === attempts) throw err;
+      await sleep(500 * 2 ** (i - 1));
+    }
+  }
+  throw new Error("unreachable");
+}
+
+async function getLastOffset(): Promise<string> {
+  const { data } = await supabase.from("sync_state").select("value").eq("key", OFFSET_KEY).maybeSingle();
+  // Початковий курсор — глибоко в минуле, щоб перший запуск підхопив
+  // усю доступну історію, а не тільки "з зараз".
+  return data?.value ?? "2015-01-01T00:00:00";
+}
+
+async function saveOffset(offset: string) {
+  await supabase.from("sync_state").upsert({ key: OFFSET_KEY, value: offset });
+}
+
+// Ukrainian-first текстове поле Prozorro.Sale — {uk_UA, en_US, ...} чи
+// просто рядок в старіших записах.
+function localized(field: any): string | null {
+  if (!field) return null;
+  if (typeof field === "string") return field;
+  return field.uk_UA ?? field.en_US ?? Object.values(field)[0] ?? null;
+}
+
+function mapLot(raw: any) {
+  return {
+    id: raw._id,
+    auction_id: raw.auctionId ?? null,
+    title: localized(raw.title) ?? "Без назви",
+    description: localized(raw.description),
+    selling_method: raw.sellingMethod ?? null,
+    status: raw.status ?? null,
+    value_amount: raw.value?.amount ?? null,
+    currency: raw.value?.currency ?? "UAH",
+    seller_name: localized(raw.sellingEntity?.identifier?.legalName) ?? localized(raw.sellingEntity?.name),
+    seller_edrpou: raw.sellingEntity?.identifier?.id ?? null,
+    region: localized(raw.sellingEntity?.address?.region),
+    locality: localized(raw.sellingEntity?.address?.locality),
+    street_address: localized(raw.sellingEntity?.address?.streetAddress),
+    tender_period_end: raw.tenderPeriod?.endDate ?? null,
+    auction_start: raw.auctionPeriod?.startDate ?? null,
+    date_published: raw.datePublished ?? null,
+    date_modified: raw.dateModified ?? null,
+  };
+}
+
+async function main() {
+  console.log(`Старт синхронізації Prozorro.Продажі${SYNC_MAX_LOTS ? `, ліміт ${SYNC_MAX_LOTS} лотів` : ""}...`);
+
+  if (SYNC_MAX_LOTS) {
+    const okay = await checkStorageHeadroom();
+    if (!okay) {
+      console.error("Backfill не почато: недостатньо вільного місця.");
+      return;
+    }
+  }
+
+  let offset = await getLastOffset();
+  let totalProcessed = 0;
+  const MAX_PAGES = SYNC_MAX_LOTS ? Number.POSITIVE_INFINITY : 20;
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    if (SYNC_MAX_LOTS && totalProcessed >= SYNC_MAX_LOTS) break;
+    if (storageExhausted) break;
+
+    const url = `${SALE_API_BASE}/byDateModified/${encodeURIComponent(offset)}?limit=100`;
+    const res = await fetchWithRetry(url);
+    if (!res.ok) {
+      console.error(`Prozorro.Sale API помилка: ${res.status} ${res.statusText}`);
+      break;
+    }
+    const items: any[] = await res.json();
+    if (!items || items.length === 0) break;
+
+    const rows = items.map(mapLot);
+    const { error } = await supabase.from("sale_lots").upsert(rows, { onConflict: "id" });
+    if (error) {
+      console.error("Помилка запису пачки:", error.message);
+    } else {
+      totalProcessed += rows.length;
+      if (totalProcessed % 500 < 100) console.log(`...оброблено ${totalProcessed} лотів`);
+      if (SYNC_MAX_LOTS && totalProcessed % 1000 < 100) await checkStorageHeadroom();
+    }
+
+    offset = items[items.length - 1].dateModified;
+    await saveOffset(offset);
+
+    if (items.length < 100) break; // остання сторінка
+    if (SYNC_MAX_LOTS) await sleep(120);
+  }
+
+  console.log(`Синхронізацію Prozorro.Продажі завершено. Оброблено: ${totalProcessed}`);
+}
+
+main().catch((err) => {
+  console.error("Помилка синхронізації Prozorro.Продажі:", err);
+  process.exit(1);
+});

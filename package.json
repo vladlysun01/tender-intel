@@ -8,6 +8,8 @@
     "start": "next start",
     "sync": "tsx scripts/sync-prozorro.ts",
     "backfill": "SYNC_DESCENDING=true SYNC_MAX_TENDERS=25000 tsx scripts/sync-prozorro.ts",
+    "sync-sale": "tsx scripts/sync-prozorro-sale.ts",
+    "backfill-sale": "SYNC_MAX_LOTS=25000 tsx scripts/sync-prozorro-sale.ts",
     "sample-history": "SYNC_DESCENDING=true SYNC_HISTORICAL_SAMPLE=true HISTORICAL_MONTHS=12 HISTORICAL_SAMPLE_PER_MONTH=300 tsx scripts/sync-prozorro.ts",
     "sync-plans": "tsx scripts/sync-plans.ts",
     "backfill-plans": "SYNC_DESCENDING=true SYNC_MAX_PLANS=3000 tsx scripts/sync-plans.ts",

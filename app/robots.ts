@@ -8,8 +8,12 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: "*",
         allow: "/",
         // Застосунок за логіном — індексувати нема сенсу (все одно редірект
-        // на /login без сесії), плюс API-роути.
-        disallow: ["/dashboard", "/companies", "/radar", "/trends", "/plans", "/calculator", "/account", "/admin", "/api/"],
+        // на /login без сесії), плюс API-роути. "/sales$" — саме кінцем
+        // рядка ($ підтримується Google), щоб заблокувати лише список
+        // /sales, а не /sales/[id] — детальні сторінки лотів лишаються
+        // індексованими, так само як /tenders/[id] (той самий підхід,
+        // унікальний контент вартий органічного трафіку).
+        disallow: ["/dashboard", "/companies", "/radar", "/trends", "/plans", "/calculator", "/account", "/admin", "/api/", "/sales$"],
       },
     ],
     sitemap: `${base}/sitemap.xml`,

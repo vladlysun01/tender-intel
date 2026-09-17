@@ -1,0 +1,182 @@
+"use client";
+
+import { useEffect, useState, useCallback } from "react";
+import Link from "next/link";
+import { supabase } from "@/lib/supabaseClient";
+import { track } from "@/lib/track";
+
+const GREEN = "#1F7A4D";
+const MUTED = "#87877F";
+const LINE = "#E4E3DF";
+const GRAY_BG = "#F3F3F1";
+const PAGE_SIZE = 24;
+
+type SaleLot = {
+  id: string;
+  title: string;
+  selling_method: string | null;
+  status: string | null;
+  value_amount: number | null;
+  currency: string | null;
+  region: string | null;
+  seller_name: string | null;
+  tender_period_end: string | null;
+};
+
+const METHOD_LABELS: Record<string, string> = {
+  "smallPrivatization-dutch": "Мала приватизація (голландський аукціон)",
+  "landRental-english": "Оренда землі",
+  "legacyBasicSell-english": "Продаж майна",
+  "legacyRegulationsPropertyLease-english": "Оренда майна",
+};
+
+function methodLabel(m: string | null) {
+  if (!m) return "—";
+  return METHOD_LABELS[m] ?? m;
+}
+
+function formatMoney(amount: number | null, currency: string | null) {
+  if (!amount) return "—";
+  return new Intl.NumberFormat("uk-UA").format(amount) + " " + (currency ?? "UAH");
+}
+
+export default function SalesPage() {
+  const [lots, setLots] = useState<SaleLot[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [region, setRegion] = useState("");
+  const [method, setMethod] = useState("");
+  const [regions, setRegions] = useState<string[]>([]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    let query = supabase
+      .from("sale_lots")
+      .select("id, title, selling_method, status, value_amount, currency, region, seller_name, tender_period_end", { count: "exact" })
+      .order("date_modified", { ascending: false })
+      .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
+
+    if (search) query = query.ilike("title", `%${search}%`);
+    if (region) query = query.eq("region", region);
+    if (method) query = query.eq("selling_method", method);
+
+    const { data, count } = await query;
+    setLots(data ?? []);
+    setTotal(count ?? 0);
+    setLoading(false);
+  }, [page, search, region, method]);
+
+  useEffect(() => {
+    track("sales_view");
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    supabase
+      .from("sale_lots")
+      .select("region")
+      .not("region", "is", null)
+      .then(({ data }) => setRegions(Array.from(new Set((data ?? []).map((r) => r.region as string))).sort()));
+  }, []);
+
+  return (
+    <div style={{ maxWidth: 1200, margin: "0 auto", padding: "40px 32px" }}>
+      <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 8 }}>
+        Prozorro.Продажі
+      </div>
+      <h1 style={{ fontSize: 28, fontWeight: 500, marginBottom: 8 }}>Аукціони: приватизація, оренда, продаж майна</h1>
+      <p style={{ color: MUTED, fontSize: 14, marginBottom: 28 }}>
+        Окреме від тендерів джерело — продаж і оренда державного та комунального майна, землі, майна банкрутів.
+      </p>
+
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 24 }}>
+        <input
+          placeholder="Пошук за назвою…"
+          value={search}
+          onChange={(e) => {
+            setPage(0);
+            setSearch(e.target.value);
+          }}
+          style={{ flex: "1 1 240px", padding: "10px 14px", borderRadius: 8, border: `1px solid ${LINE}`, fontSize: 14 }}
+        />
+        <select
+          value={region}
+          onChange={(e) => {
+            setPage(0);
+            setRegion(e.target.value);
+          }}
+          style={{ padding: "10px 14px", borderRadius: 8, border: `1px solid ${LINE}`, fontSize: 14 }}
+        >
+          <option value="">Усі регіони</option>
+          {regions.map((r) => (
+            <option key={r} value={r}>{r}</option>
+          ))}
+        </select>
+        <select
+          value={method}
+          onChange={(e) => {
+            setPage(0);
+            setMethod(e.target.value);
+          }}
+          style={{ padding: "10px 14px", borderRadius: 8, border: `1px solid ${LINE}`, fontSize: 14 }}
+        >
+          <option value="">Усі типи</option>
+          {Object.entries(METHOD_LABELS).map(([key, label]) => (
+            <option key={key} value={key}>{label}</option>
+          ))}
+        </select>
+      </div>
+
+      <div style={{ color: MUTED, fontSize: 13, marginBottom: 16 }}>Знайдено: {total.toLocaleString("uk-UA")}</div>
+
+      {loading ? (
+        <div style={{ color: MUTED, padding: "40px 0" }}>Завантаження...</div>
+      ) : lots.length === 0 ? (
+        <div style={{ color: MUTED, padding: "40px 0" }}>Нічого не знайдено за цими фільтрами.</div>
+      ) : (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 14 }}>
+          {lots.map((lot) => (
+            <Link
+              key={lot.id}
+              href={`/sales/${lot.id}`}
+              className="card-lift"
+              style={{ display: "block", background: GRAY_BG, borderRadius: 14, padding: "18px 20px", color: "#1C1B1A" }}
+            >
+              <div style={{ fontSize: 11, color: GREEN, fontWeight: 600, marginBottom: 6, textTransform: "uppercase", letterSpacing: 0.3 }}>
+                {methodLabel(lot.selling_method)}
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 8, lineHeight: 1.4 }}>
+                {lot.title.length > 100 ? lot.title.slice(0, 100) + "…" : lot.title}
+              </div>
+              <div style={{ fontSize: 13, color: GREEN, fontWeight: 600, marginBottom: 4 }}>{formatMoney(lot.value_amount, lot.currency)}</div>
+              <div style={{ fontSize: 12, color: MUTED }}>{lot.region ?? "—"} · {lot.seller_name ?? "—"}</div>
+            </Link>
+          ))}
+        </div>
+      )}
+
+      <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 28 }}>
+        <button
+          disabled={page === 0}
+          onClick={() => setPage((p) => p - 1)}
+          style={{ padding: "8px 16px", borderRadius: 8, border: `1px solid ${LINE}`, background: "#fff", fontSize: 13, opacity: page === 0 ? 0.4 : 1 }}
+        >
+          ← Назад
+        </button>
+        <span style={{ color: MUTED, fontSize: 13 }}>Сторінка {page + 1} з {Math.max(1, Math.ceil(total / PAGE_SIZE))}</span>
+        <button
+          disabled={(page + 1) * PAGE_SIZE >= total}
+          onClick={() => setPage((p) => p + 1)}
+          style={{ padding: "8px 16px", borderRadius: 8, border: `1px solid ${LINE}`, background: "#fff", fontSize: 13, opacity: (page + 1) * PAGE_SIZE >= total ? 0.4 : 1 }}
+        >
+          Далі →
+        </button>
+      </div>
+    </div>
+  );
+}
