@@ -116,7 +116,23 @@ async function ocrPdfViaGemini(buffer: Buffer): Promise<string | null> {
   }
 }
 
+// SSRF-захист (див. коментар у app/api/document-preview/route.ts, де це
+// й знайшли): усі документи тендерів/лотів приходять лише з офіційних
+// хостів Prozorro/Prozorro.Sale. Тут — той самий allowlist, як
+// останній рубіж захисту для будь-якого майбутнього виклику
+// downloadDocument, не лише сьогоднішнього document-preview.
+const ALLOWED_DOCUMENT_HOSTS = ["public-docs.prozorro.gov.ua", "procedure.prozorro.sale"];
+
 export async function downloadDocument(url: string): Promise<Buffer | null> {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || !ALLOWED_DOCUMENT_HOSTS.includes(parsed.hostname)) {
+      console.warn("downloadDocument: недозволений хост, відхилено:", url);
+      return null;
+    }
+  } catch {
+    return null;
+  }
   const res = await fetch(url);
   if (!res.ok) return null;
   return Buffer.from(await res.arrayBuffer());

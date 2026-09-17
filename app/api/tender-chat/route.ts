@@ -24,6 +24,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getTenderDocumentText } from "@/lib/document-text";
+import { checkAndRecordAiUsage, FREE_DAILY_LIMIT } from "@/lib/aiUsageLimit";
 
 const supabaseAdmin = createClient(
   process.env.SUPABASE_URL!,
@@ -58,6 +59,27 @@ export async function POST(req: NextRequest) {
     if ((usedToday ?? 0) >= DAILY_MESSAGE_LIMIT) {
       return NextResponse.json(
         { error: `Досягнуто ліміт ${DAILY_MESSAGE_LIMIT} повідомлень на цей тендер за добу. Спробуй завтра.` },
+        { status: 429 }
+      );
+    }
+
+    // Той самий per-user безкоштовний ліміт, що й у generate-draft/
+    // analyze-documents (знайдено відсутнім тут під час аудиту безпеки
+    // 2026-09-18) — per-tender ліміт вище захищає від зловживань одним
+    // тендером, але не дає жодного стимулу платити за Pro.
+    const authHeader = req.headers.get("authorization");
+    let userId: string | null = null;
+    if (authHeader?.startsWith("Bearer ")) {
+      const { data: userData } = await supabaseAdmin.auth.getUser(authHeader.slice("Bearer ".length));
+      userId = userData?.user?.id ?? null;
+    }
+    const usage = await checkAndRecordAiUsage(supabaseAdmin, req, "tender_chat", userId);
+    if (!usage.allowed) {
+      return NextResponse.json(
+        {
+          error: `Досягнуто безкоштовний ліміт ${FREE_DAILY_LIMIT} AI-дій на добу. Перейди на Pro для необмеженого доступу.`,
+          limitReached: true,
+        },
         { status: 429 }
       );
     }

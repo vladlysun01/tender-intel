@@ -44,7 +44,7 @@ export async function checkAndRecordAiUsage(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   supabaseAdmin: SupabaseClient<any, any, any>,
   req: NextRequest,
-  feature: "generate_draft" | "analyze_documents",
+  feature: "generate_draft" | "analyze_documents" | "tender_chat",
   userId: string | null
 ): Promise<UsageCheckResult> {
   try {

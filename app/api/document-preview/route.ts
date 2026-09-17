@@ -42,11 +42,35 @@ function page(title: string, bodyHtml: string): string {
 </html>`;
 }
 
+// SSRF-захист: url приходить від будь-якого анонімного відвідувача
+// (публічний GET, без авторизації) — без цього переліку сервер можна
+// було б змусити звернутись до БУДЬ-ЯКОЇ адреси (внутрішня мережа,
+// метадані хмари, довільний зовнішній файл під виглядом нашого домену).
+// Знайдено автономним аудитом безпеки 2026-09-18. Лише офіційні хости
+// документів Prozorro/Prozorro.Sale — більше нізвідки документи тендерів
+// чи лотів не приходять.
+const ALLOWED_DOCUMENT_HOSTS = ["public-docs.prozorro.gov.ua", "procedure.prozorro.sale"];
+
+function isAllowedDocumentUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" && ALLOWED_DOCUMENT_HOSTS.includes(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export async function GET(req: NextRequest) {
   const url = req.nextUrl.searchParams.get("url");
   const title = req.nextUrl.searchParams.get("title") ?? "Документ";
   if (!url) {
     return new NextResponse(page("Помилка", "<p>Відсутній параметр url.</p>"), {
+      status: 400,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+  }
+  if (!isAllowedDocumentUrl(url)) {
+    return new NextResponse(page("Помилка", "<p>Недозволене джерело документа.</p>"), {
       status: 400,
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });
