@@ -11,6 +11,7 @@ const LINE = "#E4E3DF";
 const LINKS = [
   { href: "/dashboard", label: "Тендери" },
   { href: "/sales", label: "Продажі" },
+  { href: "/sales/map", label: "Карта" },
   { href: "/pipeline", label: "Мій конвеєр" },
   { href: "/team", label: "Команда" },
   { href: "/plans", label: "Плани" },

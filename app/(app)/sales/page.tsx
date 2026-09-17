@@ -89,10 +89,20 @@ export default function SalesPage() {
       <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 8 }}>
         Prozorro.Продажі
       </div>
-      <h1 style={{ fontSize: 28, fontWeight: 500, marginBottom: 8 }}>Аукціони: приватизація, оренда, продаж майна</h1>
-      <p style={{ color: MUTED, fontSize: 14, marginBottom: 28 }}>
-        Окреме від тендерів джерело — продаж і оренда державного та комунального майна, землі, майна банкрутів.
-      </p>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+        <div>
+          <h1 style={{ fontSize: 28, fontWeight: 500, marginBottom: 8 }}>Аукціони: приватизація, оренда, продаж майна</h1>
+          <p style={{ color: MUTED, fontSize: 14, marginBottom: 28 }}>
+            Окреме від тендерів джерело — продаж і оренда державного та комунального майна, землі, майна банкрутів.
+          </p>
+        </div>
+        <Link
+          href="/sales/map"
+          style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 18px", borderRadius: 100, border: `1px solid ${GREEN}`, color: GREEN, fontSize: 13.5, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}
+        >
+          🗺 Карта лотів
+        </Link>
+      </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 24 }}>
         <input
