@@ -98,37 +98,48 @@ function pointInGeometry(pt: [number, number], geometry: any): boolean {
 // через вулицю" замість реального силуету. Геометричний тест у lng/lat
 // не залежить від кута камери.
 //
+// ВАЖЛИВО #2: підсвічену будівлю НЕ малюємо ПОВЕРХ оригінальної сірої —
+// оригінал ховаємо через setFilter (виключаємо за стабільним vector-tile
+// feature.id, це реальні OSM way id, перевірено — існують і не змінюються
+// між кадрами). Два fill-extrusion шари в майже тих самих координатах
+// інакше борються за z-buffer (z-fighting) — саме це виглядало як
+// смугастий/вицвілий колір і мерехтіння при панорамуванні.
+//
 // Викликається на кожен "idle" карти (не один раз по таймеру!) — тайли
 // шару будівель довантажуються асинхронно й непередбачувано довго, тож
 // потрібен повторний запит щоразу, як рендер справді "усівся". lastKeyRef
-// — щоб не викликати setData() знову з тим самим результатом: інакше
-// setData сама провокує новий idle → нескінченний цикл перерахунків.
+// тримає СТАБІЛЬНІ building.id (не координати геометрії — ті самі можуть
+// злегка відрізнятись між сусідніми фрагментами тайлу під час довантаження,
+// що само по собі провокувало зайві перерахунки й мерехтіння) — щоб не
+// викликати setData()/setFilter() знову з тим самим результатом.
 function refreshBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: string }) {
   const source = map.getSource("highlighted-buildings") as maplibregl.GeoJSONSource | undefined;
   if (!source) return;
 
+  function clear() {
+    if (lastKeyRef.current === "") return;
+    lastKeyRef.current = "";
+    source!.setData({ type: "FeatureCollection", features: [] });
+    map.setFilter("building", null);
+    map.setFilter("building-3d", null);
+  }
+
   if (map.getZoom() < BUILDING_HIGHLIGHT_MIN_ZOOM) {
-    if (lastKeyRef.current !== "") {
-      lastKeyRef.current = "";
-      source.setData({ type: "FeatureCollection", features: [] });
-    }
+    clear();
     return;
   }
 
   const points = map.queryRenderedFeatures(undefined, { layers: ["unclustered-point"] });
   if (points.length === 0) {
-    if (lastKeyRef.current !== "") {
-      lastKeyRef.current = "";
-      source.setData({ type: "FeatureCollection", features: [] });
-    }
+    clear();
     return;
   }
 
-  // "building" (плаский fill) рендериться лише z13-14 (maxzoom у стилі
-  // Liberty), а "building-3d" (fill-extrusion) — з z14 і вище без обмеження
-  // зверху. Питаємо обидва, весь видимий кадр одразу (без точки) — один
-  // запит замість одного на кожен маркер.
-  const buildings = map.queryRenderedFeatures(undefined, { layers: ["building-3d", "building"] });
+  // Геометрія — з окремого незалежного "building-query" (не з видимих
+  // "building"/"building-3d", які самі ж і фільтруємо нижче — інакше
+  // цикл, див. коментар при створенні шару). Увесь видимий кадр одразу
+  // (без точки) — один запит замість одного на кожен маркер.
+  const buildings = map.queryRenderedFeatures(undefined, { layers: ["building-query"] });
 
   // Один будинок може мати кілька лотів РІЗНИХ категорій одночасно
   // (кілька приміщень на продаж І оренду в тій самій держустанові — реальний
@@ -139,43 +150,48 @@ function refreshBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: s
   // приватизація > оренда майна > продаж > інше.
   const CATEGORY_PRIORITY: Record<string, number> = { privatization: 3, lease: 2, sale: 1, other: 0 };
 
-  const byBuilding = new Map<string, { point: any; building: any; priority: number }>();
+  const byBuilding = new Map<string | number, { point: any; building: any; priority: number }>();
 
   for (const point of points) {
     if (point.properties?.category === "land_rental") continue;
     const coords = (point.geometry as any).coordinates as [number, number];
     const building = buildings.find((b) => pointInGeometry(coords, b.geometry));
-    if (!building) continue;
+    if (!building || building.id == null) continue; // без стабільного id ховати оригінал безпечно не можемо
 
-    const key = JSON.stringify((building.geometry as any).coordinates?.[0]?.[0] ?? building.id ?? Math.random());
     const priority = CATEGORY_PRIORITY[point.properties?.category] ?? 0;
-    const existing = byBuilding.get(key);
+    const existing = byBuilding.get(building.id);
     if (!existing || priority > existing.priority) {
-      byBuilding.set(key, { point, building, priority });
+      byBuilding.set(building.id, { point, building, priority });
     }
   }
 
-  const highlighted: any[] = [];
-  for (const { point, building } of byBuilding.values()) {
-    // +0.3м до висоти й -0.1м до основи — щоб наш шар лежав трохи ширше
-    // за оригінальну сіру будівлю під ним, інакше дві fill-extrusion
-    // поверхні в точно тих самих координатах "мерехтять" (z-fighting,
-    // видно як смугастий візерунок замість суцільного кольору).
-    highlighted.push({
-      type: "Feature",
-      properties: {
-        color: point.properties?.color,
-        height: (building.properties?.render_height ?? 8) + 0.3,
-        base: Math.max(0, (building.properties?.render_min_height ?? 0) - 0.1),
-      },
-      geometry: building.geometry,
-    });
+  if (byBuilding.size === 0) {
+    clear();
+    return;
   }
 
-  const newKey = highlighted.map((f) => f.properties.color + JSON.stringify(f.geometry.coordinates?.[0]?.[0])).sort().join("|");
+  const ids = [...byBuilding.keys()];
+  const newKey = ids.map((id) => id + ":" + byBuilding.get(id)!.point.properties?.color).sort().join("|");
   if (newKey === lastKeyRef.current) return;
   lastKeyRef.current = newKey;
+
+  const highlighted = [...byBuilding.values()].map(({ point, building }) => ({
+    type: "Feature" as const,
+    properties: {
+      id: point.properties?.id,
+      color: point.properties?.color,
+      height: building.properties?.render_height ?? 8,
+      base: building.properties?.render_min_height ?? 0,
+    },
+    geometry: building.geometry,
+  }));
+
   source.setData({ type: "FeatureCollection", features: highlighted });
+  // Ховаємо ці ж id в оригінальних шарах, щоб не малювались під нашим —
+  // без цього і виникав z-fighting/вицвілий колір.
+  const hideFilter: any = ["!", ["in", ["id"], ["literal", ids]]];
+  map.setFilter("building", hideFilter);
+  map.setFilter("building-3d", hideFilter);
 }
 
 export default function SalesMapPage() {
@@ -297,6 +313,24 @@ export default function SalesMapPage() {
       // кадастрових меж (точних периметрів) у базовій карті просто нема,
       // лишається кружечок-маркер. Шари вставлені одразу над "building"/
       // "building-3d" базової стилетеки, щоб лишитись під підписами.
+      //
+      // "building-query" — невидимий (opacity 0) дублікат шару "building",
+      // БЕЗ жодного filter, використовується ЛИШЕ для queryRenderedFeatures.
+      // Якщо шукати геометрію будівлі через сам видимий "building"/
+      // "building-3d", а потім ховати підсвічені id з НЬОГО Ж ЧЕРЕЗ setFilter
+      // — на наступному кадрі ця сама будівля вже не рендериться, отже й не
+      // знаходиться повторним запитом, підсвітка знімається, оригінал знову
+      // видно → знову знаходиться → знову ховається → нескінченне мерехтіння.
+      // Окремий незалежний шар розриває цей цикл.
+      map.addLayer({
+        id: "building-query",
+        type: "fill",
+        source: "openmaptiles",
+        "source-layer": "building",
+        minzoom: 14,
+        paint: { "fill-opacity": 0 },
+      });
+
       map.addSource("highlighted-buildings", {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
@@ -333,8 +367,8 @@ export default function SalesMapPage() {
 
       map.on("mouseenter", "clusters", () => (map.getCanvas().style.cursor = "pointer"));
       map.on("mouseleave", "clusters", () => (map.getCanvas().style.cursor = ""));
-      map.on("mouseenter", "unclustered-point", () => (map.getCanvas().style.cursor = "pointer"));
-      map.on("mouseleave", "unclustered-point", () => (map.getCanvas().style.cursor = ""));
+      // Курсор-pointer/клік для unclustered-point і підсвічених будівель —
+      // у консолідованому ефекті нижче (там же, де і lookup лота за id).
 
       // Підсвітка будівель — "idle" (не once!) фактично означає "карта
       // щойно домалювала все, що мала, тайли підвантажені" і спрацьовує
@@ -354,8 +388,9 @@ export default function SalesMapPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lots.length > 0]);
 
-  // Клік по точці — окремий ефект, бо йому потрібен актуальний список lots
-  // (замикання з ефекту ініціалізації карти інакше "застигло" б на порожньому масиві).
+  // Клік по точці (і по підсвіченій будівлі — те саме properties.id) —
+  // окремий ефект, бо йому потрібен актуальний список lots (замикання з
+  // ефекту ініціалізації карти інакше "застигло" б на порожньому масиві).
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -364,9 +399,20 @@ export default function SalesMapPage() {
       const lot = lots.find((l) => l.id === id);
       if (lot) setSelected(lot);
     };
-    map.on("click", "unclustered-point", handler);
+    const clickLayers = ["unclustered-point", "highlighted-buildings-fill", "highlighted-buildings-3d"];
+    const setPointer = () => (map.getCanvas().style.cursor = "pointer");
+    const unsetPointer = () => (map.getCanvas().style.cursor = "");
+    for (const layer of clickLayers) {
+      map.on("click", layer, handler);
+      map.on("mouseenter", layer, setPointer);
+      map.on("mouseleave", layer, unsetPointer);
+    }
     return () => {
-      map.off("click", "unclustered-point", handler);
+      for (const layer of clickLayers) {
+        map.off("click", layer, handler);
+        map.off("mouseenter", layer, setPointer);
+        map.off("mouseleave", layer, unsetPointer);
+      }
     };
   }, [lots, mapReady]);
 
