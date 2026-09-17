@@ -491,7 +491,9 @@ export default function SalesMapPage() {
         <div style={{ fontSize: 11, color: MUTED, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
           Тип лота
         </div>
-        {[...CATEGORIES, { key: "other" as CategoryKey, label: "Інше", color: MUTED, match: () => false }].map((c) => (
+        {[...CATEGORIES, { key: "other" as CategoryKey, label: "Інше", color: MUTED, match: () => false }]
+          .sort((a, b) => a.label.localeCompare(b.label, "uk"))
+          .map((c) => (
           <label
             key={c.key}
             style={{

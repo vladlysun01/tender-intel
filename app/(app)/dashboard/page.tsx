@@ -342,7 +342,10 @@ export default function DashboardPage() {
     setTotalCount(count ?? 0);
 
     const { data: catData } = await supabase.rpc("get_distinct_categories");
-    setCategories((catData ?? []).map((r: any) => r.category));
+    // За абеткою для зручного пошуку в випадаючому списку — RPC сортує за
+    // популярністю (потрібно деінде, напр. /trends), тут це лише порядок
+    // показу, не впливає на сам фільтр.
+    setCategories((catData ?? []).map((r: any) => r.category as string).sort((a, b) => a.localeCompare(b, "uk")));
 
     const { data: regionData } = await supabase.rpc("get_distinct_regions");
     setRegions((regionData ?? []).map((r: any) => r.region));

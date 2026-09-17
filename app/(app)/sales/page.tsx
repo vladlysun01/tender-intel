@@ -182,9 +182,11 @@ export default function SalesPage() {
           style={{ padding: "10px 14px", borderRadius: 8, border: `1px solid ${LINE}`, fontSize: 14 }}
         >
           <option value="">Усі типи</option>
-          {Object.entries(METHOD_LABELS).map(([key, label]) => (
-            <option key={key} value={key}>{label}</option>
-          ))}
+          {Object.entries(METHOD_LABELS)
+            .sort(([, a], [, b]) => a.localeCompare(b, "uk"))
+            .map(([key, label]) => (
+              <option key={key} value={key}>{label}</option>
+            ))}
         </select>
       </div>
 

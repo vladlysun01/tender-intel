@@ -217,12 +217,18 @@ export default function SaleLotDetail({ id }: { id: string }) {
         </div>
       )}
 
-      {/* Пряме посилання на конкретний лот на prozorro.sale не вдалось
-          надійно перевірити (сайт за Cloudflare, блокує будь-які
-          програмні запити навіть на структуру URL) — краще дати
-          перевірений загальний пошук з ID, ніж ризикнути з биту URL. */}
+      {/* Реальний формат сторінки конкретного лота — /auction/{auctionId}/,
+          підтверджено через індексацію пошуковиків (сам сайт за Cloudflare
+          блокує програмні запити, curl/WebFetch тут не допомагають — але
+          Google/Bing реально проіндексували сторінки саме в такому форматі
+          з правильними назвами лотів). Без auction_id (рідкісний випадок,
+          старі/неповні записи) — запасний варіант, загальний пошук. */}
       <a
-        href={`https://prozorro.sale/auction/?search=${encodeURIComponent(lot.auction_id ?? lot.id)}`}
+        href={
+          lot.auction_id
+            ? `https://prozorro.sale/auction/${encodeURIComponent(lot.auction_id)}/`
+            : `https://prozorro.sale/auction/?search=${encodeURIComponent(lot.id)}`
+        }
         target="_blank"
         rel="noopener noreferrer"
         style={{ display: "inline-block", padding: "12px 24px", borderRadius: 100, background: GREEN, color: "#fff", fontSize: 14, fontWeight: 600, textDecoration: "none" }}

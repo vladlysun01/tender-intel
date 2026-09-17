@@ -45,8 +45,9 @@ export default function TrendsPage() {
     // (з реальним розкидом по місяцях) йшли першими в списку.
     const { data } = await supabase.rpc("get_distinct_categories");
     const unique = (data ?? []).map((row: any) => row.category as string);
-    setCategories(unique.slice(0, 100));
-    if (unique.length > 0) setCategory(unique[0]);
+    const top100 = unique.slice(0, 100);
+    if (unique.length > 0) setCategory(unique[0]); // найпопулярніша — типова, до сортування
+    setCategories([...top100].sort((a, b) => a.localeCompare(b, "uk"))); // а сам список — за абеткою, щоб було зручно шукати
   }
 
   async function loadTrend(cat: string) {
