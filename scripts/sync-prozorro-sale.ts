@@ -93,6 +93,14 @@ function localized(field: any): string | null {
 }
 
 function mapLot(raw: any) {
+  // Площа — з першої позиції лота (itemProps): totalBuildingArea (будівлі)
+  // чи landArea (земля) чи totalObjectArea, залежно від типу майна.
+  // Потрібна для майбутньої статистики "ціна за м²" (2026-09-18, поки
+  // відкладено до накопичення достатньої кількості лотів).
+  const firstItem = raw.items?.[0];
+  const props = firstItem?.itemProps ?? {};
+  const areaM2 = props.totalBuildingArea ?? props.landArea ?? props.totalObjectArea ?? null;
+
   return {
     id: raw._id,
     auction_id: raw.auctionId ?? null,
@@ -111,7 +119,36 @@ function mapLot(raw: any) {
     auction_start: raw.auctionPeriod?.startDate ?? null,
     date_published: raw.datePublished ?? null,
     date_modified: raw.dateModified ?? null,
+    area_m2: areaM2,
+    item_type: props.itemPropsType ?? null,
+    previous_auction_id: raw.previousAuctionId ?? null,
   };
+}
+
+// Повна історія торгу — ХТО брав участь і за скільки, хто переміг.
+// Особисті дані учасників (адреса/email/телефон/ПІБ контактної особи)
+// Prozorro.Sale САМ маскує зірочками в публічному API (перевірено
+// 2026-09-18) — лишається тільки назва компанії й ЄДРПОУ, інституційні
+// дані, як і в tender_bids основного синку.
+function mapBids(raw: any): any[] {
+  const bids = raw.bids ?? [];
+  const awards = raw.awards ?? [];
+  // bidId переможного award (status active) — щоб позначити is_winner.
+  const winningBidIds = new Set(
+    awards.filter((a: any) => a.status === "active").map((a: any) => a.bidId)
+  );
+
+  return bids.map((bid: any) => {
+    const bidder = bid.bidders?.[0];
+    return {
+      lot_id: raw._id,
+      bidder_name: localized(bidder?.name) ?? localized(bidder?.identifier?.legalName),
+      bidder_edrpou: bidder?.identifier?.id ?? null,
+      bid_amount: bid.initialValueAmount ?? null,
+      is_winner: winningBidIds.has(bid.id),
+      date_submitted: bid.datePublished ?? null,
+    };
+  });
 }
 
 async function main() {
@@ -150,6 +187,15 @@ async function main() {
       totalProcessed += rows.length;
       if (totalProcessed % 500 < 100) console.log(`...оброблено ${totalProcessed} лотів`);
       if (SYNC_MAX_LOTS && totalProcessed % 1000 < 100) await checkStorageHeadroom();
+
+      // Ставки — окремо, лот за лотом (delete+insert, як tender_items в
+      // основному синку, щоб не плодити дублі при повторній обробці).
+      for (const raw of items) {
+        const bids = mapBids(raw);
+        if (bids.length === 0) continue;
+        await supabase.from("sale_lot_bids").delete().eq("lot_id", raw._id);
+        await supabase.from("sale_lot_bids").insert(bids);
+      }
     }
 
     offset = items[items.length - 1].dateModified;
