@@ -53,9 +53,77 @@ function formatMoney(amount: number | null, currency: string | null) {
   return new Intl.NumberFormat("uk-UA").format(amount) + " " + (currency ?? "UAH");
 }
 
+// Мінімальний зум, з якого базова карта взагалі малює будівлі (шар
+// "building" стилю Liberty — minzoom 13/14) — нижче навіть не намагаємось
+// шукати, там просто нічого немає в рендері.
+const BUILDING_HIGHLIGHT_MIN_ZOOM = 14;
+
+// Знаходить будівлю базової карти під кожним видимим (некластеризованим)
+// маркером і перефарбовує саме її в колір категорії лота. Оренда землі
+// (land_rental) пропускається — під точкою на "порожній" землі найчастіше
+// або нема будівлі взагалі, або трапляється чужа сусідня, а точних меж
+// ділянки в базовій карті нема, щоб намалювати периметр чесно.
+//
+// Викликається на кожен "idle" карти (не один раз по таймеру!) — тайли
+// шару будівель довантажуються асинхронно й непередбачувано довго, тож
+// потрібен повторний запит щоразу, як рендер справді "усівся". lastKeyRef
+// — щоб не викликати setData() знову з тим самим результатом: інакше
+// setData сама провокує новий idle → нескінченний цикл перерахунків.
+function refreshBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: string }) {
+  const source = map.getSource("highlighted-buildings") as maplibregl.GeoJSONSource | undefined;
+  if (!source) return;
+
+  if (map.getZoom() < BUILDING_HIGHLIGHT_MIN_ZOOM) {
+    if (lastKeyRef.current !== "") {
+      lastKeyRef.current = "";
+      source.setData({ type: "FeatureCollection", features: [] });
+    }
+    return;
+  }
+
+  const points = map.queryRenderedFeatures(undefined, { layers: ["unclustered-point"] });
+  const seen = new Set<string>();
+  const highlighted: any[] = [];
+
+  for (const point of points) {
+    if (point.properties?.category === "land_rental") continue;
+    const coords = (point.geometry as any).coordinates as [number, number];
+    const screenPoint = map.project(coords);
+    // "building" (плаский fill) рендериться лише z13-14 (maxzoom у стилі
+    // Liberty), а "building-3d" (fill-extrusion) — з z14 і вище без
+    // обмеження зверху. На типовому наближенні видно лише другий, тож
+    // питаємо обидва — який є, той і знайдеться.
+    const buildings = map.queryRenderedFeatures(screenPoint, { layers: ["building-3d", "building"] });
+    const building = buildings[0];
+    if (!building) continue;
+
+    // Дедуп — кілька лотів можуть влучити в ту саму будівлю (кластер
+    // адрес, комунальний будинок з кількома приміщеннями на продаж).
+    const key = JSON.stringify((building.geometry as any).coordinates?.[0]?.[0] ?? building.id ?? Math.random());
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    highlighted.push({
+      type: "Feature",
+      properties: {
+        color: point.properties?.color,
+        height: building.properties?.render_height ?? 8,
+        base: building.properties?.render_min_height ?? 0,
+      },
+      geometry: building.geometry,
+    });
+  }
+
+  const newKey = highlighted.map((f) => f.properties.color + JSON.stringify(f.geometry.coordinates?.[0]?.[0])).sort().join("|");
+  if (newKey === lastKeyRef.current) return;
+  lastKeyRef.current = newKey;
+  source.setData({ type: "FeatureCollection", features: highlighted });
+}
+
 export default function SalesMapPage() {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const highlightKeyRef = useRef("");
   const [mapReady, setMapReady] = useState(false);
   const [lots, setLots] = useState<MapLot[]>([]);
   const [selected, setSelected] = useState<MapLot | null>(null);
@@ -99,7 +167,7 @@ export default function SalesMapPage() {
         .filter((lot) => activeKeys.has(classify(lot.selling_method).key))
         .map((lot) => ({
           type: "Feature" as const,
-          properties: { id: lot.id, color: classify(lot.selling_method).color },
+          properties: { id: lot.id, color: classify(lot.selling_method).color, category: classify(lot.selling_method).key },
           geometry: { type: "Point" as const, coordinates: [lot.lng, lot.lat] },
         })),
     [lots, activeKeys]
@@ -163,6 +231,39 @@ export default function SalesMapPage() {
         },
       });
 
+      // Підсвітка конкретних будівель кольором категорії лота — реальні
+      // силуети будинків з векторних тайлів базової карти (шар "building"),
+      // не наші дані, тому працюємо лише з тим, що під точкою вже
+      // намальовано: знаходимо будівлю під координатами лота й перефарбовуємо
+      // саме її. Земельні ділянки (оренда землі) так підсвітити не можна —
+      // кадастрових меж (точних периметрів) у базовій карті просто нема,
+      // лишається кружечок-маркер. Шари вставлені одразу над "building"/
+      // "building-3d" базової стилетеки, щоб лишитись під підписами.
+      map.addSource("highlighted-buildings", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer(
+        {
+          id: "highlighted-buildings-fill",
+          type: "fill",
+          source: "highlighted-buildings",
+          paint: { "fill-color": ["get", "color"], "fill-opacity": 0.75, "fill-outline-color": "#fff" },
+        },
+        "building-3d"
+      );
+      map.addLayer({
+        id: "highlighted-buildings-3d",
+        type: "fill-extrusion",
+        source: "highlighted-buildings",
+        paint: {
+          "fill-extrusion-color": ["get", "color"],
+          "fill-extrusion-height": ["get", "height"],
+          "fill-extrusion-base": ["get", "base"],
+          "fill-extrusion-opacity": 0.9,
+        },
+      });
+
       map.on("click", "clusters", (e) => {
         const features = map.queryRenderedFeatures(e.point, { layers: ["clusters"] });
         const clusterId = features[0]?.properties?.cluster_id;
@@ -176,6 +277,13 @@ export default function SalesMapPage() {
       map.on("mouseleave", "clusters", () => (map.getCanvas().style.cursor = ""));
       map.on("mouseenter", "unclustered-point", () => (map.getCanvas().style.cursor = "pointer"));
       map.on("mouseleave", "unclustered-point", () => (map.getCanvas().style.cursor = ""));
+
+      // Підсвітка будівель — "idle" (не once!) фактично означає "карта
+      // щойно домалювала все, що мала, тайли підвантажені" і спрацьовує
+      // повторно після панорамування/зуму й після кожного setData; сам
+      // refreshBuildingHighlights не викликає новий setData, якщо
+      // результат не змінився, тож зациклення не буде.
+      map.on("idle", () => refreshBuildingHighlights(map, highlightKeyRef));
 
       setMapReady(true);
     });
@@ -205,6 +313,8 @@ export default function SalesMapPage() {
   }, [lots, mapReady]);
 
   // Дані джерела — перебудовуються при зміні активних категорій легенди.
+  // Підсвітку будівель окремо викликати не треба — setData сама провокує
+  // "idle", а той вже підхоплений персистентним обробником вище.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -298,6 +408,9 @@ export default function SalesMapPage() {
             <span style={{ color: MUTED, marginLeft: "auto", fontSize: 12 }}>{categoryCounts[c.key]}</span>
           </label>
         ))}
+        <div style={{ fontSize: 10.5, color: MUTED, marginTop: 8, paddingTop: 8, borderTop: `1px solid ${LINE}`, lineHeight: 1.4, maxWidth: 200 }}>
+          При наближенні будівлі на карті підсвічуються кольором лота. Для землі точних меж ділянки нема — лишається кружечок.
+        </div>
       </div>
 
       {/* Перемикач 2D/3D — 3D нахиляє камеру й вмикає об'ємні будівлі базової карти (видно при наближенні на рівень міста) */}
