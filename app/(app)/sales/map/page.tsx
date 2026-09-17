@@ -58,11 +58,45 @@ function formatMoney(amount: number | null, currency: string | null) {
 // шукати, там просто нічого немає в рендері.
 const BUILDING_HIGHLIGHT_MIN_ZOOM = 14;
 
+// Точка всередині кільця полігону (ray casting, even-odd rule).
+function pointInRing(pt: [number, number], ring: [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    const intersects = yi > pt[1] !== yj > pt[1] && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi;
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
+// Точка всередині Polygon/MultiPolygon — зовнішнє кільце так, дірки (courtyard) ні.
+function pointInGeometry(pt: [number, number], geometry: any): boolean {
+  const polygons: [number, number][][][] =
+    geometry.type === "Polygon" ? [geometry.coordinates] : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
+  for (const rings of polygons) {
+    if (rings.length === 0) continue;
+    if (!pointInRing(pt, rings[0])) continue;
+    const inHole = rings.slice(1).some((hole) => pointInRing(pt, hole));
+    if (!inHole) return true;
+  }
+  return false;
+}
+
 // Знаходить будівлю базової карти під кожним видимим (некластеризованим)
 // маркером і перефарбовує саме її в колір категорії лота. Оренда землі
 // (land_rental) пропускається — під точкою на "порожній" землі найчастіше
 // або нема будівлі взагалі, або трапляється чужа сусідня, а точних меж
 // ділянки в базовій карті нема, щоб намалювати периметр чесно.
+//
+// ВАЖЛИВО: зіставлення йде за геометрією (lng/lat point-in-polygon), а НЕ
+// через queryRenderedFeatures у координатах екрана під точкою — той підхід
+// ламається під нахилом (pitch): екранний піксель точки на рівні землі
+// часто "закритий" сусідньою вищою будівлею в перспективі, і хіт-тест
+// повертає ЧУЖУ (найближчу до камери) будівлю замість тієї, що насправді
+// під координатами лота — саме так з'являлась крива "діагональна смуга
+// через вулицю" замість реального силуету. Геометричний тест у lng/lat
+// не залежить від кута камери.
 //
 // Викликається на кожен "idle" карти (не один раз по таймеру!) — тайли
 // шару будівель довантажуються асинхронно й непередбачувано довго, тож
@@ -82,33 +116,57 @@ function refreshBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: s
   }
 
   const points = map.queryRenderedFeatures(undefined, { layers: ["unclustered-point"] });
-  const seen = new Set<string>();
-  const highlighted: any[] = [];
+  if (points.length === 0) {
+    if (lastKeyRef.current !== "") {
+      lastKeyRef.current = "";
+      source.setData({ type: "FeatureCollection", features: [] });
+    }
+    return;
+  }
+
+  // "building" (плаский fill) рендериться лише z13-14 (maxzoom у стилі
+  // Liberty), а "building-3d" (fill-extrusion) — з z14 і вище без обмеження
+  // зверху. Питаємо обидва, весь видимий кадр одразу (без точки) — один
+  // запит замість одного на кожен маркер.
+  const buildings = map.queryRenderedFeatures(undefined, { layers: ["building-3d", "building"] });
+
+  // Один будинок може мати кілька лотів РІЗНИХ категорій одночасно
+  // (кілька приміщень на продаж І оренду в тій самій держустанові — реальний
+  // випадок, знайдено на Хрещатику, 36: 6 лотів "продаж" + 2 "оренда" в
+  // однієї адреси). Одна заливка — один колір, тож обираємо не перший-
+  // трапився (це майже завжди "продаж", бо таких лотів системно більше —
+  // саме тому оранжева "оренда" й "губилась"), а рідкісну категорію:
+  // приватизація > оренда майна > продаж > інше.
+  const CATEGORY_PRIORITY: Record<string, number> = { privatization: 3, lease: 2, sale: 1, other: 0 };
+
+  const byBuilding = new Map<string, { point: any; building: any; priority: number }>();
 
   for (const point of points) {
     if (point.properties?.category === "land_rental") continue;
     const coords = (point.geometry as any).coordinates as [number, number];
-    const screenPoint = map.project(coords);
-    // "building" (плаский fill) рендериться лише z13-14 (maxzoom у стилі
-    // Liberty), а "building-3d" (fill-extrusion) — з z14 і вище без
-    // обмеження зверху. На типовому наближенні видно лише другий, тож
-    // питаємо обидва — який є, той і знайдеться.
-    const buildings = map.queryRenderedFeatures(screenPoint, { layers: ["building-3d", "building"] });
-    const building = buildings[0];
+    const building = buildings.find((b) => pointInGeometry(coords, b.geometry));
     if (!building) continue;
 
-    // Дедуп — кілька лотів можуть влучити в ту саму будівлю (кластер
-    // адрес, комунальний будинок з кількома приміщеннями на продаж).
     const key = JSON.stringify((building.geometry as any).coordinates?.[0]?.[0] ?? building.id ?? Math.random());
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const priority = CATEGORY_PRIORITY[point.properties?.category] ?? 0;
+    const existing = byBuilding.get(key);
+    if (!existing || priority > existing.priority) {
+      byBuilding.set(key, { point, building, priority });
+    }
+  }
 
+  const highlighted: any[] = [];
+  for (const { point, building } of byBuilding.values()) {
+    // +0.3м до висоти й -0.1м до основи — щоб наш шар лежав трохи ширше
+    // за оригінальну сіру будівлю під ним, інакше дві fill-extrusion
+    // поверхні в точно тих самих координатах "мерехтять" (z-fighting,
+    // видно як смугастий візерунок замість суцільного кольору).
     highlighted.push({
       type: "Feature",
       properties: {
         color: point.properties?.color,
-        height: building.properties?.render_height ?? 8,
-        base: building.properties?.render_min_height ?? 0,
+        height: (building.properties?.render_height ?? 8) + 0.3,
+        base: Math.max(0, (building.properties?.render_min_height ?? 0) - 0.1),
       },
       geometry: building.geometry,
     });
