@@ -15,6 +15,7 @@ type PipelineItem = {
   id: string; // saved_tenders.id
   tender_id: string;
   status: string;
+  team_id: string | null;
   tenders: {
     id: string;
     title: string;
@@ -54,6 +55,8 @@ export default function PipelinePage() {
   const [fitScores, setFitScores] = useState<Record<string, { fit_score: number; label: string } | null>>({});
   const [draftedTenderIds, setDraftedTenderIds] = useState<Set<string>>(new Set());
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
+  const [team, setTeam] = useState<{ id: string; name: string } | null>(null);
+  const [viewMode, setViewMode] = useState<"personal" | "team">("personal");
 
   // Сума вартості тендерів "у роботі" по стадіях — з уже завантажених
   // items, без окремого запиту. Тільки UAH (валюти не конвертуємо).
@@ -68,20 +71,35 @@ export default function PipelinePage() {
   const totalPipelineValue = valueByStage.reduce((s, c) => s + c.value, 0);
 
   const load = useCallback(async () => {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const { data: { session } } = await supabase.auth.getSession();
+    const user = session?.user;
     if (!user) {
       setLoading(false);
       return;
     }
 
-    const { data, error } = await supabase
+    let activeTeam: { id: string; name: string } | null = null;
+    const teamRes = await fetch("/api/team", { headers: { Authorization: `Bearer ${session.access_token}` } });
+    const teamBody = await teamRes.json();
+    activeTeam = teamBody.team ? { id: teamBody.team.id, name: teamBody.team.name } : null;
+    setTeam(activeTeam);
+
+    // Немає команди — незалежно від обраного режиму показуємо особисте.
+    const effectiveMode = activeTeam ? viewMode : "personal";
+
+    let query = supabase
       .from("saved_tenders")
       .select(
-        "id, tender_id, status, tenders(id, title, status, estimated_value, currency, deadline, buyers(name, region))"
+        "id, tender_id, status, team_id, tenders(id, title, status, estimated_value, currency, deadline, buyers(name, region))"
       )
       .order("created_at", { ascending: false });
+
+    query =
+      effectiveMode === "team"
+        ? query.eq("team_id", activeTeam!.id)
+        : query.eq("user_id", user.id).is("team_id", null);
+
+    const { data, error } = await query;
 
     if (error) {
       console.error("Помилка завантаження pipeline:", error);
@@ -109,12 +127,24 @@ export default function PipelinePage() {
         .in("tender_id", tenderIds);
       setDraftedTenderIds(new Set((drafts ?? []).map((d) => d.tender_id)));
     }
-  }, []);
+  }, [viewMode]);
 
   useEffect(() => {
-    track("pipeline_view");
+    track("pipeline_view", { viewMode });
     load();
   }, [load]);
+
+  async function toggleShareWithTeam(item: PipelineItem) {
+    if (!team) return;
+    const newTeamId = item.team_id ? null : team.id;
+    const { error } = await supabase.from("saved_tenders").update({ team_id: newTeamId }).eq("id", item.id);
+    if (error) {
+      console.error("Не вдалось змінити спільний доступ:", error);
+      return;
+    }
+    track(newTeamId ? "pipeline_share_with_team" : "pipeline_unshare_from_team", { tenderId: item.tender_id });
+    load();
+  }
 
   async function moveToStatus(item: PipelineItem, status: string) {
     if (item.status === status) return;
@@ -141,7 +171,35 @@ export default function PipelinePage() {
       <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 8 }}>
         Bid Pipeline
       </div>
-      <h1 style={{ fontSize: 28, fontWeight: 500, marginBottom: 24 }}>Мій конвеєр тендерів</h1>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: 24 }}>
+        <h1 style={{ fontSize: 28, fontWeight: 500 }}>{viewMode === "team" && team ? team.name : "Мій конвеєр тендерів"}</h1>
+        {team ? (
+          <div style={{ display: "flex", background: GRAY_BG, borderRadius: 100, padding: 4 }}>
+            {(["personal", "team"] as const).map((m) => (
+              <button
+                key={m}
+                onClick={() => setViewMode(m)}
+                style={{
+                  padding: "7px 16px",
+                  borderRadius: 100,
+                  border: "none",
+                  fontSize: 13,
+                  fontWeight: 500,
+                  cursor: "pointer",
+                  background: viewMode === m ? GREEN : "transparent",
+                  color: viewMode === m ? "#fff" : MUTED,
+                }}
+              >
+                {m === "personal" ? "Особисто" : `Команда`}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <Link href="/team" style={{ fontSize: 13.5, color: GREEN }}>
+            + Створити команду
+          </Link>
+        )}
+      </div>
 
       {items.length > 0 && totalPipelineValue > 0 && (
         <div style={{ background: GRAY_BG, borderRadius: 14, padding: "20px 20px 8px", marginBottom: 28 }}>
@@ -271,6 +329,14 @@ export default function PipelinePage() {
                             </span>
                           )}
                         </div>
+                        {team && viewMode === "personal" && (
+                          <button
+                            onClick={() => toggleShareWithTeam(item)}
+                            style={{ marginTop: 8, fontSize: 10.5, color: GREEN, background: "none", border: "none", cursor: "pointer", padding: 0 }}
+                          >
+                            → Поділитись з командою
+                          </button>
+                        )}
                       </div>
                     );
                   })}
