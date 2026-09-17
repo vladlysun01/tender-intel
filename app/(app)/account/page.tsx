@@ -329,6 +329,9 @@ export default function AccountPage() {
               <div style={{ fontSize: 13, color: MUTED, marginBottom: 4 }}>Email</div>
               <div style={{ fontSize: 15, marginBottom: 16 }}>{email}</div>
               <div style={{ fontSize: 13, color: MUTED, marginBottom: 4 }}>Назва компанії</div>
+              <div style={{ fontSize: 12, color: MUTED, marginBottom: 8 }}>
+                Підставляється в AI-чернетку заявки замість плейсхолдера — щоб не редагувати документ вручну щоразу.
+              </div>
               <div style={{ display: "flex", gap: 8 }}>
                 <input
                   value={companyName}

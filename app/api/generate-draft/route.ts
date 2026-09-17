@@ -82,8 +82,22 @@ export async function POST(req: NextRequest) {
       .join("\n");
     const buyerInfo: any = (tender as any).buyers;
 
-    const prompt = `Ти допомагаєш українській компанії підготувати чернетку технічної пропозиції для участі в державному тендері на Prozorro.
+    // Назва компанії з профілю (/account) — поле існувало, але ніде не
+    // використовувалось (знайдено користувачем 2026-09-18). Найприродніше
+    // застосування — саме тут: AI підставляє реальну назву учасника
+    // замість плейсхолдера "[ВСТАВИТИ ПОВНЕ НАЙМЕНУВАННЯ УЧАСНИКА]".
+    let companyName: string | null = null;
+    if (userId) {
+      const { data: profile } = await supabaseAdmin
+        .from("user_profiles")
+        .select("company_name")
+        .eq("id", userId)
+        .maybeSingle();
+      companyName = profile?.company_name ?? null;
+    }
 
+    const prompt = `Ти допомагаєш українській компанії підготувати чернетку технічної пропозиції для участі в державному тендері на Prozorro.
+${companyName ? `\nКомпанія-учасник (підставляй цю назву в чернетку замість плейсхолдера): ${companyName}\n` : ""}
 Дані тендеру:
 - Назва: ${tender.title}
 - Категорія: ${tender.category ?? "—"} (CPV ${tender.cpv_code ?? "—"})
