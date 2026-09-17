@@ -49,6 +49,10 @@ export default function SalesPage() {
   const [region, setRegion] = useState("");
   const [method, setMethod] = useState("");
   const [regions, setRegions] = useState<string[]>([]);
+  const [subEmail, setSubEmail] = useState("");
+  const [subFrequency, setSubFrequency] = useState<"instant" | "weekly">("instant");
+  const [subStatus, setSubStatus] = useState<"idle" | "saving" | "done" | "error">("idle");
+  const [favorites, setFavorites] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -84,6 +88,40 @@ export default function SalesPage() {
       .then(({ data }) => setRegions(Array.from(new Set((data ?? []).map((r) => r.region as string))).sort()));
   }, []);
 
+  useEffect(() => {
+    // Bid Pipeline для лотів — свій favorites-стан, як на /dashboard, окрема
+    // таблиця saved_lots (lot_id → sale_lots, а не tender_id → tenders).
+    supabase
+      .from("saved_lots")
+      .select("lot_id")
+      .then(({ data }) => setFavorites((data ?? []).map((r: any) => r.lot_id)));
+  }, []);
+
+  async function toggleFavorite(lotId: string) {
+    if (favorites.includes(lotId)) {
+      setFavorites((prev) => prev.filter((id) => id !== lotId));
+      await supabase.from("saved_lots").delete().eq("lot_id", lotId);
+    } else {
+      setFavorites((prev) => [...prev, lotId]);
+      await supabase.from("saved_lots").insert({ lot_id: lotId });
+    }
+  }
+
+  async function subscribe() {
+    if (!subEmail || !subEmail.includes("@")) {
+      setSubStatus("error");
+      return;
+    }
+    setSubStatus("saving");
+    const { error } = await supabase.from("sale_lot_subscriptions").insert({
+      email: subEmail,
+      selling_method: method || null,
+      region: region || null,
+      frequency: subFrequency,
+    });
+    setSubStatus(error ? "error" : "done");
+  }
+
   return (
     <div style={{ maxWidth: 1200, margin: "0 auto", padding: "40px 32px" }}>
       <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 8 }}>
@@ -96,12 +134,20 @@ export default function SalesPage() {
             Окреме від тендерів джерело — продаж і оренда державного та комунального майна, землі, майна банкрутів.
           </p>
         </div>
-        <Link
-          href="/sales/map"
-          style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 18px", borderRadius: 100, border: `1px solid ${GREEN}`, color: GREEN, fontSize: 13.5, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}
-        >
-          🗺 Карта лотів
-        </Link>
+        <div style={{ display: "flex", gap: 10, flexShrink: 0 }}>
+          <Link
+            href="/sales/pipeline"
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 18px", borderRadius: 100, border: `1px solid ${GREEN}`, color: GREEN, fontSize: 13.5, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}
+          >
+            📋 Мій конвеєр{favorites.length > 0 ? ` (${favorites.length})` : ""}
+          </Link>
+          <Link
+            href="/sales/map"
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 18px", borderRadius: 100, border: `1px solid ${GREEN}`, color: GREEN, fontSize: 13.5, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}
+          >
+            🗺 Карта лотів
+          </Link>
+        </div>
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 24 }}>
@@ -142,6 +188,46 @@ export default function SalesPage() {
         </select>
       </div>
 
+      {/* Підписка на алерти за поточними фільтрами — той самий патерн, що й на /dashboard */}
+      <div
+        style={{
+          background: GRAY_BG,
+          borderRadius: 12,
+          padding: "24px 28px",
+          marginBottom: 24,
+          display: "flex",
+          alignItems: "center",
+          gap: 16,
+          flexWrap: "wrap",
+        }}
+      >
+        <div style={{ fontSize: 14 }}>Отримувати листом нові лоти за цими фільтрами:</div>
+        <input
+          type="email"
+          placeholder="твій email"
+          value={subEmail}
+          onChange={(e) => setSubEmail(e.target.value)}
+          style={{ flex: 1, minWidth: 220, padding: "10px 14px", borderRadius: 8, border: `1px solid ${LINE}`, fontSize: 14 }}
+        />
+        <select
+          value={subFrequency}
+          onChange={(e) => setSubFrequency(e.target.value as "instant" | "weekly")}
+          style={{ padding: "10px 14px", borderRadius: 8, border: `1px solid ${LINE}`, fontSize: 14 }}
+        >
+          <option value="instant">Миттєво</option>
+          <option value="weekly">Раз на тиждень</option>
+        </select>
+        <button
+          onClick={subscribe}
+          disabled={subStatus === "saving"}
+          style={{ background: GREEN, color: "white", border: "none", padding: "10px 24px", borderRadius: 8, fontWeight: 500, fontSize: 14, cursor: "pointer" }}
+        >
+          {subStatus === "saving" ? "..." : "Підписатись"}
+        </button>
+        {subStatus === "done" && <span style={{ color: GREEN, fontSize: 14 }}>Готово, будемо надсилати!</span>}
+        {subStatus === "error" && <span style={{ color: "#991B1B", fontSize: 14 }}>Перевір email і спробуй ще раз</span>}
+      </div>
+
       <div style={{ color: MUTED, fontSize: 13, marginBottom: 16 }}>Знайдено: {total.toLocaleString("uk-UA")}</div>
 
       {loading ? (
@@ -155,9 +241,30 @@ export default function SalesPage() {
               key={lot.id}
               href={`/sales/${lot.id}`}
               className="card-lift"
-              style={{ display: "block", background: GRAY_BG, borderRadius: 14, padding: "18px 20px", color: "#1C1B1A" }}
+              style={{ display: "block", position: "relative", background: GRAY_BG, borderRadius: 14, padding: "18px 20px", color: "#1C1B1A" }}
             >
-              <div style={{ fontSize: 11, color: GREEN, fontWeight: 600, marginBottom: 6, textTransform: "uppercase", letterSpacing: 0.3 }}>
+              <button
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  toggleFavorite(lot.id);
+                }}
+                style={{
+                  position: "absolute",
+                  top: 12,
+                  right: 12,
+                  background: "none",
+                  border: "none",
+                  cursor: "pointer",
+                  fontSize: 17,
+                  color: favorites.includes(lot.id) ? "#D4A017" : LINE,
+                  padding: 0,
+                }}
+                title="Додати в конвеєр"
+              >
+                ★
+              </button>
+              <div style={{ fontSize: 11, color: GREEN, fontWeight: 600, marginBottom: 6, textTransform: "uppercase", letterSpacing: 0.3, paddingRight: 20 }}>
                 {methodLabel(lot.selling_method)}
               </div>
               <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 8, lineHeight: 1.4 }}>

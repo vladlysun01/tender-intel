@@ -13,7 +13,7 @@ export default function robots(): MetadataRoute.Robots {
         // /sales, а не /sales/[id] — детальні сторінки лотів лишаються
         // індексованими, так само як /tenders/[id] (той самий підхід,
         // унікальний контент вартий органічного трафіку).
-        disallow: ["/dashboard", "/companies", "/radar", "/trends", "/plans", "/calculator", "/account", "/admin", "/api/", "/sales$", "/sales/map"],
+        disallow: ["/dashboard", "/companies", "/radar", "/trends", "/plans", "/calculator", "/account", "/admin", "/api/", "/sales$", "/sales/map", "/sales/pipeline", "/pipeline"],
       },
     ],
     sitemap: `${base}/sitemap.xml`,

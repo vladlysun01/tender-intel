@@ -15,7 +15,8 @@
     "sync-plans": "tsx scripts/sync-plans.ts",
     "backfill-plans": "SYNC_DESCENDING=true SYNC_MAX_PLANS=3000 tsx scripts/sync-plans.ts",
     "contacts": "tsx scripts/scrape-contacts.ts",
-    "check-alerts": "tsx scripts/check-alerts.ts"
+    "check-alerts": "tsx scripts/check-alerts.ts",
+    "check-sale-alerts": "tsx scripts/check-sale-alerts.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

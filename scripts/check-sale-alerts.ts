@@ -1,0 +1,186 @@
+/**
+ * check-sale-alerts.ts
+ *
+ * Той самий патерн, що й check-alerts.ts (тендери), але для лотів
+ * Prozorro.Продажі: instant/weekly підписки (sale_lot_subscriptions),
+ * дедуплікація через sale_lot_alert_log, Resend для відправки.
+ *
+ * Запуск: npm run check-sale-alerts
+ */
+
+import "dotenv/config";
+import { createClient } from "@supabase/supabase-js";
+import ws from "ws";
+
+const supabase = createClient(
+  process.env.SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!,
+  { realtime: { transport: ws as any } }
+);
+
+const RESEND_API_KEY = process.env.RESEND_API_KEY!;
+const FROM_EMAIL = process.env.ALERT_FROM_EMAIL ?? "onboarding@resend.dev";
+const APP_URL = process.env.APP_URL ?? "https://tender-intel-blue.vercel.app";
+
+const METHOD_LABELS: Record<string, string> = {
+  "smallPrivatization-dutch": "Мала приватизація",
+  "landRental-english": "Оренда землі",
+  "legacyBasicSell-english": "Продаж майна",
+  "legacyRegulationsPropertyLease-english": "Оренда майна",
+};
+
+function methodLabel(m: string | null) {
+  if (!m) return "—";
+  return METHOD_LABELS[m] ?? m;
+}
+
+function formatMoney(amount: number | null, currency: string | null) {
+  if (!amount) return "—";
+  return new Intl.NumberFormat("uk-UA").format(amount) + " " + (currency ?? "UAH");
+}
+
+async function sendEmail(to: string, subject: string, html: string) {
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: FROM_EMAIL, to, subject, html }),
+  });
+  if (!res.ok) throw new Error(`Resend помилка ${res.status}: ${await res.text()}`);
+}
+
+function buildEmailHtml(title: string, lots: any[]) {
+  return `
+    <h2>${title}</h2>
+    <ul>
+      ${lots
+        .map(
+          (l: any) => `
+        <li style="margin-bottom:16px;">
+          <strong><a href="${APP_URL}/sales/${l.id}">${l.title}</a></strong><br/>
+          ${methodLabel(l.selling_method)} · ${l.region ?? "—"}${l.locality ? ", " + l.locality : ""}<br/>
+          ${formatMoney(l.value_amount, l.currency)}
+        </li>`
+        )
+        .join("")}
+    </ul>
+    <p style="color:#888;font-size:12px;">TenderIntel · Prozorro.Продажі</p>
+  `;
+}
+
+async function fetchMatchingLots(sub: any, since: string) {
+  let query = supabase
+    .from("sale_lots")
+    .select("id, title, selling_method, region, locality, value_amount, currency")
+    .gte("date_published", since)
+    .order("date_published", { ascending: false })
+    .limit(50);
+
+  if (sub.selling_method) query = query.eq("selling_method", sub.selling_method);
+  if (sub.region) query = query.eq("region", sub.region);
+  if (sub.min_value) query = query.gte("value_amount", sub.min_value);
+  if (sub.max_value) query = query.lte("value_amount", sub.max_value);
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return data ?? [];
+}
+
+async function filterUnsent(sub: any, lots: any[]) {
+  const newOnes: any[] = [];
+  for (const l of lots) {
+    const { data: existing } = await supabase
+      .from("sale_lot_alert_log")
+      .select("id")
+      .eq("subscription_id", sub.id)
+      .eq("lot_id", l.id)
+      .maybeSingle();
+    if (!existing) newOnes.push(l);
+  }
+  return newOnes;
+}
+
+async function logSent(sub: any, lots: any[]) {
+  for (const l of lots) {
+    await supabase.from("sale_lot_alert_log").insert({ subscription_id: sub.id, lot_id: l.id });
+  }
+}
+
+async function main() {
+  if (!RESEND_API_KEY) {
+    console.error("Відсутній RESEND_API_KEY у .env.");
+    process.exit(1);
+  }
+
+  console.log("Перевірка алертів по лотах Prozorro.Продажі...");
+
+  const hoursBack = Number(process.env.ALERT_CHECK_HOURS ?? 24);
+  const instantSince = new Date(Date.now() - hoursBack * 60 * 60 * 1000).toISOString();
+
+  const { data: subs, error: subsError } = await supabase
+    .from("sale_lot_subscriptions")
+    .select("*")
+    .eq("is_active", true);
+
+  if (subsError) throw subsError;
+
+  let totalSent = 0;
+
+  if (!subs || subs.length === 0) {
+    console.log("Немає активних підписок на лоти.");
+  } else {
+    console.log(`Активних підписок: ${subs.length}`);
+
+    for (const sub of subs) {
+      const isWeekly = sub.frequency === "weekly";
+      console.log(
+        `\n— ${sub.email} (${isWeekly ? "тижневий дайджест" : "миттєво"}, метод=${sub.selling_method ?? "-"}, регіон=${sub.region ?? "-"})`
+      );
+
+      if (isWeekly) {
+        const lastSent = sub.last_digest_sent_at ? new Date(sub.last_digest_sent_at) : null;
+        const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+        if (lastSent && lastSent > weekAgo) {
+          console.log(`  Ще не минув тиждень з останнього дайджесту, пропускаю.`);
+          continue;
+        }
+        const since = (lastSent ?? weekAgo).toISOString();
+        const lots = await fetchMatchingLots(sub, since);
+        console.log(`  Лотів за тиждень: ${lots.length}`);
+        if (lots.length === 0) {
+          await supabase.from("sale_lot_subscriptions").update({ last_digest_sent_at: new Date().toISOString() }).eq("id", sub.id);
+          continue;
+        }
+        try {
+          await sendEmail(sub.email, `TenderIntel: тижневий дайджест лотів (${lots.length})`, buildEmailHtml("Твій тижневий дайджест лотів Prozorro.Продажі", lots));
+          console.log(`  Дайджест надіслано: ${lots.length} лотів`);
+          totalSent++;
+          await supabase.from("sale_lot_subscriptions").update({ last_digest_sent_at: new Date().toISOString() }).eq("id", sub.id);
+        } catch (err) {
+          console.error(`  Помилка відправки дайджесту:`, err);
+        }
+      } else {
+        const lots = await fetchMatchingLots(sub, instantSince);
+        console.log(`  Знайдено лотів: ${lots.length}`);
+        if (lots.length === 0) continue;
+        const newOnes = await filterUnsent(sub, lots);
+        console.log(`  Ще не надсилались раніше: ${newOnes.length}`);
+        if (newOnes.length === 0) continue;
+        try {
+          await sendEmail(sub.email, `TenderIntel: ${newOnes.length} нових лотів`, buildEmailHtml("Нові лоти за твоїми критеріями", newOnes));
+          console.log(`  Надіслано: ${newOnes.length} лотів`);
+          totalSent++;
+          await logSent(sub, newOnes);
+        } catch (err) {
+          console.error(`  Помилка відправки:`, err);
+        }
+      }
+    }
+  }
+
+  console.log(`\nЗавершено. Листів відправлено: ${totalSent}`);
+}
+
+main().catch((err) => {
+  console.error("Помилка перевірки алертів по лотах:", err);
+  process.exit(1);
+});

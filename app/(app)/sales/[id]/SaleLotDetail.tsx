@@ -65,9 +65,17 @@ export default function SaleLotDetail({ id }: { id: string }) {
   const [notFound, setNotFound] = useState(false);
   const [bids, setBids] = useState<Bid[]>([]);
   const [prevLot, setPrevLot] = useState<PrevLot | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     track("sale_lot_view", { lotId: id });
+    supabase
+      .from("saved_lots")
+      .select("id")
+      .eq("lot_id", id)
+      .maybeSingle()
+      .then(({ data }) => setSaved(!!data));
     supabase
       .from("sale_lots")
       .select("*")
@@ -100,6 +108,19 @@ export default function SaleLotDetail({ id }: { id: string }) {
         }
       });
   }, [id]);
+
+  async function toggleSave() {
+    setSaving(true);
+    if (saved) {
+      await supabase.from("saved_lots").delete().eq("lot_id", id);
+      setSaved(false);
+    } else {
+      await supabase.from("saved_lots").insert({ lot_id: id });
+      setSaved(true);
+      track("sales_pipeline_save", { lotId: id });
+    }
+    setSaving(false);
+  }
 
   if (loading) return <div style={{ maxWidth: 800, margin: "0 auto", padding: "60px 32px", color: MUTED }}>Завантаження...</div>;
   if (notFound || !lot) return <div style={{ maxWidth: 800, margin: "0 auto", padding: "60px 32px", color: MUTED }}>Лот не знайдено.</div>;
@@ -208,6 +229,26 @@ export default function SaleLotDetail({ id }: { id: string }) {
       >
         Знайти на Prozorro.Продажі →
       </a>
+      <button
+        onClick={toggleSave}
+        disabled={saving}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 6,
+          marginLeft: 12,
+          padding: "12px 24px",
+          borderRadius: 100,
+          border: `1px solid ${saved ? "#D4A017" : GREEN}`,
+          background: saved ? "#FDF3D8" : "#fff",
+          color: saved ? "#8A6D00" : GREEN,
+          fontSize: 14,
+          fontWeight: 600,
+          cursor: "pointer",
+        }}
+      >
+        {saved ? "★ У конвеєрі" : "☆ Додати в конвеєр"}
+      </button>
     </div>
   );
 }
