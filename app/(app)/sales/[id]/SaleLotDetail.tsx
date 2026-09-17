@@ -27,7 +27,18 @@ type SaleLot = {
   tender_period_end: string | null;
   auction_start: string | null;
   date_published: string | null;
+  previous_auction_id: string | null;
 };
+
+type Bid = {
+  bidder_name: string | null;
+  bidder_edrpou: string | null;
+  bid_amount: number | null;
+  is_winner: boolean;
+  date_submitted: string | null;
+};
+
+type PrevLot = { id: string; title: string; value_amount: number | null; currency: string | null; status: string | null };
 
 const STATUS_LABELS: Record<string, string> = {
   active: "Активний",
@@ -52,6 +63,8 @@ export default function SaleLotDetail({ id }: { id: string }) {
   const [lot, setLot] = useState<SaleLot | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [bids, setBids] = useState<Bid[]>([]);
+  const [prevLot, setPrevLot] = useState<PrevLot | null>(null);
 
   useEffect(() => {
     track("sale_lot_view", { lotId: id });
@@ -61,9 +74,30 @@ export default function SaleLotDetail({ id }: { id: string }) {
       .eq("id", id)
       .maybeSingle()
       .then(({ data }) => {
-        if (!data) setNotFound(true);
-        else setLot(data as SaleLot);
+        if (!data) {
+          setNotFound(true);
+          setLoading(false);
+          return;
+        }
+        const lotData = data as SaleLot;
+        setLot(lotData);
         setLoading(false);
+
+        supabase
+          .from("sale_lot_bids")
+          .select("bidder_name, bidder_edrpou, bid_amount, is_winner, date_submitted")
+          .eq("lot_id", id)
+          .order("bid_amount", { ascending: false })
+          .then(({ data: bidsData }) => setBids((bidsData ?? []) as Bid[]));
+
+        if (lotData.previous_auction_id) {
+          supabase
+            .from("sale_lots")
+            .select("id, title, value_amount, currency, status")
+            .eq("id", lotData.previous_auction_id)
+            .maybeSingle()
+            .then(({ data: prev }) => setPrevLot(prev as PrevLot | null));
+        }
       });
   }, [id]);
 
@@ -114,6 +148,53 @@ export default function SaleLotDetail({ id }: { id: string }) {
           <div style={{ fontSize: 14 }}>{formatDate(lot.auction_start)}</div>
         </div>
       </div>
+
+      {prevLot && (
+        <div style={{ border: `1px dashed ${LINE}`, borderRadius: 12, padding: "14px 18px", marginBottom: 24, fontSize: 13.5 }}>
+          <span style={{ color: MUTED }}>Повторний виставок — попередній торг: </span>
+          <Link href={`/sales/${prevLot.id}`} style={{ color: GREEN }}>
+            {prevLot.title.length > 60 ? prevLot.title.slice(0, 60) + "…" : prevLot.title}
+          </Link>
+          <span style={{ color: MUTED }}>
+            {" "}
+            ({STATUS_LABELS[prevLot.status ?? ""] ?? prevLot.status ?? "—"}, {formatMoney(prevLot.value_amount, prevLot.currency)})
+          </span>
+        </div>
+      )}
+
+      {bids.length > 0 && (
+        <div style={{ marginBottom: 28 }}>
+          <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
+            Учасники торгу ({bids.length})
+          </div>
+          <div style={{ border: `1px solid ${LINE}`, borderRadius: 12, overflow: "hidden" }}>
+            {bids.map((b, i) => (
+              <div
+                key={i}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "12px 16px",
+                  borderTop: i > 0 ? `1px solid ${LINE}` : undefined,
+                  background: b.is_winner ? "#E3F3E9" : undefined,
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 13.5, fontWeight: b.is_winner ? 600 : 400 }}>
+                    {b.is_winner && "🏆 "}
+                    {b.bidder_name ?? "—"}
+                  </div>
+                  {b.bidder_edrpou && <div style={{ fontSize: 11.5, color: MUTED }}>ЄДРПОУ {b.bidder_edrpou}</div>}
+                </div>
+                <div style={{ fontSize: 13.5, fontWeight: 600, color: b.is_winner ? GREEN : "#1C1B1A" }}>
+                  {formatMoney(b.bid_amount, lot.currency)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Пряме посилання на конкретний лот на prozorro.sale не вдалось
           надійно перевірити (сайт за Cloudflare, блокує будь-які
