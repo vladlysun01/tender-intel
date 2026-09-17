@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { track } from "@/lib/track";
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Cell } from "recharts";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -53,6 +54,18 @@ export default function PipelinePage() {
   const [fitScores, setFitScores] = useState<Record<string, { fit_score: number; label: string } | null>>({});
   const [draftedTenderIds, setDraftedTenderIds] = useState<Set<string>>(new Set());
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
+
+  // Сума вартості тендерів "у роботі" по стадіях — з уже завантажених
+  // items, без окремого запиту. Тільки UAH (валюти не конвертуємо).
+  const valueByStage = useMemo(() => {
+    return COLUMNS.map((col) => {
+      const value = items
+        .filter((i) => i.status === col.key && i.tenders?.currency === "UAH")
+        .reduce((sum, i) => sum + (i.tenders?.estimated_value ?? 0), 0);
+      return { name: col.label, value };
+    });
+  }, [items]);
+  const totalPipelineValue = valueByStage.reduce((s, c) => s + c.value, 0);
 
   const load = useCallback(async () => {
     const {
@@ -129,6 +142,30 @@ export default function PipelinePage() {
         Bid Pipeline
       </div>
       <h1 style={{ fontSize: 28, fontWeight: 500, marginBottom: 24 }}>Мій конвеєр тендерів</h1>
+
+      {items.length > 0 && totalPipelineValue > 0 && (
+        <div style={{ background: GRAY_BG, borderRadius: 14, padding: "20px 20px 8px", marginBottom: 28 }}>
+          <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 4 }}>
+            Вартість у роботі по стадіях
+          </div>
+          <div style={{ fontSize: 13, color: MUTED, marginBottom: 12 }}>
+            Разом: {new Intl.NumberFormat("uk-UA").format(totalPipelineValue)} ₴ (лише тендери в UAH)
+          </div>
+          <ResponsiveContainer width="100%" height={140}>
+            <BarChart data={valueByStage} margin={{ left: -10, right: 16 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={LINE} />
+              <XAxis dataKey="name" tick={{ fontSize: 10.5, fill: MUTED }} />
+              <YAxis tick={{ fontSize: 10.5, fill: MUTED }} tickFormatter={(v) => new Intl.NumberFormat("uk-UA", { notation: "compact" }).format(v)} />
+              <Tooltip formatter={(v: number) => [new Intl.NumberFormat("uk-UA").format(v) + " ₴", ""]} labelStyle={{ color: "#1C1B1A" }} />
+              <Bar dataKey="value" radius={[6, 6, 0, 0]}>
+                {valueByStage.map((_, i) => (
+                  <Cell key={i} fill={GREEN} fillOpacity={0.5 + i * 0.08} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
 
       {items.length === 0 ? (
         <div style={{ color: MUTED, fontSize: 14, padding: "40px 0" }}>

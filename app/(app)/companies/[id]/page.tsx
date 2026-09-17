@@ -1,9 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  AreaChart,
+  Area,
+  Cell,
+} from "recharts";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -36,6 +48,44 @@ export default function CompanyDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId]);
 
+  // Перемоги по категоріях — топ-6, решта згорнута в "Інше", щоб
+  // діаграма лишалась читабельною навіть у компаній з десятками категорій.
+  const categoryChart = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const b of bids) {
+      if (!b.is_winner) continue;
+      const cat = b.tenders?.category ?? "Інше";
+      counts.set(cat, (counts.get(cat) ?? 0) + 1);
+    }
+    const sorted = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+    const top = sorted.slice(0, 6).map(([name, wins]) => ({ name: name.length > 22 ? name.slice(0, 22) + "…" : name, wins }));
+    const restWins = sorted.slice(6).reduce((s, [, w]) => s + w, 0);
+    if (restWins > 0) top.push({ name: "Інше", wins: restWins });
+    return top;
+  }, [bids]);
+
+  // Динаміка участі по місяцях (останні 12) — заявки й перемоги окремо.
+  const timelineChart = useMemo(() => {
+    const now = new Date();
+    const months: { key: string; label: string; bids: number; wins: number }[] = [];
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push({ key: `${d.getFullYear()}-${d.getMonth()}`, label: d.toLocaleDateString("uk-UA", { month: "short", year: "2-digit" }), bids: 0, wins: 0 });
+    }
+    const byKey = new Map(months.map((m) => [m.key, m]));
+    for (const b of bids) {
+      const dateStr = b.date_submitted ?? b.tenders?.date_published;
+      if (!dateStr) continue;
+      const d = new Date(dateStr);
+      const key = `${d.getFullYear()}-${d.getMonth()}`;
+      const m = byKey.get(key);
+      if (!m) continue;
+      m.bids += 1;
+      if (b.is_winner) m.wins += 1;
+    }
+    return months;
+  }, [bids]);
+
   async function loadAll() {
     setLoading(true);
 
@@ -62,10 +112,10 @@ export default function CompanyDetailPage() {
 
     const { data: bidsData } = await supabase
       .from("tender_bids")
-      .select("bid_amount, is_winner, date_submitted, tenders(id, title, status, estimated_value, currency, date_published, buyers(name, region))")
+      .select("bid_amount, is_winner, date_submitted, tenders(id, title, status, category, estimated_value, currency, date_published, buyers(name, region))")
       .eq("company_id", companyId)
       .order("date_submitted", { ascending: false, nullsFirst: false })
-      .limit(50);
+      .limit(200);
     setBids(bidsData ?? []);
 
     setLoading(false);
@@ -396,6 +446,44 @@ export default function CompanyDetailPage() {
           <div style={{ color: MUTED, fontSize: 12, marginTop: 10 }}>
             Рахується лише з тендерної історії в нашій базі. Судові справи, борги й санкції — окремо, за посиланням
             вище (opendatabot).
+          </div>
+        </div>
+      )}
+
+      {bids.length > 0 && (
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 40 }}>
+          <div style={{ background: GRAY_BG, borderRadius: 14, padding: "20px 20px 8px" }}>
+            <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
+              Перемоги по категоріях
+            </div>
+            <ResponsiveContainer width="100%" height={220}>
+              <BarChart data={categoryChart} layout="vertical" margin={{ left: 0, right: 16 }}>
+                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={LINE} />
+                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: MUTED }} />
+                <YAxis type="category" dataKey="name" width={130} tick={{ fontSize: 11, fill: MUTED }} />
+                <Tooltip formatter={(v: number) => [`${v} перемог`, ""]} labelStyle={{ color: "#1C1B1A" }} />
+                <Bar dataKey="wins" radius={[0, 6, 6, 0]}>
+                  {categoryChart.map((_, i) => (
+                    <Cell key={i} fill={GREEN} fillOpacity={1 - i * 0.1} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <div style={{ background: GRAY_BG, borderRadius: 14, padding: "20px 20px 8px" }}>
+            <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
+              Активність за 12 місяців
+            </div>
+            <ResponsiveContainer width="100%" height={220}>
+              <AreaChart data={timelineChart} margin={{ left: -20, right: 16 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={LINE} />
+                <XAxis dataKey="label" tick={{ fontSize: 10.5, fill: MUTED }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: MUTED }} />
+                <Tooltip labelStyle={{ color: "#1C1B1A" }} />
+                <Area type="monotone" dataKey="bids" name="Заявки" stroke={MUTED} fill={MUTED} fillOpacity={0.15} strokeWidth={1.5} />
+                <Area type="monotone" dataKey="wins" name="Перемоги" stroke={GREEN} fill={GREEN} fillOpacity={0.3} strokeWidth={2} />
+              </AreaChart>
+            </ResponsiveContainer>
           </div>
         </div>
       )}
