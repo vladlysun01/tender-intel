@@ -17,6 +17,13 @@
  *
  * Той самий захист від переповнення бази, що й у sync-prozorro.ts —
  * перевірка вільного місця перед і кожні 1000 записів під час бекфілу.
+ *
+ * ДОДАТКОВО (2026-09-18, за проханням користувача): окремий, вужчий
+ * бюджет місця саме під цю фічу — крон спершу вмикається "для тестів"
+ * з жорсткою стелею SALE_STORAGE_BUDGET_MB (типово 100 МБ, можна менше).
+ * Перевіряється на КОЖНОМУ запуску (не лише при бекфілі) — на відміну
+ * від загального 500-МБ ліміту бази, який рахується лише коли задано
+ * SYNC_MAX_LOTS.
  */
 
 import "dotenv/config";
@@ -55,6 +62,31 @@ async function checkStorageHeadroom(): Promise<boolean> {
   console.log(`Місце на базі: ${data?.[0]?.total_pretty} з ${STORAGE_LIMIT_MB} МБ (${freePercent.toFixed(1)}% вільно).`);
   if (freePercent < MIN_FREE_PERCENT) {
     console.error(`СТОП: вільного місця ${freePercent.toFixed(1)}% — менше вимоги ${MIN_FREE_PERCENT}%.`);
+    storageExhausted = true;
+    return false;
+  }
+  return true;
+}
+
+// Бюджет конкретно під sale_lots/sale_lot_bids/sale_lot_subscriptions/
+// sale_lot_alert_log — незалежно від того, скільки вільного місця лишає
+// загальний 500-МБ ліміт. За замовчуванням 100 МБ (тестовий масштаб).
+const SALE_STORAGE_BUDGET_MB = process.env.SALE_STORAGE_BUDGET_MB
+  ? parseInt(process.env.SALE_STORAGE_BUDGET_MB, 10)
+  : 100;
+
+async function checkSaleStorageBudget(): Promise<boolean> {
+  const { data, error } = await supabase.rpc("get_sale_storage_info");
+  if (error) {
+    console.warn("Не вдалось перевірити бюджет місця для sale_lots, пропускаю (fail-open):", error.message);
+    return true;
+  }
+  const totalBytes = data?.[0]?.total_bytes ?? 0;
+  const budgetBytes = SALE_STORAGE_BUDGET_MB * 1024 * 1024;
+  const usedPercent = (totalBytes / budgetBytes) * 100;
+  console.log(`Місце під Prozorro.Продажі: ${data?.[0]?.total_pretty} з бюджету ${SALE_STORAGE_BUDGET_MB} МБ (${usedPercent.toFixed(1)}%).`);
+  if (totalBytes >= budgetBytes) {
+    console.error(`СТОП: бюджет ${SALE_STORAGE_BUDGET_MB} МБ вичерпано.`);
     storageExhausted = true;
     return false;
   }
@@ -154,6 +186,14 @@ function mapBids(raw: any): any[] {
 async function main() {
   console.log(`Старт синхронізації Prozorro.Продажі${SYNC_MAX_LOTS ? `, ліміт ${SYNC_MAX_LOTS} лотів` : ""}...`);
 
+  // Бюджет фічі перевіряється завжди, навіть на звичайному інкрементальному
+  // запуску з крону (не лише при явному бекфілі).
+  const budgetOkay = await checkSaleStorageBudget();
+  if (!budgetOkay) {
+    console.error("Синк не почато: бюджет місця під Prozorro.Продажі вичерпано.");
+    return;
+  }
+
   if (SYNC_MAX_LOTS) {
     const okay = await checkStorageHeadroom();
     if (!okay) {
@@ -187,6 +227,10 @@ async function main() {
       totalProcessed += rows.length;
       if (totalProcessed % 500 < 100) console.log(`...оброблено ${totalProcessed} лотів`);
       if (SYNC_MAX_LOTS && totalProcessed % 1000 < 100) await checkStorageHeadroom();
+      if (totalProcessed % 200 < 100) {
+        const stillOkay = await checkSaleStorageBudget();
+        if (!stillOkay) break;
+      }
 
       // Ставки — окремо, лот за лотом (delete+insert, як tender_items в
       // основному синку, щоб не плодити дублі при повторній обробці).
