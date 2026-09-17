@@ -4,9 +4,8 @@ const nextConfig = {
   // webpack для серверного коду (RSC-бандлінг). Цей прапорець каже:
   // не чіпай цей пакет при збірці, хай Node сам зробить require()
   // у рантаймі, як зі звичайним npm-пакетом.
-  experimental: {
-    serverComponentsExternalPackages: ["pdfjs-dist"],
-  },
+  // (у Next 15 цей прапорець переїхав з experimental.* на верхній рівень)
+  serverExternalPackages: ["pdfjs-dist"],
 };
 
 module.exports = nextConfig;
