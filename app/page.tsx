@@ -396,11 +396,25 @@ export default function LandingPage() {
 
       {/* PROZORRO.ПРОДАЖІ — окрема візуальна секція, не просто рядок у
           переліку фіч: другий продукт всередині TenderIntel, вартий
-          власного "розділу" на лендінгу. Зелений акцентний фон (не сірий,
-          не чорний, як сусідні секції) — щоб читалось як щось нове, а не
-          продовження тендерного блоку. */}
-      <section className="page-pad" style={{ background: "#0F2A1D", color: WHITE, padding: "100px 32px" }}>
-        <div style={{ maxWidth: 1100, margin: "0 auto" }}>
+          власного "розділу" на лендінгу. Той самий чорний фон + зелене
+          світіння, що й у "Живі показники" нижче (узгоджено з користувачем
+          2026-09-18 — щоб дві "продуктові" секції читались як одна сімʼя
+          глибоких темних блоків, а не темна+зелена впереміш). Оскільки
+          тепер обидві сусідні секції чорні — між ними додано білий місток
+          нижче, інакше вони злились би у суцільну темну масу без явної межі. */}
+      <section className="page-pad" style={{ position: "relative", overflow: "hidden", background: BLACK, color: WHITE, padding: "100px 32px" }}>
+        <div
+          style={{
+            position: "absolute",
+            width: 800,
+            height: 480,
+            top: "-8%",
+            right: "5%",
+            background: "radial-gradient(ellipse, #12291E 0%, transparent 65%)",
+            pointerEvents: "none",
+          }}
+        />
+        <div style={{ maxWidth: 1100, margin: "0 auto", position: "relative" }}>
           <Reveal>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 24, marginBottom: 56 }}>
               <div>
@@ -453,6 +467,20 @@ export default function LandingPage() {
             ))}
           </div>
         </div>
+      </section>
+
+      {/* БІЛИЙ МІСТОК — розділяє дві чорні секції (Prozorro.Продажі й Живі
+          показники), щоб вони не зливались у суцільний темний блок без
+          видимої межі (за проханням користувача 2026-09-18). */}
+      <section className="page-pad" style={{ background: WHITE, padding: "64px 32px", borderTop: `1px solid ${LINE}`, borderBottom: `1px solid ${LINE}` }}>
+        <Reveal style={{ maxWidth: 1100, margin: "0 auto", textAlign: "center" }}>
+          <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+            Одна система, два джерела
+          </div>
+          <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(22px, 3vw, 30px)", color: INK, maxWidth: 720, margin: "0 auto" }}>
+            Тендери й аукціони Prozorro.Продажі — в одному моніторингу, одному кабінеті, одній підписці.
+          </div>
+        </Reveal>
       </section>
 
       {/* ЧОРНА СЕКЦІЯ — з паралакс-плямами глибини */}

@@ -288,6 +288,62 @@ export default function SalesMapPage() {
   const [is3D, setIs3D] = useState(true);
   const [currentZoom, setCurrentZoom] = useState(5.3);
 
+  // Пошук за адресою — окрема лупа вгорі карти, розгортається в поле
+  // вводу лише за кліком (за проханням користувача 2026-09-18: щоб поле
+  // не займало місце на карті, поки не потрібне). Nominatim — той самий
+  // геокодер, що й у scripts/geocode-sale-lots.ts, тут напряму з браузера,
+  // без власного сервера — типовий обсяг запитів (людина шукає вручну)
+  // спокійно вкладається в публічний ліміт use-policy.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<{ display_name: string; lat: string; lon: string }[]>([]);
+  const [searching, setSearching] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Згортання віджетів — за тим самим проханням: кожна плаваюча панель
+  // (інфо-блок, легенда) має вміти згортатись до маленького заголовка,
+  // щоб не перекривати карту на маленьких екранах чи коли заважає.
+  const [infoCollapsed, setInfoCollapsed] = useState(false);
+  const [legendCollapsed, setLegendCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
+
+  useEffect(() => {
+    if (!searchOpen || searchQuery.trim().length < 3) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    const handle = setTimeout(() => {
+      fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&countrycodes=ua&accept-language=uk&limit=6&q=${encodeURIComponent(searchQuery)}`
+      )
+        .then((r) => r.json())
+        .then((data) => setSearchResults(Array.isArray(data) ? data : []))
+        .catch(() => setSearchResults([]))
+        .finally(() => setSearching(false));
+    }, 450);
+    return () => clearTimeout(handle);
+  }, [searchQuery, searchOpen]);
+
+  function selectSearchResult(r: { lat: string; lon: string; display_name: string }) {
+    const map = mapRef.current;
+    if (!map) return;
+    track("sales_map_search_select");
+    map.flyTo({ center: [parseFloat(r.lon), parseFloat(r.lat)], zoom: 16, pitch: is3D ? 55 : 0, duration: 1300 });
+    setSearchResults([]);
+    setSearchQuery(r.display_name);
+  }
+
+  function closeSearch() {
+    setSearchOpen(false);
+    setSearchQuery("");
+    setSearchResults([]);
+  }
+
   useEffect(() => {
     track("sales_map_view");
 
@@ -621,19 +677,109 @@ export default function SalesMapPage() {
           ...GLASS_BLUR,
           border: `1px solid ${LINE}`,
           borderRadius: 14,
-          padding: "12px 18px",
+          padding: infoCollapsed ? "10px 14px" : "12px 18px",
           boxShadow: "0 8px 24px rgba(0,0,0,0.1)",
           maxWidth: 280,
         }}
       >
-        <Link href="/sales" style={{ color: MUTED, fontSize: 12.5 }}>← Список лотів</Link>
-        <div style={{ fontWeight: 600, fontSize: 14, marginTop: 6 }}>Карта аукціонів</div>
-        <div style={{ color: MUTED, fontSize: 12, marginTop: 2 }}>
-          {loading ? "Завантаження…" : `${totalGeocoded.toLocaleString("uk-UA")} з ${totalLots.toLocaleString("uk-UA")} лотів на карті`}
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Link href="/sales" style={{ color: MUTED, fontSize: 12.5 }}>← Список лотів</Link>
+          <button
+            onClick={() => setInfoCollapsed((v) => !v)}
+            title={infoCollapsed ? "Розгорнути" : "Згорнути"}
+            style={{ marginLeft: "auto", background: "none", border: "none", color: MUTED, cursor: "pointer", fontSize: 13, lineHeight: 1, padding: 2 }}
+          >
+            {infoCollapsed ? "▾" : "▴"}
+          </button>
         </div>
-        {!loading && totalGeocoded < totalLots && (
-          <div style={{ color: MUTED, fontSize: 11, marginTop: 4, lineHeight: 1.4 }}>
-            Решта ще геокодується — карта поповнюється поступово.
+        {!infoCollapsed && (
+          <>
+            <div style={{ fontWeight: 600, fontSize: 14, marginTop: 6 }}>Карта аукціонів</div>
+            <div style={{ color: MUTED, fontSize: 12, marginTop: 2 }}>
+              {loading ? "Завантаження…" : `${totalGeocoded.toLocaleString("uk-UA")} з ${totalLots.toLocaleString("uk-UA")} лотів на карті`}
+            </div>
+            {!loading && totalGeocoded < totalLots && (
+              <div style={{ color: MUTED, fontSize: 11, marginTop: 4, lineHeight: 1.4 }}>
+                Решта ще геокодується — карта поповнюється поступово.
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Пошук за адресою — лише лупа, поле вводу розгортається за кліком */}
+      <div style={{ position: "absolute", top: 16, left: "50%", transform: "translateX(-50%)", zIndex: 7 }}>
+        {!searchOpen ? (
+          <button
+            onClick={() => setSearchOpen(true)}
+            title="Пошук за адресою"
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 10,
+              border: `1px solid ${LINE}`,
+              background: GLASS_BG,
+              ...GLASS_BLUR,
+              boxShadow: "0 8px 24px rgba(0,0,0,0.1)",
+              fontSize: 15,
+              cursor: "pointer",
+            }}
+          >
+            🔍
+          </button>
+        ) : (
+          <div
+            style={{
+              background: GLASS_BG,
+              ...GLASS_BLUR,
+              border: `1px solid ${LINE}`,
+              borderRadius: 14,
+              boxShadow: "0 8px 24px rgba(0,0,0,0.1)",
+              padding: 8,
+              width: 320,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: 14, paddingLeft: 4 }}>🔍</span>
+              <input
+                ref={searchInputRef}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Escape") closeSearch(); }}
+                placeholder="Місто, район, вулиця…"
+                style={{ flex: 1, border: "none", outline: "none", background: "transparent", fontSize: 13.5, padding: "6px 0" }}
+              />
+              <button
+                onClick={closeSearch}
+                title="Закрити пошук"
+                style={{ background: "none", border: "none", color: MUTED, cursor: "pointer", fontSize: 15, padding: 4 }}
+              >
+                ✕
+              </button>
+            </div>
+            {searching && <div style={{ fontSize: 12, color: MUTED, padding: "4px 4px 2px" }}>Пошук…</div>}
+            {!searching && searchResults.length === 0 && searchQuery.trim().length >= 3 && (
+              <div style={{ fontSize: 12, color: MUTED, padding: "4px 4px 2px" }}>Нічого не знайдено</div>
+            )}
+            {searchResults.length > 0 && (
+              <div style={{ marginTop: 6, borderTop: `1px solid ${LINE}`, maxHeight: 240, overflowY: "auto" }}>
+                {searchResults.map((r, i) => (
+                  <div
+                    key={i}
+                    onClick={() => selectSearchResult(r)}
+                    style={{
+                      padding: "9px 4px",
+                      fontSize: 12.5,
+                      lineHeight: 1.4,
+                      cursor: "pointer",
+                      borderBottom: i < searchResults.length - 1 ? `1px solid ${LINE}` : "none",
+                    }}
+                  >
+                    {r.display_name}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -649,44 +795,57 @@ export default function SalesMapPage() {
           ...GLASS_BLUR,
           border: `1px solid ${LINE}`,
           borderRadius: 14,
-          padding: "12px 16px",
+          padding: legendCollapsed ? "10px 14px" : "12px 16px",
           boxShadow: "0 8px 24px rgba(0,0,0,0.1)",
         }}
       >
-        <div style={{ fontSize: 11, color: MUTED, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
-          Тип лота
-        </div>
-        {[...CATEGORIES, { key: "other" as CategoryKey, label: "Інше", color: MUTED, match: () => false }]
-          .sort((a, b) => a.label.localeCompare(b.label, "uk"))
-          .map((c) => (
-          <label
-            key={c.key}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              fontSize: 13,
-              padding: "4px 0",
-              cursor: "pointer",
-              opacity: activeKeys.has(c.key) ? 1 : 0.4,
-            }}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: legendCollapsed ? 0 : 8 }}>
+          <div style={{ fontSize: 11, color: MUTED, textTransform: "uppercase", letterSpacing: 0.5 }}>
+            Тип лота
+          </div>
+          <button
+            onClick={() => setLegendCollapsed((v) => !v)}
+            title={legendCollapsed ? "Розгорнути" : "Згорнути"}
+            style={{ marginLeft: "auto", background: "none", border: "none", color: MUTED, cursor: "pointer", fontSize: 13, lineHeight: 1, padding: 2 }}
           >
-            <input
-              type="checkbox"
-              checked={activeKeys.has(c.key)}
-              onChange={() => toggleCategory(c.key)}
-              style={{ accentColor: c.color }}
-            />
-            <span style={{ width: 10, height: 10, borderRadius: "50%", background: c.color, flexShrink: 0 }} />
-            {c.label}
-            <span style={{ color: MUTED, marginLeft: "auto", fontSize: 12 }}>{categoryCounts[c.key]}</span>
-          </label>
-        ))}
-        <div style={{ fontSize: 10.5, color: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? "#B36B00" : MUTED, marginTop: 8, paddingTop: 8, borderTop: `1px solid ${LINE}`, lineHeight: 1.4, maxWidth: 200, fontWeight: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? 600 : 400 }}>
-          {currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM
-            ? "🔍 Забагато лотів для окремих будівель на цьому масштабі — клікни на кружечок-число або наблизь карту (двома пальцями / коліщатком), щоб побачити кольорові будівлі."
-            : "Кожна будівля — колір категорії лота. Кластер-число все ще означає \"тут забагато лотів разом\" — клікни на нього, щоб розкрити. Для землі точних меж ділянки нема — лишається кружечок."}
+            {legendCollapsed ? "▾" : "▴"}
+          </button>
         </div>
+        {!legendCollapsed && (
+          <>
+            {[...CATEGORIES, { key: "other" as CategoryKey, label: "Інше", color: MUTED, match: () => false }]
+              .sort((a, b) => a.label.localeCompare(b.label, "uk"))
+              .map((c) => (
+              <label
+                key={c.key}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  fontSize: 13,
+                  padding: "4px 0",
+                  cursor: "pointer",
+                  opacity: activeKeys.has(c.key) ? 1 : 0.4,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={activeKeys.has(c.key)}
+                  onChange={() => toggleCategory(c.key)}
+                  style={{ accentColor: c.color }}
+                />
+                <span style={{ width: 10, height: 10, borderRadius: "50%", background: c.color, flexShrink: 0 }} />
+                {c.label}
+                <span style={{ color: MUTED, marginLeft: "auto", fontSize: 12 }}>{categoryCounts[c.key]}</span>
+              </label>
+            ))}
+            <div style={{ fontSize: 10.5, color: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? "#B36B00" : MUTED, marginTop: 8, paddingTop: 8, borderTop: `1px solid ${LINE}`, lineHeight: 1.4, maxWidth: 200, fontWeight: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? 600 : 400 }}>
+              {currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM
+                ? "🔍 Забагато лотів для окремих будівель на цьому масштабі — клікни на кружечок-число або наблизь карту (двома пальцями / коліщатком), щоб побачити кольорові будівлі."
+                : "Кожна будівля — колір категорії лота. Кластер-число все ще означає \"тут забагато лотів разом\" — клікни на нього, щоб розкрити. Для землі точних меж ділянки нема — лишається кружечок."}
+            </div>
+          </>
+        )}
       </div>
 
       {/* Перемикач 2D/3D — 3D нахиляє камеру й вмикає об'ємні будівлі базової карти (видно при наближенні на рівень міста) */}
