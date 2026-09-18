@@ -16,7 +16,7 @@ const supabaseAdmin = createClient(
 
 export async function POST(req: NextRequest) {
   try {
-    const { companyName, contactName, email, expectedVolume, comment } = await req.json();
+    const { companyName, contactName, email, expectedVolume, comment, leadType } = await req.json();
     if (!companyName || !contactName || !email) {
       return NextResponse.json({ error: "Заповни назву компанії, контактну особу й email" }, { status: 400 });
     }
@@ -27,6 +27,7 @@ export async function POST(req: NextRequest) {
       email,
       expected_volume: expectedVolume || null,
       comment: comment || null,
+      lead_type: leadType === "enterprise" ? "enterprise" : "api",
     });
 
     if (error) {
