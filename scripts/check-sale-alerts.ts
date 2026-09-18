@@ -67,21 +67,30 @@ function buildEmailHtml(title: string, lots: any[]) {
 }
 
 async function fetchMatchingLots(sub: any, since: string) {
+  // sub.selling_method зберігає ГРУПОВУНАЗВУ (methodLabel), не сирий ENUM
+  // Prozorro — /sales-форма підписки групує 14 сирих варіантів у ~6 людських
+  // назв (раніше показувала "Оренда майна" чотири рази поспіль, полагоджено
+  // 2026-09-18), тому й фільтрувати тут треба за назвою, не точним
+  // співпадінням. Через це .eq() на selling_method не працює — фільтруємо
+  // в JS після вибірки, і тому без DB-рівня .limit(50) (інакше можна
+  // відсікти саме потрібні рядки ще до фільтра).
   let query = supabase
     .from("sale_lots")
     .select("id, title, selling_method, region, locality, value_amount, currency")
     .gte("date_published", since)
     .order("date_published", { ascending: false })
-    .limit(50);
+    .limit(500);
 
-  if (sub.selling_method) query = query.eq("selling_method", sub.selling_method);
   if (sub.region) query = query.eq("region", sub.region);
   if (sub.min_value) query = query.gte("value_amount", sub.min_value);
   if (sub.max_value) query = query.lte("value_amount", sub.max_value);
 
   const { data, error } = await query;
   if (error) throw error;
-  return data ?? [];
+
+  let lots = data ?? [];
+  if (sub.selling_method) lots = lots.filter((l: any) => methodLabel(l.selling_method) === sub.selling_method);
+  return lots.slice(0, 50);
 }
 
 async function filterUnsent(sub: any, lots: any[]) {

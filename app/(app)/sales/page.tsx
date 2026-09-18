@@ -56,7 +56,12 @@ export default function SalesPage() {
   const [region, setRegion] = useState("");
   const [method, setMethod] = useState("");
   const [regions, setRegions] = useState<string[]>([]);
-  const [methods, setMethods] = useState<string[]>([]);
+  // Групуємо за людською назвою (methodLabel), а не показуємо 14 сирих
+  // варіантів selling_method як окремі пункти — раніше випадаючий список
+  // показував "Оренда майна" чотири рази поспіль (різні ENUM-значення з
+  // однаковим лейблом), непояснювано для користувача. Один пункт =
+  // одна назва = МАСИВ сирих значень під капотом, фільтр через .in().
+  const [methodGroups, setMethodGroups] = useState<{ label: string; values: string[] }[]>([]);
   const [subEmail, setSubEmail] = useState("");
   const [subFrequency, setSubFrequency] = useState<"instant" | "weekly">("instant");
   const [subStatus, setSubStatus] = useState<"idle" | "saving" | "done" | "error">("idle");
@@ -72,13 +77,16 @@ export default function SalesPage() {
 
     if (search) query = query.ilike("title", `%${search}%`);
     if (region) query = query.eq("region", region);
-    if (method) query = query.eq("selling_method", method);
+    if (method) {
+      const group = methodGroups.find((g) => g.label === method);
+      if (group) query = query.in("selling_method", group.values);
+    }
 
     const { data, count } = await query;
     setLots(data ?? []);
     setTotal(count ?? 0);
     setLoading(false);
-  }, [page, search, region, method]);
+  }, [page, search, region, method, methodGroups]);
 
   useEffect(() => {
     track("sales_view");
@@ -94,9 +102,17 @@ export default function SalesPage() {
       .select("region")
       .not("region", "is", null)
       .then(({ data }) => setRegions(Array.from(new Set((data ?? []).map((r) => r.region as string))).sort()));
-    supabase
-      .rpc("get_distinct_selling_methods")
-      .then(({ data }) => setMethods((data ?? []).map((r: any) => r.selling_method as string)));
+    supabase.rpc("get_distinct_selling_methods").then(({ data }) => {
+      const raw = (data ?? []).map((r: any) => r.selling_method as string);
+      const byLabel = new Map<string, string[]>();
+      for (const m of raw) {
+        const label = methodLabel(m);
+        byLabel.set(label, [...(byLabel.get(label) ?? []), m]);
+      }
+      setMethodGroups(
+        [...byLabel.entries()].map(([label, values]) => ({ label, values })).sort((a, b) => a.label.localeCompare(b.label, "uk"))
+      );
+    });
   }, []);
 
   useEffect(() => {
@@ -206,12 +222,9 @@ export default function SalesPage() {
           style={{ padding: "10px 14px", borderRadius: 8, border: `1px solid ${LINE}`, fontSize: 14 }}
         >
           <option value="">Усі типи</option>
-          {methods
-            .map((m) => ({ key: m, label: methodLabel(m) }))
-            .sort((a, b) => a.label.localeCompare(b.label, "uk"))
-            .map(({ key, label }) => (
-              <option key={key} value={key}>{label}</option>
-            ))}
+          {methodGroups.map((g) => (
+            <option key={g.label} value={g.label}>{g.label}</option>
+          ))}
         </select>
       </div>
 
