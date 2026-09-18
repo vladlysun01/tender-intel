@@ -112,7 +112,28 @@ function pointInGeometry(pt: [number, number], geometry: any): boolean {
 // злегка відрізнятись між сусідніми фрагментами тайлу під час довантаження,
 // що само по собі провокувало зайві перерахунки й мерехтіння) — щоб не
 // викликати setData()/setFilter() знову з тим самим результатом.
-function refreshBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: string }) {
+type VisibleLot = { id: string; lng: number; lat: number; color: string; category: CategoryKey };
+
+// ВАЖЛИВО (2026-09-18, знайдено через детальні скріни користувача):
+// раніше джерелом лотів для підсвітки був queryRenderedFeatures по шару
+// "unclustered-point" — тобто підсвітка залежала від того, чи supercluster
+// ВЖЕ вважає конкретну точку "нерозкластеризованою" на поточному зумі.
+// Але той самий zoom, на якому вже видно окремі 3D-будівлі (z14+), і той
+// zoom, на якому конкретна категорія (особливо менш численна — оренда
+// майна, 818 проти 1260 продажу) розпадається на окремі точки в
+// supercluster — це ДВА РІЗНИХ незалежних пороги. Звідси й ефект "зелені
+// підсвічуються на ширшому масштабі, а оранжеві — ні, треба клікнути
+// кластер": кластеризація точок і видимість будівель ніяк не пов'язані.
+// Фікс: підсвітка тепер рахується НАПРЯМУ з даних лотів (lotsRef, уже
+// відфільтрованих за категоріями), а не з рендер-стану кластерного шару —
+// якщо будівлю вже видно на карті (z14+) і під нею є лот з увімкненої
+// категорії, вона підсвічується, незалежно від того, чи її пін зараз
+// "у кластері", чи ні.
+function refreshBuildingHighlights(
+  map: maplibregl.Map,
+  lastKeyRef: { current: string },
+  lotsRef: { current: VisibleLot[] }
+) {
   const source = map.getSource("highlighted-buildings") as maplibregl.GeoJSONSource | undefined;
   if (!source) return;
 
@@ -129,8 +150,19 @@ function refreshBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: s
     return;
   }
 
-  const points = map.queryRenderedFeatures(undefined, { layers: ["unclustered-point"] });
-  if (points.length === 0) {
+  // Дешевий попередній фільтр за рамкою видимої області — щоб не гоняти
+  // point-in-polygon по тисячах лотів по всій базі на кожен idle, лише по
+  // тих, що реально можуть бути в кадрі. Невеликий запас (0.002° ≈ 200м),
+  // щоб не губити лоти рівно на межі кадру.
+  const b = map.getBounds();
+  const pad = 0.002;
+  const west = b.getWest() - pad, east = b.getEast() + pad;
+  const south = b.getSouth() - pad, north = b.getNorth() + pad;
+  const candidates = lotsRef.current.filter(
+    (l) => l.category !== "land_rental" && l.lng >= west && l.lng <= east && l.lat >= south && l.lat <= north
+  );
+
+  if (candidates.length === 0) {
     clear();
     return;
   }
@@ -138,7 +170,7 @@ function refreshBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: s
   // Геометрія — з окремого незалежного "building-query" (не з видимих
   // "building"/"building-3d", які самі ж і фільтруємо нижче — інакше
   // цикл, див. коментар при створенні шару). Увесь видимий кадр одразу
-  // (без точки) — один запит замість одного на кожен маркер.
+  // (без точки) — один запит замість одного на кожен лот.
   const buildings = map.queryRenderedFeatures(undefined, { layers: ["building-query"] });
 
   // Один будинок може мати кілька лотів РІЗНИХ категорій одночасно
@@ -150,18 +182,17 @@ function refreshBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: s
   // приватизація > оренда майна > продаж > інше.
   const CATEGORY_PRIORITY: Record<string, number> = { privatization: 3, lease: 2, sale: 1, other: 0 };
 
-  const byBuilding = new Map<string | number, { point: any; building: any; priority: number }>();
+  const byBuilding = new Map<string | number, { lot: VisibleLot; building: any; priority: number }>();
 
-  for (const point of points) {
-    if (point.properties?.category === "land_rental") continue;
-    const coords = (point.geometry as any).coordinates as [number, number];
-    const building = buildings.find((b) => pointInGeometry(coords, b.geometry));
+  for (const lot of candidates) {
+    const coords: [number, number] = [lot.lng, lot.lat];
+    const building = buildings.find((b2) => pointInGeometry(coords, b2.geometry));
     if (!building || building.id == null) continue; // без стабільного id ховати оригінал безпечно не можемо
 
-    const priority = CATEGORY_PRIORITY[point.properties?.category] ?? 0;
+    const priority = CATEGORY_PRIORITY[lot.category] ?? 0;
     const existing = byBuilding.get(building.id);
     if (!existing || priority > existing.priority) {
-      byBuilding.set(building.id, { point, building, priority });
+      byBuilding.set(building.id, { lot, building, priority });
     }
   }
 
@@ -171,15 +202,15 @@ function refreshBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: s
   }
 
   const ids = [...byBuilding.keys()];
-  const newKey = ids.map((id) => id + ":" + byBuilding.get(id)!.point.properties?.color).sort().join("|");
+  const newKey = ids.map((id) => id + ":" + byBuilding.get(id)!.lot.color).sort().join("|");
   if (newKey === lastKeyRef.current) return;
   lastKeyRef.current = newKey;
 
-  const highlighted = [...byBuilding.values()].map(({ point, building }) => ({
+  const highlighted = [...byBuilding.values()].map(({ lot, building }) => ({
     type: "Feature" as const,
     properties: {
-      id: point.properties?.id,
-      color: point.properties?.color,
+      id: lot.id,
+      color: lot.color,
       height: building.properties?.render_height ?? 8,
       base: building.properties?.render_min_height ?? 0,
     },
@@ -198,6 +229,8 @@ export default function SalesMapPage() {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const highlightKeyRef = useRef("");
+  const visibleLotsRef = useRef<VisibleLot[]>([]);
+  const safetyNetRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [lots, setLots] = useState<MapLot[]>([]);
   const [selected, setSelected] = useState<MapLot | null>(null);
@@ -403,14 +436,23 @@ export default function SalesMapPage() {
       // повторно після панорамування/зуму й після кожного setData; сам
       // refreshBuildingHighlights не викликає новий setData, якщо
       // результат не змінився, тож зациклення не буде.
-      map.on("idle", () => refreshBuildingHighlights(map, highlightKeyRef));
+      map.on("idle", () => refreshBuildingHighlights(map, highlightKeyRef, visibleLotsRef));
       map.on("zoomend", () => setCurrentZoom(map.getZoom()));
+
+      // Запобіжник: "idle" теоретично може спрацювати ДО того, як шар
+      // "building-query" реально довантажив тайли для нового кадру (окремий
+      // асинхронний запит), і тоді підсвітка мовчки лишиться порожньою до
+      // наступної зміни кадру. Дешева періодична перевірка (fingerprint
+      // все одно блокує зайві setData/setFilter) підхоплює такі випадки
+      // без додаткової складності.
+      safetyNetRef.current = setInterval(() => refreshBuildingHighlights(map, highlightKeyRef, visibleLotsRef), 1500);
 
       setMapReady(true);
       setCurrentZoom(map.getZoom());
     });
 
     return () => {
+      if (safetyNetRef.current) clearInterval(safetyNetRef.current);
       map.remove();
       mapRef.current = null;
       setMapReady(false);
@@ -447,13 +489,24 @@ export default function SalesMapPage() {
   }, [lots, mapReady]);
 
   // Дані джерела — перебудовуються при зміні активних категорій легенди.
-  // Підсвітку будівель окремо викликати не треба — setData сама провокує
-  // "idle", а той вже підхоплений персистентним обробником вище.
+  // visibleLotsRef — окреме, незалежне від кластеризації джерело для
+  // підсвітки будівель (див. коментар у refreshBuildingHighlights); тут же
+  // й прямий виклик, а не лише розрахунок на "idle" від setData — зміна
+  // фільтра категорій має підсвітитись одразу, не чекаючи наступного
+  // панорамування.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
     const source = map.getSource("lots") as maplibregl.GeoJSONSource | undefined;
     source?.setData({ type: "FeatureCollection", features: filteredFeatures });
+    visibleLotsRef.current = filteredFeatures.map((f) => ({
+      id: f.properties.id,
+      lng: f.geometry.coordinates[0],
+      lat: f.geometry.coordinates[1],
+      color: f.properties.color,
+      category: f.properties.category,
+    }));
+    refreshBuildingHighlights(map, highlightKeyRef, visibleLotsRef);
   }, [filteredFeatures, mapReady]);
 
   function toggleCategory(key: CategoryKey) {
