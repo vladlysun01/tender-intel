@@ -174,7 +174,14 @@ function mapLot(raw: any) {
     date_modified: raw.dateModified ?? null,
     area_m2: areaM2,
     item_type: props.itemPropsType ?? null,
-    previous_auction_id: raw.previousAuctionId ?? null,
+    // "previousAuctionId" НІКОЛИ не існував як реальне поле (перевірено
+    // 2026-09-18 — усі записи мовчки писали null) — справжній механізм
+    // повторних виставків: lotId (спільний для всіх спроб продажу того
+    // самого активу) + tenderAttempts (номер спроби). previous_auction_id
+    // лишається в схемі як застарілий null-стовпець, нові записи його
+    // просто не заповнюють.
+    lot_group_id: raw.lotId ?? null,
+    attempt_number: raw.tenderAttempts ?? null,
     cadastral_number: cadastralNumber,
   };
 }
