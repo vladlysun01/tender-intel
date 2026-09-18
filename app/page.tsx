@@ -42,6 +42,17 @@ const FEATURE_GROUPS: { group: string; items: { n: string; d: string }[] }[] = [
       { n: "Особистий кабінет", d: "Збережені тендери й історія всіх AI-чернеток в одному місці — не загубиш, що вже дивився." },
     ],
   },
+  {
+    group: "Prozorro.Продажі — окреме джерело",
+    items: [
+      { n: "3D-карта аукціонів", d: "Реальні будівлі на карті підсвічуються кольором лота — приватизація, оренда майна чи землі, продаж. Не список, а візуальний огляд ринку." },
+      { n: "Досьє продавця", d: "Історія лотів кожного держоргану, банку-ліквідатора чи комунального підприємства за ЄДРПОУ — скільки виставляли, на яку суму, найчастіший тип." },
+      { n: "Радар переторгів", d: "Лоти, що не продались з першого разу — і наскільки знизили ціну на повторному виставку. Реальний сигнал попиту, не здогадка." },
+      { n: "Фото й документи лота", d: "Реальні фото об'єкта напряму з Prozorro.Продажі, плюс AI-чат і AI-аналіз документів — той самий принцип, що й для тендерів." },
+      { n: "Калькулятор ROI оренди", d: "Орендна плата — це витрата, не дохід: рахуємо чисту дохідність і окупність вкладень окремо від тендерної економіки." },
+      { n: "Стеження за ЄДРПОУ", d: "Email, коли обраний продавець чи учасник з'являється в новому лоті — та сама фіча, що стеження за компанією в тендерах." },
+    ],
+  },
 ];
 
 const FAQ = [
@@ -143,7 +154,9 @@ function FaqItem({ q, a }: { q: string; a: string }) {
 
 export default function LandingPage() {
   const [tenderCount, setTenderCount] = useState<number | null>(null);
+  const [saleLotCount, setSaleLotCount] = useState<number | null>(null);
   const heroCount = useCountUp(tenderCount, 900);
+  const saleHeroCount = useCountUp(saleLotCount, 900);
   const blobRefA = useParallax<HTMLDivElement>(0.1);
   const blobRefB = useParallax<HTMLDivElement>(-0.06);
   const ctaBlobRef = useParallax<HTMLDivElement>(0.12);
@@ -179,6 +192,10 @@ export default function LandingPage() {
       .from("tenders")
       .select("*", { count: "exact", head: true })
       .then(({ count }) => setTenderCount(count ?? null));
+    supabase
+      .from("sale_lots")
+      .select("*", { count: "exact", head: true })
+      .then(({ count }) => setSaleLotCount(count ?? null));
   }, []);
 
   const jsonLd = {
@@ -190,7 +207,7 @@ export default function LandingPage() {
         applicationCategory: "BusinessApplication",
         operatingSystem: "Web",
         description:
-          "Моніторинг та AI-аналітика державних закупівель Prozorro: пошук тендерів, аналітика замовників і компаній, радар переторгів, динаміка цін, AI-чернетка заявки.",
+          "Моніторинг та AI-аналітика державних закупівель Prozorro та аукціонів Prozorro.Продажі: пошук тендерів і лотів продажу/оренди майна, 3D-карта аукціонів, аналітика замовників і компаній, радар переторгів, динаміка цін, AI-чернетка заявки.",
         offers: { "@type": "Offer", price: "0", priceCurrency: "UAH" },
         url: "https://tender-intel-blue.vercel.app",
       },
@@ -293,14 +310,30 @@ export default function LandingPage() {
           >
             Почати безкоштовно
           </a>
+          <a
+            href="/sales/map"
+            style={{ color: GREEN, fontSize: 15, fontWeight: 500, textDecoration: "none" }}
+          >
+            🗺 Дивитись карту аукціонів →
+          </a>
         </div>
 
-        <div style={{ marginTop: 90 }}>
-          <div style={{ fontWeight: 100, fontSize: "clamp(64px, 12vw, 160px)", letterSpacing: -3, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
-            {tenderCount !== null ? heroCount.toLocaleString("uk-UA") : "…"}
+        <div style={{ marginTop: 90, display: "flex", flexWrap: "wrap", gap: "24px 64px" }}>
+          <div>
+            <div style={{ fontWeight: 100, fontSize: "clamp(56px, 9vw, 130px)", letterSpacing: -3, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
+              {tenderCount !== null ? heroCount.toLocaleString("uk-UA") : "…"}
+            </div>
+            <div style={{ fontSize: 14, color: MUTED, textTransform: "uppercase", letterSpacing: 2, marginTop: 10 }}>
+              тендерів вже в базі
+            </div>
           </div>
-          <div style={{ fontSize: 14, color: MUTED, textTransform: "uppercase", letterSpacing: 2, marginTop: 10 }}>
-            тендерів вже в базі
+          <div>
+            <div style={{ fontWeight: 100, fontSize: "clamp(56px, 9vw, 130px)", letterSpacing: -3, lineHeight: 1, fontVariantNumeric: "tabular-nums", color: GREEN }}>
+              {saleLotCount !== null ? saleHeroCount.toLocaleString("uk-UA") : "…"}
+            </div>
+            <div style={{ fontSize: 14, color: MUTED, textTransform: "uppercase", letterSpacing: 2, marginTop: 10 }}>
+              лотів Prozorro.Продажі
+            </div>
           </div>
         </div>
       </div>
