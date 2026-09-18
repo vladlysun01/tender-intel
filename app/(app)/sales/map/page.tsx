@@ -74,6 +74,18 @@ function formatMoney(amount: number | null, currency: string | null) {
 // шукати, там просто нічого немає в рендері.
 const BUILDING_HIGHLIGHT_MIN_ZOOM = 14;
 
+// На малому масштабі, поки будівлі ще не рендеряться, кружечки-кластери
+// з числом — єдиний спосіб показати "тут багато лотів". Але щойно з'являються
+// самі кольорові будівлі (той самий поріг, z14+) — кружечки з цифрами стають
+// зайвим шумом поверх них (за проханням користувача 2026-09-18, зі скрінів
+// видно, як цифри плутаються з підсвіченими будинками). Ховаємо один,
+// показуємо інший — а не накладаємо обидва одночасно.
+function updateClusterVisibility(map: maplibregl.Map) {
+  const visible = map.getZoom() < BUILDING_HIGHLIGHT_MIN_ZOOM ? "visible" : "none";
+  if (map.getLayer("clusters")) map.setLayoutProperty("clusters", "visibility", visible);
+  if (map.getLayer("cluster-count")) map.setLayoutProperty("cluster-count", "visibility", visible);
+}
+
 // Точка всередині кільця полігону (ray casting, even-odd rule).
 function pointInRing(pt: [number, number], ring: [number, number][]): boolean {
   let inside = false;
@@ -148,12 +160,14 @@ type VisibleLot = { id: string; lng: number; lat: number; color: string; categor
 function refreshBuildingHighlights(
   map: maplibregl.Map,
   lastKeyRef: { current: string },
-  lotsRef: { current: VisibleLot[] }
+  lotsRef: { current: VisibleLot[] },
+  pendingKeyRef: { current: string }
 ) {
   const source = map.getSource("highlighted-buildings") as maplibregl.GeoJSONSource | undefined;
   if (!source) return;
 
   function clear() {
+    pendingKeyRef.current = "";
     if (lastKeyRef.current === "") return;
     lastKeyRef.current = "";
     source!.setData({ type: "FeatureCollection", features: [] });
@@ -220,6 +234,20 @@ function refreshBuildingHighlights(
   const ids = [...byBuilding.keys()];
   const newKey = ids.map((id) => id + ":" + byBuilding.get(id)!.lot.color).sort().join("|");
   if (newKey === lastKeyRef.current) return;
+
+  // Підтвердження в два кроки: якщо новий результат ще не бачили жодного
+  // разу — просто запам'ятовуємо як "кандидат" і виходимо, НЕ малюючи.
+  // Vector-тайли часом підвантажуються поступово (спершу грубіший
+  // фрагмент сусіднього тайлу, потім точніший) — тому одна окрема зміна
+  // геометрії/id могла бути лише миттєвим проміжним станом. Малюємо, лише
+  // коли той самий результат підтвердився ДВІЧІ поспіль — це й прибирає
+  // мерехтіння окремих будівель, яке лишалось навіть після фіксу
+  // z-fighting через setFilter.
+  if (newKey !== pendingKeyRef.current) {
+    pendingKeyRef.current = newKey;
+    return;
+  }
+  pendingKeyRef.current = "";
   lastKeyRef.current = newKey;
 
   const highlighted = [...byBuilding.values()].map(({ lot, building }) => ({
@@ -245,6 +273,7 @@ export default function SalesMapPage() {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const highlightKeyRef = useRef("");
+  const pendingHighlightKeyRef = useRef("");
   const visibleLotsRef = useRef<VisibleLot[]>([]);
   const safetyNetRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [mapReady, setMapReady] = useState(false);
@@ -346,6 +375,14 @@ export default function SalesMapPage() {
         data: { type: "FeatureCollection", features: [] },
         cluster: true,
         clusterRadius: 45,
+        // = BUILDING_HIGHLIGHT_MIN_ZOOM - 1 навмисно: кластерні кружечки з
+        // числом ховаються саме з того зуму, де вже рендеряться будівлі
+        // (updateClusterVisibility нижче) — без цього деякі лоти (передусім
+        // ті, що впритул одне до одного за координатами) лишались би
+        // всередині кластера, який більше не малюється, тобто зникали б з
+        // карти взагалі. За замовчуванням у supercluster clusterMaxZoom=16,
+        // тобто зазвичай пізніше, ніж потрібно тут.
+        clusterMaxZoom: BUILDING_HIGHLIGHT_MIN_ZOOM - 1,
       });
 
       map.addLayer({
@@ -430,19 +467,34 @@ export default function SalesMapPage() {
           source: "highlighted-buildings",
           paint: { "fill-color": ["get", "color"], "fill-opacity": 0.75, "fill-outline-color": "#fff" },
         },
-        "building-3d"
+        // Той самий принцип, що й у highlighted-buildings-3d нижче — над
+        // базовими будівлями карти, під маркерами/кластерами.
+        "clusters"
       );
-      map.addLayer({
-        id: "highlighted-buildings-3d",
-        type: "fill-extrusion",
-        source: "highlighted-buildings",
-        paint: {
-          "fill-extrusion-color": ["get", "color"],
-          "fill-extrusion-height": ["get", "height"],
-          "fill-extrusion-base": ["get", "base"],
-          "fill-extrusion-opacity": 0.9,
+      map.addLayer(
+        {
+          id: "highlighted-buildings-3d",
+          type: "fill-extrusion",
+          source: "highlighted-buildings",
+          paint: {
+            "fill-extrusion-color": ["get", "color"],
+            "fill-extrusion-height": ["get", "height"],
+            "fill-extrusion-base": ["get", "base"],
+            "fill-extrusion-opacity": 0.9,
+          },
         },
-      });
+        // ВАЖЛИВО: без beforeId цей шар додається В САМИЙ ВЕРХ усього стеку —
+        // вище навіть кластерних кружечків і цифр у них. При нахилі камери
+        // висока підсвічена (3D-екструдована) будівля тоді може ВІЗУАЛЬНО
+        // перекривати маркер/цифру кластера поруч, навіть якщо вони на
+        // карті в різних місцях — просто в проєкції екрана збіглись.
+        // Знайдено на скріні користувача 2026-09-18: кластер біля готелю
+        // "Хрещатик" був повністю без цифри саме з цієї причини. "clusters"
+        // — перший наш шар у стеку (додано на самому початку), тож
+        // вставляємо прямо перед ним — над базовими будівлями карти,
+        // під усіма маркерами/кластерами/попапами.
+        "clusters"
+      );
 
       map.on("click", "clusters", (e) => {
         const features = map.queryRenderedFeatures(e.point, { layers: ["clusters"] });
@@ -463,8 +515,12 @@ export default function SalesMapPage() {
       // повторно після панорамування/зуму й після кожного setData; сам
       // refreshBuildingHighlights не викликає новий setData, якщо
       // результат не змінився, тож зациклення не буде.
-      map.on("idle", () => refreshBuildingHighlights(map, highlightKeyRef, visibleLotsRef));
-      map.on("zoomend", () => setCurrentZoom(map.getZoom()));
+      map.on("idle", () => refreshBuildingHighlights(map, highlightKeyRef, visibleLotsRef, pendingHighlightKeyRef));
+      map.on("zoomend", () => {
+        setCurrentZoom(map.getZoom());
+        updateClusterVisibility(map);
+      });
+      updateClusterVisibility(map);
 
       // Запобіжник: "idle" теоретично може спрацювати ДО того, як шар
       // "building-query" реально довантажив тайли для нового кадру (окремий
@@ -472,7 +528,7 @@ export default function SalesMapPage() {
       // наступної зміни кадру. Дешева періодична перевірка (fingerprint
       // все одно блокує зайві setData/setFilter) підхоплює такі випадки
       // без додаткової складності.
-      safetyNetRef.current = setInterval(() => refreshBuildingHighlights(map, highlightKeyRef, visibleLotsRef), 1500);
+      safetyNetRef.current = setInterval(() => refreshBuildingHighlights(map, highlightKeyRef, visibleLotsRef, pendingHighlightKeyRef), 1500);
 
       setMapReady(true);
       setCurrentZoom(map.getZoom());
@@ -533,7 +589,7 @@ export default function SalesMapPage() {
       color: f.properties.color,
       category: f.properties.category,
     }));
-    refreshBuildingHighlights(map, highlightKeyRef, visibleLotsRef);
+    refreshBuildingHighlights(map, highlightKeyRef, visibleLotsRef, pendingHighlightKeyRef);
   }, [filteredFeatures, mapReady]);
 
   function toggleCategory(key: CategoryKey) {
