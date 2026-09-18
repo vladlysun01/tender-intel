@@ -51,10 +51,22 @@ export default function PlansPage() {
   async function loadPlans() {
     setLoading(true);
     const from = page * PAGE_SIZE;
+    // Баг, знайдений користувачем 2026-09-18: сторінка сортувала за
+    // date_published (коли ЗАПИС ПРО ПЛАН з'явився в Prozorro), а не за
+    // planned_date (коли замовник ЗБИРАЄТЬСЯ проводити закупівлю) і взагалі
+    // не фільтрувала прострочені — тож відкривши сторінку сьогодні (18.09)
+    // можна було побачити плани з orientовною датою 01.09, яка вже минула.
+    // Фільтруємо "ще не минулі" (>= сьогодні) або без дати взагалі (сам
+    // Prozorro не завжди публікує planned_date — таке лишаємо, бо не можемо
+    // судити, минуло воно чи ні) і сортуємо за planned_date зростаюче —
+    // найближчі заплановані закупівлі йдуть першими, це й є сенс сторінки
+    // "побачити намір ЩЕ ДО офіційної публікації тендеру".
+    const todayISO = new Date().toISOString().slice(0, 10);
     const { data, count } = await supabase
       .from("procurement_plans")
       .select("id, title, category, cpv_code, budget, currency, planned_date, buyers(name, region, edrpou)", { count: "exact" })
-      .order("date_published", { ascending: false })
+      .or(`planned_date.gte.${todayISO},planned_date.is.null`)
+      .order("planned_date", { ascending: true, nullsFirst: false })
       .range(from, from + PAGE_SIZE - 1);
     setPlans((data as any) ?? []);
     if (count != null) setTotalCount(count);
