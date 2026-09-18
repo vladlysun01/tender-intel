@@ -516,14 +516,14 @@ export default function DashboardPage() {
           placeholder="Мін. сума, ₴"
           value={minValue}
           onChange={(e) => setMinValue(e.target.value)}
-          style={{ ...selectStyle, width: 160 }}
+          style={{ ...selectStyle, width: 130 }}
         />
 
         <input
           placeholder="Пошук за назвою..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          style={{ ...selectStyle, flex: 1, minWidth: 200 }}
+          style={{ ...selectStyle, flex: 1, minWidth: 160 }}
         />
       </div>
 
@@ -1348,7 +1348,7 @@ const selectStyle: React.CSSProperties = {
 const narrowSelectStyle: React.CSSProperties = {
   ...selectStyle,
   maxWidth: "100%",
-  width: 220,
+  width: 190,
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
