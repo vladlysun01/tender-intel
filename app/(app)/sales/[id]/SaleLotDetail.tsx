@@ -72,7 +72,10 @@ export default function SaleLotDetail({ id }: { id: string }) {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [photos, setPhotos] = useState<Photo[]>([]);
-  const [lightbox, setLightbox] = useState<string | null>(null);
+  // Індекс, а не URL — так лайтбокс може гортати "далі/назад" по масиву
+  // photos, не змушуючи користувача щоразу закривати й заново відкривати
+  // окреме фото (за проханням користувача 2026-09-18).
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   // Показуємо "Назад до карти" лише якщо в цій сесії вкладки вже є
   // збережена позиція карти (ключ "salesMapView", той самий, що пише
   // app/(app)/sales/map/page.tsx) — тобто користувач реально був на карті,
@@ -86,6 +89,18 @@ export default function SaleLotDetail({ id }: { id: string }) {
       // ігноруємо — просто не покажемо кнопку
     }
   }, []);
+
+  // Клавіатура для лайтбоксу фото — стрілки гортають, Escape закриває.
+  useEffect(() => {
+    if (lightboxIndex === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightboxIndex(null);
+      else if (e.key === "ArrowLeft") setLightboxIndex((i) => (i === null ? i : (i - 1 + photos.length) % photos.length));
+      else if (e.key === "ArrowRight") setLightboxIndex((i) => (i === null ? i : (i + 1) % photos.length));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightboxIndex, photos.length]);
 
   const [chatMessages, setChatMessages] = useState<{ id?: string; role: string; content: string }[]>([]);
   const [chatInput, setChatInput] = useState("");
@@ -288,7 +303,7 @@ export default function SaleLotDetail({ id }: { id: string }) {
           {photos.map((p, i) => (
             <button
               key={i}
-              onClick={() => setLightbox(p.url)}
+              onClick={() => setLightboxIndex(i)}
               style={{
                 padding: 0,
                 border: `1px solid ${LINE}`,
@@ -307,9 +322,9 @@ export default function SaleLotDetail({ id }: { id: string }) {
         </div>
       )}
 
-      {lightbox && (
+      {lightboxIndex !== null && photos[lightboxIndex] && (
         <div
-          onClick={() => setLightbox(null)}
+          onClick={() => setLightboxIndex(null)}
           style={{
             position: "fixed",
             inset: 0,
@@ -323,7 +338,99 @@ export default function SaleLotDetail({ id }: { id: string }) {
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={lightbox} alt="" style={{ maxWidth: "100%", maxHeight: "100%", borderRadius: 8 }} />
+          <img
+            src={photos[lightboxIndex].url}
+            alt={photos[lightboxIndex].title}
+            style={{ maxWidth: "100%", maxHeight: "100%", borderRadius: 8, cursor: "default" }}
+            onClick={(e) => e.stopPropagation()}
+          />
+
+          {photos.length > 1 && (
+            <>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightboxIndex((i) => (i === null ? i : (i - 1 + photos.length) % photos.length));
+                }}
+                title="Попереднє фото"
+                style={{
+                  position: "absolute",
+                  left: 16,
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  width: 44,
+                  height: 44,
+                  borderRadius: "50%",
+                  border: "none",
+                  background: "rgba(255,255,255,0.12)",
+                  color: "#fff",
+                  fontSize: 20,
+                  cursor: "pointer",
+                }}
+              >
+                ‹
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightboxIndex((i) => (i === null ? i : (i + 1) % photos.length));
+                }}
+                title="Наступне фото"
+                style={{
+                  position: "absolute",
+                  right: 16,
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  width: 44,
+                  height: 44,
+                  borderRadius: "50%",
+                  border: "none",
+                  background: "rgba(255,255,255,0.12)",
+                  color: "#fff",
+                  fontSize: 20,
+                  cursor: "pointer",
+                }}
+              >
+                ›
+              </button>
+              <div
+                style={{
+                  position: "absolute",
+                  bottom: 20,
+                  left: "50%",
+                  transform: "translateX(-50%)",
+                  color: "rgba(255,255,255,0.8)",
+                  fontSize: 13,
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
+                {lightboxIndex + 1} / {photos.length}
+              </div>
+            </>
+          )}
+
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setLightboxIndex(null);
+            }}
+            title="Закрити"
+            style={{
+              position: "absolute",
+              top: 20,
+              right: 20,
+              width: 36,
+              height: 36,
+              borderRadius: "50%",
+              border: "none",
+              background: "rgba(255,255,255,0.12)",
+              color: "#fff",
+              fontSize: 16,
+              cursor: "pointer",
+            }}
+          >
+            ✕
+          </button>
         </div>
       )}
 
