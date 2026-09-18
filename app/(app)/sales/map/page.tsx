@@ -19,6 +19,50 @@ const LINE = "#E4E3DF";
 const GLASS_BG = "rgba(255,255,255,0.78)";
 const GLASS_BLUR = { backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" } as const;
 
+// Позиція камери й обраний лот зберігаються в sessionStorage, а не в
+// React-стані — коли користувач переходить на /sales/[id] і тисне
+// "Назад до карти", ця сторінка карти монтується заново з нуля (це
+// звичайний перехід між сторінками Next.js, DOM-контейнер карти новий,
+// тож новий інстанс maplibregl.Map все одно потрібен). Без збереженого
+// стану камера завжди стартувала б з дефолтного виду всієї України —
+// саме це й було проблемою "назад до карти не туди, де я був".
+// sessionStorage (не localStorage) навмисно: стан актуальний лише в
+// межах цієї сесії вкладки, старий не повинен "просвічувати" через дні.
+const MAP_VIEW_KEY = "salesMapView";
+const MAP_SELECTED_KEY = "salesMapSelectedId";
+
+type SavedMapView = { center: [number, number]; zoom: number; pitch: number; bearing: number };
+
+function loadSavedMapView(): SavedMapView | null {
+  try {
+    const raw = sessionStorage.getItem(MAP_VIEW_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      Array.isArray(parsed?.center) &&
+      parsed.center.length === 2 &&
+      typeof parsed.zoom === "number" &&
+      typeof parsed.pitch === "number" &&
+      typeof parsed.bearing === "number"
+    ) {
+      return parsed as SavedMapView;
+    }
+  } catch {
+    // sessionStorage недоступний (приватний режим тощо) — просто дефолтний вид
+  }
+  return null;
+}
+
+function saveMapView(map: maplibregl.Map) {
+  try {
+    const c = map.getCenter();
+    const view: SavedMapView = { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() };
+    sessionStorage.setItem(MAP_VIEW_KEY, JSON.stringify(view));
+  } catch {
+    // ігноруємо — це лише зручність, не критичний функціонал
+  }
+}
+
 type MapLot = {
   id: string;
   title: string;
@@ -276,6 +320,7 @@ export default function SalesMapPage() {
   const pendingHighlightKeyRef = useRef("");
   const visibleLotsRef = useRef<VisibleLot[]>([]);
   const safetyNetRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const restoredSelectionRef = useRef(false);
   const [mapReady, setMapReady] = useState(false);
   const [lots, setLots] = useState<MapLot[]>([]);
   const [selected, setSelected] = useState<MapLot | null>(null);
@@ -413,13 +458,17 @@ export default function SalesMapPage() {
   useEffect(() => {
     if (!mapContainer.current || mapRef.current || lots.length === 0) return;
 
+    // Якщо є збережена позиція камери (повернення з деталей лота) —
+    // стартуємо з неї, а не з дефолтного виду всієї України.
+    const savedView = loadSavedMapView();
+
     const map = new maplibregl.Map({
       container: mapContainer.current,
       style: "https://tiles.openfreemap.org/styles/liberty",
-      center: [31.1656, 48.3794], // географічний центр України
-      zoom: 5.3,
-      pitch: 45,
-      bearing: -8,
+      center: savedView?.center ?? [31.1656, 48.3794], // географічний центр України
+      zoom: savedView?.zoom ?? 5.3,
+      pitch: savedView?.pitch ?? 45,
+      bearing: savedView?.bearing ?? -8,
       attributionControl: { compact: true },
     });
     mapRef.current = map;
@@ -576,6 +625,11 @@ export default function SalesMapPage() {
         setCurrentZoom(map.getZoom());
         updateClusterVisibility(map);
       });
+      // Зберігаємо позицію камери після КОЖНОГО панорамування/зуму/повороту
+      // (не лише перед переходом на деталі лота) — так вона завжди актуальна,
+      // яким би шляхом користувач не пішов на іншу сторінку (клік по лоту,
+      // перехід через навбар тощо).
+      map.on("moveend", () => saveMapView(map));
       updateClusterVisibility(map);
 
       // Запобіжник: "idle" теоретично може спрацювати ДО того, як шар
@@ -626,6 +680,24 @@ export default function SalesMapPage() {
       }
     };
   }, [lots, mapReady]);
+
+  // Повернення з деталей лота (кнопка "Назад до карти") відновлює не лише
+  // позицію камери, а й той самий попап лота, що був відкритий — один раз,
+  // щойно дані лотів завантажені; restoredSelectionRef захищає від
+  // повторного відкриття попапу, якщо користувач сам його закриє.
+  useEffect(() => {
+    if (restoredSelectionRef.current || lots.length === 0) return;
+    restoredSelectionRef.current = true;
+    try {
+      const savedId = sessionStorage.getItem(MAP_SELECTED_KEY);
+      if (!savedId) return;
+      sessionStorage.removeItem(MAP_SELECTED_KEY);
+      const lot = lots.find((l) => l.id === savedId);
+      if (lot) setSelected(lot);
+    } catch {
+      // ігноруємо
+    }
+  }, [lots]);
 
   // Дані джерела — перебудовуються при зміні активних категорій легенди.
   // visibleLotsRef — окреме, незалежне від кластеризації джерело для
@@ -911,6 +983,16 @@ export default function SalesMapPage() {
           </div>
           <Link
             href={`/sales/${selected.id}`}
+            onClick={() => {
+              // Щоб "Назад до карти" на сторінці лота повернув саме на цей
+              // попап, а не тільки на позицію камери (яку moveend і так
+              // зберігає безперервно).
+              try {
+                sessionStorage.setItem(MAP_SELECTED_KEY, selected.id);
+              } catch {
+                // ігноруємо
+              }
+            }}
             style={{ display: "inline-block", padding: "9px 18px", borderRadius: 100, background: GREEN, color: "#fff", fontSize: 13, fontWeight: 600, textDecoration: "none" }}
           >
             Детальніше →

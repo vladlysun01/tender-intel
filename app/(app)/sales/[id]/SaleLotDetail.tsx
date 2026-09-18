@@ -73,6 +73,19 @@ export default function SaleLotDetail({ id }: { id: string }) {
   const [saving, setSaving] = useState(false);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [lightbox, setLightbox] = useState<string | null>(null);
+  // Показуємо "Назад до карти" лише якщо в цій сесії вкладки вже є
+  // збережена позиція карти (ключ "salesMapView", той самий, що пише
+  // app/(app)/sales/map/page.tsx) — тобто користувач реально був на карті,
+  // а не прийшов сюди напряму з пошуку чи посилання. Клік поверне саме на
+  // ту позицію камери (і той самий попап лота), а не на дефолтний вид.
+  const [showMapBack, setShowMapBack] = useState(false);
+  useEffect(() => {
+    try {
+      setShowMapBack(!!sessionStorage.getItem("salesMapView"));
+    } catch {
+      // ігноруємо — просто не покажемо кнопку
+    }
+  }, []);
 
   const [chatMessages, setChatMessages] = useState<{ id?: string; role: string; content: string }[]>([]);
   const [chatInput, setChatInput] = useState("");
@@ -232,7 +245,12 @@ export default function SaleLotDetail({ id }: { id: string }) {
 
   return (
     <div style={{ maxWidth: 800, margin: "0 auto", padding: "40px 32px" }}>
-      <Link href="/sales" style={{ color: MUTED, fontSize: 13.5 }}>← Усі аукціони</Link>
+      <div style={{ display: "flex", gap: 16 }}>
+        {showMapBack && (
+          <Link href="/sales/map" style={{ color: GREEN, fontSize: 13.5, fontWeight: 600 }}>← Назад до карти</Link>
+        )}
+        <Link href="/sales" style={{ color: MUTED, fontSize: 13.5 }}>← Усі аукціони</Link>
+      </div>
 
       <div style={{ fontSize: 13, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, margin: "16px 0 8px" }}>
         Prozorro.Продажі{lot.auction_id ? ` · ${lot.auction_id}` : ""}
