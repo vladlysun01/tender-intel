@@ -63,6 +63,25 @@ function saveMapView(map: maplibregl.Map) {
   }
 }
 
+// Обрані категорії легенди — та сама ідея, що й MAP_VIEW_KEY: щоб фільтр
+// не скидався до "усі увімкнено" щоразу, коли користувач повертається з
+// деталей лота на карту (за проханням користувача 2026-09-18).
+const MAP_FILTERS_KEY = "salesMapFilters";
+const ALL_CATEGORY_KEYS: CategoryKey[] = ["sale", "lease", "land_rental", "privatization", "other"];
+
+function loadSavedFilters(): Set<CategoryKey> {
+  try {
+    const raw = sessionStorage.getItem(MAP_FILTERS_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length > 0) return new Set(arr.filter((k) => ALL_CATEGORY_KEYS.includes(k)));
+    }
+  } catch {
+    // sessionStorage недоступний — просто дефолтні (усі увімкнені)
+  }
+  return new Set(ALL_CATEGORY_KEYS);
+}
+
 type MapLot = {
   id: string;
   title: string;
@@ -327,9 +346,7 @@ export default function SalesMapPage() {
   const [loading, setLoading] = useState(true);
   const [totalGeocoded, setTotalGeocoded] = useState(0);
   const [totalLots, setTotalLots] = useState(0);
-  const [activeKeys, setActiveKeys] = useState<Set<CategoryKey>>(
-    new Set(["sale", "lease", "land_rental", "privatization", "other"])
-  );
+  const [activeKeys, setActiveKeys] = useState<Set<CategoryKey>>(loadSavedFilters);
   const [is3D, setIs3D] = useState(true);
   const [currentZoom, setCurrentZoom] = useState(5.3);
 
@@ -348,8 +365,22 @@ export default function SalesMapPage() {
   // Згортання віджетів — за тим самим проханням: кожна плаваюча панель
   // (інфо-блок, легенда) має вміти згортатись до маленького заголовка,
   // щоб не перекривати карту на маленьких екранах чи коли заважає.
-  const [infoCollapsed, setInfoCollapsed] = useState(false);
+  // Інфо-панель ("Список лотів") за замовчуванням ЗГОРНУТА (2026-09-18,
+  // за проханням користувача) — на відміну від легенди, вона не несе
+  // інтерактивних елементів (фільтрів), тому весь час розгорнута лише
+  // заважає карті.
+  const [infoCollapsed, setInfoCollapsed] = useState(true);
   const [legendCollapsed, setLegendCollapsed] = useState(false);
+
+  // Зберігаємо обрані категорії легенди на кожну зміну — щоб фільтр не
+  // скидався при поверненні з деталей лота на карту.
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(MAP_FILTERS_KEY, JSON.stringify([...activeKeys]));
+    } catch {
+      // ігноруємо
+    }
+  }, [activeKeys]);
 
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus();
