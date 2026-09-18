@@ -29,6 +29,8 @@ type SaleLot = {
   date_published: string | null;
   previous_auction_id: string | null;
   cadastral_number: string | null;
+  lot_group_id: string | null;
+  attempt_number: number | null;
 };
 
 type Bid = {
@@ -71,6 +73,15 @@ export default function SaleLotDetail({ id }: { id: string }) {
   const [saving, setSaving] = useState(false);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [lightbox, setLightbox] = useState<string | null>(null);
+
+  const [chatMessages, setChatMessages] = useState<{ id?: string; role: string; content: string }[]>([]);
+  const [chatInput, setChatInput] = useState("");
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+
+  const [analysis, setAnalysis] = useState<any>(null);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
 
   // Фото лота — НАЖИВО з публічного API Prozorro.Продажі, а не з нашої
   // бази: у CORS-заголовках там access-control-allow-origin: * (перевірено
@@ -126,16 +137,82 @@ export default function SaleLotDetail({ id }: { id: string }) {
           .order("bid_amount", { ascending: false })
           .then(({ data: bidsData }) => setBids((bidsData ?? []) as Bid[]));
 
-        if (lotData.previous_auction_id) {
+        // "previousAuctionId" НІКОЛИ не був реальним полем API (перевірено
+        // 2026-09-18) — той стовпець завжди null. Справжній механізм
+        // повторних виставків — lot_group_id (спільний для всіх спроб
+        // продажу того самого активу): знаходимо іншу спробу з тієї ж
+        // групи, найближчу за attempt_number знизу.
+        if (lotData.lot_group_id) {
           supabase
             .from("sale_lots")
-            .select("id, title, value_amount, currency, status")
-            .eq("id", lotData.previous_auction_id)
+            .select("id, title, value_amount, currency, status, attempt_number")
+            .eq("lot_group_id", lotData.lot_group_id)
+            .neq("id", id)
+            .order("attempt_number", { ascending: false })
+            .limit(1)
             .maybeSingle()
             .then(({ data: prev }) => setPrevLot(prev as PrevLot | null));
         }
+
+        supabase
+          .from("sale_lot_chat_messages")
+          .select("id, role, content")
+          .eq("lot_id", id)
+          .order("created_at", { ascending: true })
+          .then(({ data }) => setChatMessages((data ?? []) as any));
+
+        supabase
+          .from("sale_lot_document_analysis")
+          .select("*")
+          .eq("lot_id", id)
+          .maybeSingle()
+          .then(({ data }) => setAnalysis(data));
       });
   }, [id]);
+
+  async function sendChatMessage() {
+    const text = chatInput.trim();
+    if (!text || chatLoading) return;
+    setChatError(null);
+    setChatLoading(true);
+    setChatInput("");
+    setChatMessages((prev) => [...prev, { role: "user", content: text }]);
+    try {
+      const res = await fetch("/api/sale-lot-chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lotId: id, message: text }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "Помилка чату");
+      setChatMessages((prev) => [...prev, { role: "assistant", content: body.reply }]);
+    } catch (err: any) {
+      setChatError(err.message);
+      setChatInput(text);
+      setChatMessages((prev) => prev.slice(0, -1));
+    } finally {
+      setChatLoading(false);
+    }
+  }
+
+  async function requestAnalysis(force = false) {
+    setAnalysisLoading(true);
+    setAnalysisError(null);
+    try {
+      const res = await fetch("/api/analyze-sale-documents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lotId: id, force }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "Помилка аналізу");
+      setAnalysis(body.analysis);
+    } catch (err: any) {
+      setAnalysisError(err.message);
+    } finally {
+      setAnalysisLoading(false);
+    }
+  }
 
   async function toggleSave() {
     setSaving(true);
@@ -170,6 +247,14 @@ export default function SaleLotDetail({ id }: { id: string }) {
           <span style={{ background: GRAY_BG, color: MUTED, padding: "5px 14px", borderRadius: 100, fontSize: 13 }}>
             {STATUS_LABELS[lot.status] ?? lot.status}
           </span>
+        )}
+        {/lease|rental/i.test(lot.selling_method ?? "") && (
+          <Link
+            href={`/sales/calculator?rent=${Math.round(lot.value_amount ?? 0)}&title=${encodeURIComponent(lot.title)}`}
+            style={{ background: "#fff", border: `1px solid ${GREEN}`, color: GREEN, padding: "5px 14px", borderRadius: 100, fontSize: 13, fontWeight: 500, textDecoration: "none" }}
+          >
+            🧮 Порахувати ROI оренди
+          </Link>
         )}
       </div>
 
@@ -231,7 +316,13 @@ export default function SaleLotDetail({ id }: { id: string }) {
       <div style={{ background: GRAY_BG, borderRadius: 14, padding: "20px 24px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 24 }}>
         <div>
           <div style={{ fontSize: 11.5, color: MUTED, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 3 }}>Продавець</div>
-          <div style={{ fontSize: 14 }}>{lot.seller_name ?? "—"}</div>
+          {lot.seller_edrpou ? (
+            <Link href={`/sales/companies/${lot.seller_edrpou}`} style={{ fontSize: 14, color: GREEN, textDecoration: "none" }}>
+              {lot.seller_name ?? "—"}
+            </Link>
+          ) : (
+            <div style={{ fontSize: 14 }}>{lot.seller_name ?? "—"}</div>
+          )}
           {lot.seller_edrpou && <div style={{ fontSize: 12.5, color: MUTED }}>ЄДРПОУ {lot.seller_edrpou}</div>}
         </div>
         <div>
@@ -317,6 +408,116 @@ export default function SaleLotDetail({ id }: { id: string }) {
           </div>
         </div>
       )}
+
+      {/* AI-аналіз документів лота (договір/повідомлення про умови) */}
+      <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px", marginBottom: 24 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500 }}>
+            📄 AI-аналіз документів
+          </div>
+          {analysis && (
+            <button
+              onClick={() => requestAnalysis(true)}
+              disabled={analysisLoading}
+              style={{ background: "none", border: "none", color: MUTED, fontSize: 12, cursor: "pointer", textDecoration: "underline" }}
+            >
+              оновити
+            </button>
+          )}
+        </div>
+        {!analysis && !analysisLoading && (
+          <button
+            onClick={() => requestAnalysis(false)}
+            style={{ background: GREEN, color: "#fff", border: "none", padding: "10px 20px", borderRadius: 8, fontSize: 13.5, fontWeight: 500, cursor: "pointer" }}
+          >
+            Проаналізувати документи лота
+          </button>
+        )}
+        {analysisLoading && <div style={{ color: MUTED, fontSize: 13.5 }}>Читаю документи й аналізую...</div>}
+        {analysisError && <div style={{ color: "#991B1B", fontSize: 13, marginTop: 8 }}>{analysisError}</div>}
+        {analysis && !analysisLoading && (
+          <div style={{ fontSize: 13.5, lineHeight: 1.6, display: "flex", flexDirection: "column", gap: 12 }}>
+            {analysis.summary && (
+              <div><b>Підсумок:</b> {analysis.summary}</div>
+            )}
+            {analysis.key_terms && (
+              <div><b>Ключові умови:</b> {analysis.key_terms}</div>
+            )}
+            {analysis.risks_notes && (
+              <div><b>⚠️ Ризики:</b> {analysis.risks_notes}</div>
+            )}
+            <div style={{ color: MUTED, fontSize: 11.5 }}>Проаналізовано документів: {analysis.documents_analyzed}</div>
+          </div>
+        )}
+      </div>
+
+      {/* Чат "Запитай AI про лот" */}
+      <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px", marginBottom: 24 }}>
+        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+          💬 Запитай AI про лот
+        </div>
+        {chatMessages.length === 0 && (
+          <div style={{ color: MUTED, fontSize: 13.5, marginBottom: 14 }}>
+            Наприклад: «Який строк оренди?», «Чи є обтяження?», «Хто переміг у попередній спробі?»
+          </div>
+        )}
+        {chatMessages.length > 0 && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 16 }}>
+            {chatMessages.map((m, i) => (
+              <div
+                key={m.id ?? i}
+                style={{
+                  alignSelf: m.role === "user" ? "flex-end" : "flex-start",
+                  maxWidth: "80%",
+                  background: m.role === "user" ? GREEN : "#fff",
+                  color: m.role === "user" ? "#fff" : "#1C1B1A",
+                  borderRadius: 12,
+                  padding: "10px 14px",
+                  fontSize: 13.5,
+                  lineHeight: 1.5,
+                  whiteSpace: "pre-wrap",
+                }}
+              >
+                {m.content}
+              </div>
+            ))}
+            {chatLoading && <div style={{ color: MUTED, fontSize: 13, alignSelf: "flex-start" }}>AI друкує…</div>}
+          </div>
+        )}
+        {chatError && <div style={{ color: "#991B1B", fontSize: 13, marginBottom: 10 }}>{chatError}</div>}
+        <div style={{ display: "flex", gap: 10 }}>
+          <input
+            value={chatInput}
+            onChange={(e) => setChatInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                sendChatMessage();
+              }
+            }}
+            placeholder="Постав питання про цей лот..."
+            disabled={chatLoading}
+            style={{ flex: 1, padding: "10px 14px", borderRadius: 8, border: `1px solid ${LINE}`, fontSize: 14 }}
+          />
+          <button
+            onClick={sendChatMessage}
+            disabled={chatLoading || !chatInput.trim()}
+            style={{
+              background: GREEN,
+              color: "#fff",
+              border: "none",
+              padding: "10px 20px",
+              borderRadius: 8,
+              fontSize: 13.5,
+              fontWeight: 500,
+              cursor: chatLoading || !chatInput.trim() ? "default" : "pointer",
+              opacity: chatLoading || !chatInput.trim() ? 0.6 : 1,
+            }}
+          >
+            Надіслати
+          </button>
+        </div>
+      </div>
 
       {/* Реальний формат сторінки конкретного лота — /auction/{auctionId}/,
           підтверджено через індексацію пошуковиків (сам сайт за Cloudflare

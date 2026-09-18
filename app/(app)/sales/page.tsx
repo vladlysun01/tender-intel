@@ -161,6 +161,19 @@ export default function SalesPage() {
         </div>
       </div>
 
+      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 20 }}>
+        {[
+          { href: "/sales/companies", label: "Продавці" },
+          { href: "/sales/radar", label: "Переторги" },
+          { href: "/sales/trends", label: "Тренди" },
+          { href: "/sales/calculator", label: "Калькулятор ROI" },
+        ].map((l) => (
+          <Link key={l.href} href={l.href} style={{ color: MUTED, fontSize: 13.5, textDecoration: "none" }}>
+            {l.label} →
+          </Link>
+        ))}
+      </div>
+
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 24 }}>
         <input
           placeholder="Пошук за назвою…"

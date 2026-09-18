@@ -22,16 +22,15 @@ const RESEND_API_KEY = process.env.RESEND_API_KEY!;
 const FROM_EMAIL = process.env.ALERT_FROM_EMAIL ?? "onboarding@resend.dev";
 const APP_URL = process.env.APP_URL ?? "https://tender-intel-blue.vercel.app";
 
-const METHOD_LABELS: Record<string, string> = {
-  "smallPrivatization-dutch": "Мала приватизація",
-  "landRental-english": "Оренда землі",
-  "legacyBasicSell-english": "Продаж майна",
-  "legacyRegulationsPropertyLease-english": "Оренда майна",
-};
-
-function methodLabel(m: string | null) {
+function methodLabel(m: string | null): string {
   if (!m) return "—";
-  return METHOD_LABELS[m] ?? m;
+  if (/privatization/i.test(m)) return "Приватизація";
+  if (/landrental/i.test(m)) return "Оренда землі";
+  if (/lease/i.test(m)) return "Оренда майна";
+  if (/railwaycargo/i.test(m)) return "Залізничні вантажі";
+  if (/subsoil/i.test(m)) return "Надра";
+  if (/sell/i.test(m)) return "Продаж майна";
+  return m.replace(/^legacy/i, "").replace(/-.*/, "").replace(/([a-z])([A-Z])/g, "$1 $2").trim() || m;
 }
 
 function formatMoney(amount: number | null, currency: string | null) {
@@ -105,6 +104,122 @@ async function logSent(sub: any, lots: any[]) {
   }
 }
 
+function buildWatchEmailHtml(entityName: string, lots: any[]) {
+  return `
+    <h2>Нова активність: ${entityName}</h2>
+    <ul>
+      ${lots
+        .map(
+          (l: any) => `
+        <li style="margin-bottom:16px;">
+          <strong><a href="${APP_URL}/sales/${l.id}">${l.title}</a></strong><br/>
+          Роль: ${l.role === "seller" ? "продавець" : "учасник"}${l.is_winner ? " · 🏆 переможець" : ""}<br/>
+          ${formatMoney(l.value_amount, l.currency)}
+        </li>`
+        )
+        .join("")}
+    </ul>
+    <p style="color:#888;font-size:12px;">TenderIntel · стеження за ЄДРПОУ на Prozorro.Продажі</p>
+  `;
+}
+
+// Стеження за ЄДРПОУ — той самий принцип, що checkCompanyWatches у
+// check-alerts.ts (тендери), але без нормалізованої таблиці компаній:
+// новий лот, де обраний ЄДРПОУ фігурує ПРОДАВЦЕМ (sale_lots.seller_edrpou)
+// АБО УЧАСНИКОМ (sale_lot_bids.bidder_edrpou), з часу останньої перевірки.
+async function checkSaleWatches(instantSince: string): Promise<number> {
+  console.log("\n=== Стеження за ЄДРПОУ (продажі) ===");
+
+  const { data: watches, error } = await supabase.from("sale_watches").select("*").eq("is_active", true);
+  if (error) {
+    console.error("Помилка завантаження sale_watches:", error);
+    return 0;
+  }
+  if (!watches || watches.length === 0) {
+    console.log("Немає активних стежень.");
+    return 0;
+  }
+
+  console.log(`Активних стежень: ${watches.length}`);
+  let totalSent = 0;
+
+  for (const watch of watches as any[]) {
+    const entityName = watch.entity_name ?? `ЄДРПОУ ${watch.edrpou}`;
+    const isWeekly = watch.frequency === "weekly";
+    console.log(`\n— ${watch.email} стежить за "${entityName}" (${isWeekly ? "тижневий дайджест" : "миттєво"})`);
+
+    let since = instantSince;
+    if (isWeekly) {
+      const lastSent = watch.last_digest_sent_at ? new Date(watch.last_digest_sent_at) : null;
+      const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      if (lastSent && lastSent > weekAgo) {
+        console.log(`  Ще не минув тиждень з останнього дайджесту, пропускаю.`);
+        continue;
+      }
+      since = (lastSent ?? weekAgo).toISOString();
+    }
+
+    const [asSeller, asBidder] = await Promise.all([
+      supabase
+        .from("sale_lots")
+        .select("id, title, selling_method, value_amount, currency")
+        .eq("seller_edrpou", watch.edrpou)
+        .gte("date_published", since),
+      supabase
+        .from("sale_lot_bids")
+        .select("lot_id, bid_amount, is_winner, date_submitted, sale_lots(id, title, currency)")
+        .eq("bidder_edrpou", watch.edrpou)
+        .gte("date_submitted", since),
+    ]);
+
+    const items: any[] = [
+      ...(asSeller.data ?? []).map((l: any) => ({ id: l.id, title: l.title, role: "seller", value_amount: l.value_amount, currency: l.currency, is_winner: false })),
+      ...(asBidder.data ?? []).map((b: any) => ({ id: b.sale_lots?.id ?? b.lot_id, title: b.sale_lots?.title ?? "—", role: "bidder", value_amount: b.bid_amount, currency: b.sale_lots?.currency, is_winner: b.is_winner })),
+    ];
+
+    if (items.length === 0) {
+      console.log("  Нової активності немає.");
+      if (isWeekly) await supabase.from("sale_watches").update({ last_digest_sent_at: new Date().toISOString() }).eq("id", watch.id);
+      continue;
+    }
+
+    const newOnes: any[] = [];
+    for (const item of items) {
+      const { data: existing } = await supabase
+        .from("sale_watch_alert_log")
+        .select("id")
+        .eq("watch_id", watch.id)
+        .eq("lot_id", item.id)
+        .maybeSingle();
+      if (!existing) newOnes.push(item);
+    }
+
+    console.log(`  Нових подій: ${newOnes.length}`);
+    if (newOnes.length === 0) {
+      if (isWeekly) await supabase.from("sale_watches").update({ last_digest_sent_at: new Date().toISOString() }).eq("id", watch.id);
+      continue;
+    }
+
+    try {
+      await sendEmail(
+        watch.email,
+        isWeekly ? `TenderIntel: тижневий дайджест — ${entityName}` : `TenderIntel: нова активність — ${entityName}`,
+        buildWatchEmailHtml(entityName, newOnes)
+      );
+      console.log(`  Надіслано: ${newOnes.length} подій`);
+      totalSent++;
+      for (const item of newOnes) {
+        await supabase.from("sale_watch_alert_log").insert({ watch_id: watch.id, lot_id: item.id });
+      }
+      if (isWeekly) await supabase.from("sale_watches").update({ last_digest_sent_at: new Date().toISOString() }).eq("id", watch.id);
+    } catch (err) {
+      console.error(`  Помилка відправки:`, err);
+    }
+  }
+
+  return totalSent;
+}
+
 async function main() {
   if (!RESEND_API_KEY) {
     console.error("Відсутній RESEND_API_KEY у .env.");
@@ -176,6 +291,9 @@ async function main() {
       }
     }
   }
+
+  const watchesSent = await checkSaleWatches(instantSince);
+  totalSent += watchesSent;
 
   console.log(`\nЗавершено. Листів відправлено: ${totalSent}`);
 }

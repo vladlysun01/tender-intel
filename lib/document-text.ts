@@ -24,6 +24,7 @@ import mammoth from "mammoth";
 // @ts-ignore — немає офіційних типів
 import WordExtractor from "word-extractor";
 import { fetchTenderDetails } from "@/lib/prozorro";
+import { fetchSaleLotDetails } from "@/lib/sale-prozorro";
 
 const NON_PREVIEWABLE_EXT = [".p7s", ".zip", ".rar", ".7z", ".sig", ".dat"];
 const MAX_TOTAL_CHARS = 60000; // обмежуємо обсяг тексту, що йде в промпт
@@ -221,6 +222,67 @@ export async function getTenderDocumentText(
 
   await supabaseAdmin.from("tender_document_text_cache").upsert({
     tender_id: tenderId,
+    combined_text: combinedText,
+    documents_extracted: documentsExtracted,
+    extracted_at: new Date().toISOString(),
+  });
+
+  return { combinedText, documentsExtracted, fromCache: false };
+}
+
+/**
+ * Той самий принцип, що getTenderDocumentText, але для лотів
+ * Prozorro.Продажі: кеш окремий (sale_lot_document_text_cache), джерело
+ * сирих даних — fetchSaleLotDetails (procedure.prozorro.sale), не
+ * public-api.prozorro.gov.ua. Сама логіка витягу тексту (extractOne,
+ * підтримувані формати) — спільна, ніякого дублювання.
+ */
+export async function getSaleLotDocumentText(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabaseAdmin: SupabaseClient<any, any, any>,
+  lotId: string,
+  force = false
+): Promise<TenderDocumentText | null> {
+  if (!force) {
+    const { data: cached } = await supabaseAdmin
+      .from("sale_lot_document_text_cache")
+      .select("combined_text, documents_extracted")
+      .eq("lot_id", lotId)
+      .maybeSingle();
+    if (cached) {
+      return {
+        combinedText: (cached as any).combined_text,
+        documentsExtracted: (cached as any).documents_extracted,
+        fromCache: true,
+      };
+    }
+  }
+
+  const raw = await fetchSaleLotDetails(lotId);
+  if (!raw) return null;
+
+  const allDocs = (raw.documents ?? []) as any[];
+  const candidates = allDocs.filter((d) => {
+    const ext = extOf(d.title?.uk_UA ?? d.title?.en_US ?? "") || extOf(d.url ?? "");
+    return !NON_PREVIEWABLE_EXT.includes(ext) && (ext === ".docx" || ext === ".doc" || ext === ".pdf");
+  });
+
+  let combinedText = "";
+  let documentsExtracted = 0;
+  for (const doc of candidates) {
+    if (combinedText.length >= MAX_TOTAL_CHARS) break;
+    const title = doc.title?.uk_UA ?? doc.title?.en_US ?? doc.documentType ?? "документ";
+    const text = await extractOne(doc.url, title);
+    if (text) {
+      combinedText += `\n\n=== Документ: ${title} ===\n${text}`.slice(0, MAX_TOTAL_CHARS - combinedText.length);
+      documentsExtracted++;
+    }
+  }
+
+  if (documentsExtracted === 0) return null;
+
+  await supabaseAdmin.from("sale_lot_document_text_cache").upsert({
+    lot_id: lotId,
     combined_text: combinedText,
     documents_extracted: documentsExtracted,
     extracted_at: new Date().toISOString(),
