@@ -11,6 +11,14 @@ const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
 const LINE = "#E4E3DF";
 
+// "Скляні" панелі поверх карти — злегка прозорі, з розмиттям фону під
+// ними (карта трохи проглядається), але текст лишається чітким завдяки
+// самому розмиттю (воно згладжує все, що під панеллю, замість того щоб
+// просто послабити контраст). WebkitBackdropFilter — той самий ефект у
+// Safari, де backdropFilter сам собою (без вендор-префіксу) не працює.
+const GLASS_BG = "rgba(255,255,255,0.78)";
+const GLASS_BLUR = { backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" } as const;
+
 type MapLot = {
   id: string;
   title: string;
@@ -23,12 +31,20 @@ type MapLot = {
   lng: number;
 };
 
-const METHOD_LABELS: Record<string, string> = {
-  "smallPrivatization-dutch": "Мала приватизація",
-  "landRental-english": "Оренда землі",
-  "legacyBasicSell-english": "Продаж майна",
-  "legacyRegulationsPropertyLease-english": "Оренда майна",
-};
+// Реальних варіантів selling_method значно більше за перші 4 виявлені
+// (legacySmallPrivatization-*, legacyRailwayCargo-*, legacySubsoil-* тощо,
+// 14 різних на 2026-09-18) — точний словник їх не покриє, тому за
+// підрядком, як і classify() для кольору.
+function methodLabel(m: string | null): string {
+  if (!m) return "—";
+  if (/privatization/i.test(m)) return "Приватизація";
+  if (/landrental/i.test(m)) return "Оренда землі";
+  if (/lease/i.test(m)) return "Оренда майна";
+  if (/railwaycargo/i.test(m)) return "Залізничні вантажі";
+  if (/subsoil/i.test(m)) return "Надра";
+  if (/sell/i.test(m)) return "Продаж майна";
+  return m.replace(/^legacy/i, "").replace(/-.*/, "").replace(/([a-z])([A-Z])/g, "$1 $2").trim() || m;
+}
 
 // Категорії лотів для легенди й кольорового кодування маркерів — за
 // підрядком у selling_method, щоб охоплювати всі варіанти методу
@@ -350,7 +366,18 @@ export default function SalesMapPage() {
         type: "symbol",
         source: "lots",
         filter: ["has", "point_count"],
-        layout: { "text-field": "{point_count_abbreviated}", "text-size": 13, "text-font": ["Noto Sans Bold"] },
+        layout: {
+          "text-field": "{point_count_abbreviated}",
+          "text-size": 13,
+          "text-font": ["Noto Sans Bold"],
+          // Без цього цифра в кластері мовчки програє "бій за місце"
+          // навколишнім підписам вулиць/POI-іконок (їх тут дуже багато в
+          // центрі) і просто не рендериться — виглядає як "порожній
+          // кружечок" чи випадково зникаючі числа. Це не декоративний
+          // підпис, а ключова інформація, тож завжди показуємо.
+          "text-allow-overlap": true,
+          "text-ignore-placement": true,
+        },
         paint: { "text-color": "#fff" },
       });
       map.addLayer({
@@ -534,7 +561,8 @@ export default function SalesMapPage() {
           top: 16,
           left: 16,
           zIndex: 5,
-          background: "#fff",
+          background: GLASS_BG,
+          ...GLASS_BLUR,
           border: `1px solid ${LINE}`,
           borderRadius: 14,
           padding: "12px 18px",
@@ -561,7 +589,8 @@ export default function SalesMapPage() {
           top: 16,
           right: 60,
           zIndex: 5,
-          background: "#fff",
+          background: GLASS_BG,
+          ...GLASS_BLUR,
           border: `1px solid ${LINE}`,
           borderRadius: 14,
           padding: "12px 16px",
@@ -616,7 +645,8 @@ export default function SalesMapPage() {
           height: 36,
           borderRadius: 10,
           border: `1px solid ${LINE}`,
-          background: "#fff",
+          background: GLASS_BG,
+          ...GLASS_BLUR,
           boxShadow: "0 8px 24px rgba(0,0,0,0.1)",
           fontSize: 11,
           fontWeight: 700,
@@ -638,7 +668,8 @@ export default function SalesMapPage() {
             bottom: 16,
             zIndex: 6,
             maxWidth: 360,
-            background: "#fff",
+            background: GLASS_BG,
+            ...GLASS_BLUR,
             border: `1px solid ${LINE}`,
             borderRadius: 16,
             padding: "18px 20px",
@@ -652,7 +683,7 @@ export default function SalesMapPage() {
             ✕
           </button>
           <div style={{ fontSize: 11, color: classify(selected.selling_method).color, fontWeight: 600, textTransform: "uppercase", marginBottom: 6 }}>
-            {METHOD_LABELS[selected.selling_method ?? ""] ?? selected.selling_method ?? "—"}
+            {methodLabel(selected.selling_method)}
           </div>
           <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 8, lineHeight: 1.4, paddingRight: 20 }}>
             {selected.title.length > 90 ? selected.title.slice(0, 90) + "…" : selected.title}

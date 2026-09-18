@@ -23,16 +23,23 @@ type SaleLot = {
   tender_period_end: string | null;
 };
 
-const METHOD_LABELS: Record<string, string> = {
-  "smallPrivatization-dutch": "Мала приватизація (голландський аукціон)",
-  "landRental-english": "Оренда землі",
-  "legacyBasicSell-english": "Продаж майна",
-  "legacyRegulationsPropertyLease-english": "Оренда майна",
-};
-
-function methodLabel(m: string | null) {
+// Реальних варіантів selling_method у Prozorro.Продажі виявилось значно
+// більше за початкові 4 (legacySmallPrivatization-*, legacyCommercialSell-*,
+// legacyRailwayCargo-*, legacySubsoil-* тощо — 14 різних на 2026-09-18) —
+// статичний словник для КОЖНОГО їх не покривав і показував сирий ENUM
+// прямо в картці лота. Розпізнаємо за підрядком (як і classify() для
+// кольору), а не точним співпадінням ключа.
+function methodLabel(m: string | null): string {
   if (!m) return "—";
-  return METHOD_LABELS[m] ?? m;
+  if (/privatization/i.test(m)) return "Приватизація";
+  if (/landrental/i.test(m)) return "Оренда землі";
+  if (/lease/i.test(m)) return "Оренда майна";
+  if (/railwaycargo/i.test(m)) return "Залізничні вантажі";
+  if (/subsoil/i.test(m)) return "Надра";
+  if (/sell/i.test(m)) return "Продаж майна";
+  // Запасний варіант для геть невідомого варіанту — краще розбитий на
+  // слова префікс, ніж сирий "legacyFoo-english".
+  return m.replace(/^legacy/i, "").replace(/-.*/, "").replace(/([a-z])([A-Z])/g, "$1 $2").trim() || m;
 }
 
 function formatMoney(amount: number | null, currency: string | null) {
@@ -49,6 +56,7 @@ export default function SalesPage() {
   const [region, setRegion] = useState("");
   const [method, setMethod] = useState("");
   const [regions, setRegions] = useState<string[]>([]);
+  const [methods, setMethods] = useState<string[]>([]);
   const [subEmail, setSubEmail] = useState("");
   const [subFrequency, setSubFrequency] = useState<"instant" | "weekly">("instant");
   const [subStatus, setSubStatus] = useState<"idle" | "saving" | "done" | "error">("idle");
@@ -86,6 +94,9 @@ export default function SalesPage() {
       .select("region")
       .not("region", "is", null)
       .then(({ data }) => setRegions(Array.from(new Set((data ?? []).map((r) => r.region as string))).sort()));
+    supabase
+      .rpc("get_distinct_selling_methods")
+      .then(({ data }) => setMethods((data ?? []).map((r: any) => r.selling_method as string)));
   }, []);
 
   useEffect(() => {
@@ -182,9 +193,10 @@ export default function SalesPage() {
           style={{ padding: "10px 14px", borderRadius: 8, border: `1px solid ${LINE}`, fontSize: 14 }}
         >
           <option value="">Усі типи</option>
-          {Object.entries(METHOD_LABELS)
-            .sort(([, a], [, b]) => a.localeCompare(b, "uk"))
-            .map(([key, label]) => (
+          {methods
+            .map((m) => ({ key: m, label: methodLabel(m) }))
+            .sort((a, b) => a.label.localeCompare(b.label, "uk"))
+            .map(({ key, label }) => (
               <option key={key} value={key}>{label}</option>
             ))}
         </select>
