@@ -39,6 +39,7 @@ type Bid = {
 };
 
 type PrevLot = { id: string; title: string; value_amount: number | null; currency: string | null; status: string | null };
+type Photo = { url: string; title: string };
 
 const STATUS_LABELS: Record<string, string> = {
   active: "Активний",
@@ -67,6 +68,32 @@ export default function SaleLotDetail({ id }: { id: string }) {
   const [prevLot, setPrevLot] = useState<PrevLot | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [lightbox, setLightbox] = useState<string | null>(null);
+
+  // Фото лота — НАЖИВО з публічного API Prozorro.Продажі, а не з нашої
+  // бази: у CORS-заголовках там access-control-allow-origin: * (перевірено
+  // напряму), тобто браузер користувача сам звертається до їхнього серверу
+  // за конкретним лотом, коли той реально відкрив сторінку — без жодного
+  // проксі й без збереження самих зображень у нас (ні бази, ні bandwidth
+  // на нашому боці). documentType "illustration" / format image/* — це й
+  // є фото, на відміну від договорів/сповіщень (pdf/docx) у тому ж масиві.
+  useEffect(() => {
+    setPhotos([]);
+    fetch(`https://procedure.prozorro.sale/api/procedures/${encodeURIComponent(id)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((raw) => {
+        if (!raw?.documents) return;
+        const images = raw.documents
+          .filter((d: any) => typeof d.format === "string" && d.format.startsWith("image/") && d.url)
+          .map((d: any) => ({
+            url: d.url as string,
+            title: (d.title?.uk_UA ?? d.title?.en_US ?? Object.values(d.title ?? {})[0] ?? "фото") as string,
+          }));
+        setPhotos(images);
+      })
+      .catch(() => {}); // немає фото чи Prozorro.Sale тимчасово недоступний — просто не показуємо блок
+  }, [id]);
 
   useEffect(() => {
     track("sale_lot_view", { lotId: id });
@@ -144,6 +171,57 @@ export default function SaleLotDetail({ id }: { id: string }) {
           </span>
         )}
       </div>
+
+      {photos.length > 0 && (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: photos.length === 1 ? "1fr" : "repeat(auto-fill, minmax(140px, 1fr))",
+            gap: 8,
+            marginBottom: 24,
+          }}
+        >
+          {photos.map((p, i) => (
+            <button
+              key={i}
+              onClick={() => setLightbox(p.url)}
+              style={{
+                padding: 0,
+                border: `1px solid ${LINE}`,
+                borderRadius: 10,
+                overflow: "hidden",
+                cursor: "pointer",
+                background: GRAY_BG,
+                aspectRatio: "4 / 3",
+              }}
+              title={p.title}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- зовнішнє зображення з Prozorro.Sale, свідомо без завантаження/оптимізації на нашому боці */}
+              <img src={p.url} alt={p.title} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} loading="lazy" />
+            </button>
+          ))}
+        </div>
+      )}
+
+      {lightbox && (
+        <div
+          onClick={() => setLightbox(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.85)",
+            zIndex: 50,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "zoom-out",
+            padding: 24,
+          }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={lightbox} alt="" style={{ maxWidth: "100%", maxHeight: "100%", borderRadius: 8 }} />
+        </div>
+      )}
 
       {lot.description && (
         <p style={{ fontSize: 14.5, lineHeight: 1.7, color: "#1C1B1A", marginBottom: 28 }}>{lot.description}</p>
