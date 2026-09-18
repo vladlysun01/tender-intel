@@ -213,17 +213,44 @@ export default function SalesMapPage() {
   useEffect(() => {
     track("sales_map_view");
 
+    // Supabase/PostgREST сам обмежує будь-який запит 1000 рядків незалежно
+    // від .limit() (те саме, що зловили в скрипті геокодування) — тому
+    // .limit(3000) насправді мовчки віддавав лише перші 1000 БЕЗ сортування,
+    // тобто довільну (не гарантовано випадкову, а просто якусь) підмножину.
+    // Коли гео­кодованих лотів побільшало за 1000 — цілі райони на карті
+    // просто не потрапляли у вибірку. Фікс — реальна пагінація сторінками
+    // по 1000, поки не отримаємо все. MAX_LOTS — запобіжник від зависання
+    // браузера, якщо гео­кодованих колись стане справді багато.
+    const PAGE = 1000;
+    const MAX_LOTS = 20000;
+
+    async function loadAllGeocodedLots(): Promise<MapLot[]> {
+      const all: MapLot[] = [];
+      for (let from = 0; from < MAX_LOTS; from += PAGE) {
+        const { data, error } = await supabase
+          .from("sale_lots")
+          .select("id, title, selling_method, value_amount, currency, region, locality, lat, lng")
+          .not("lat", "is", null)
+          .not("lng", "is", null)
+          .order("id")
+          .range(from, from + PAGE - 1);
+        if (error) {
+          console.error("Помилка завантаження лотів для карти:", error);
+          break;
+        }
+        all.push(...((data ?? []) as MapLot[]));
+        if (!data || data.length < PAGE) break; // остання сторінка
+      }
+      return all;
+    }
+
     Promise.all([
-      supabase
-        .from("sale_lots")
-        .select("id, title, selling_method, value_amount, currency, region, locality, lat, lng")
-        .not("lat", "is", null)
-        .not("lng", "is", null)
-        .limit(3000),
+      loadAllGeocodedLots(),
       supabase.from("sale_lots").select("id", { count: "exact", head: true }),
-    ]).then(([lotsRes, totalRes]) => {
-      setLots((lotsRes.data ?? []) as MapLot[]);
-      setTotalGeocoded(lotsRes.data?.length ?? 0);
+      supabase.from("sale_lots").select("id", { count: "exact", head: true }).not("lat", "is", null),
+    ]).then(([allLots, totalRes, geocodedTotalRes]) => {
+      setLots(allLots);
+      setTotalGeocoded(geocodedTotalRes.count ?? allLots.length);
       setTotalLots(totalRes.count ?? 0);
       setLoading(false);
     });
