@@ -164,6 +164,11 @@ export default function DashboardPage() {
   const [subEmail, setSubEmail] = useState("");
   const [subFrequency, setSubFrequency] = useState<"instant" | "weekly">("instant");
   const [subStatus, setSubStatus] = useState<"idle" | "saving" | "done" | "error">("idle");
+  // Блок підписки на email за замовчуванням згорнутий у тонку смужку —
+  // за проханням користувача 2026-09-18: порожній рядок з формою першим
+  // ділом на екрані відволікав/заважав, хоча сама фіча рідко використовується
+  // одразу при заході на сторінку.
+  const [subscribeOpen, setSubscribeOpen] = useState(false);
 
   useEffect(() => {
     track("dashboard_view");
@@ -490,82 +495,118 @@ export default function DashboardPage() {
           style={{ ...selectStyle, flex: 1, minWidth: 200 }}
         />
 
-        <button
-          onClick={() => setShowFavoritesOnly((v) => !v)}
-          style={{
-            ...selectStyle,
-            cursor: "pointer",
-            background: showFavoritesOnly ? GREEN : "white",
-            color: showFavoritesOnly ? "white" : "#1C1B1A",
-            borderColor: showFavoritesOnly ? GREEN : LINE,
-          }}
-        >
-          ★ Обрані {favorites.length > 0 ? `(${favorites.length})` : ""}
-        </button>
+        {/* Обидва перемикачі — одним flex-блоком, щоб при нестачі місця
+            переносились на новий рядок РАЗОМ (компактною парою), а не так,
+            що "Тільки дійсні" лишається сама на всю ширину порожнього рядка. */}
+        <div style={{ display: "flex", gap: 8 }}>
+          <button
+            onClick={() => setShowFavoritesOnly((v) => !v)}
+            style={{
+              ...selectStyle,
+              padding: "8px 12px",
+              fontSize: 13,
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+              background: showFavoritesOnly ? GREEN : "white",
+              color: showFavoritesOnly ? "white" : "#1C1B1A",
+              borderColor: showFavoritesOnly ? GREEN : LINE,
+            }}
+          >
+            ★ Обрані {favorites.length > 0 ? `(${favorites.length})` : ""}
+          </button>
 
-        <button
-          onClick={() => setActiveOnly((v) => !v)}
-          style={{
-            ...selectStyle,
-            cursor: "pointer",
-            background: activeOnly ? GREEN : "white",
-            color: activeOnly ? "white" : "#1C1B1A",
-            borderColor: activeOnly ? GREEN : LINE,
-          }}
-        >
-          ✓ Тільки дійсні
-        </button>
+          <button
+            onClick={() => setActiveOnly((v) => !v)}
+            style={{
+              ...selectStyle,
+              padding: "8px 12px",
+              fontSize: 13,
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+              background: activeOnly ? GREEN : "white",
+              color: activeOnly ? "white" : "#1C1B1A",
+              borderColor: activeOnly ? GREEN : LINE,
+            }}
+          >
+            ✓ Тільки дійсні
+          </button>
+        </div>
       </div>
 
-      {/* Підписка на алерти за поточними фільтрами */}
-      <div
-        style={{
-          background: GRAY_BG,
-          borderRadius: 12,
-          padding: "24px 28px",
-          marginBottom: 40,
-          display: "flex",
-          alignItems: "center",
-          gap: 16,
-          flexWrap: "wrap",
-        }}
-      >
-        <div style={{ fontSize: 14 }}>
-          Отримувати листом нові тендери за цими фільтрами:
-        </div>
-        <input
-          type="email"
-          placeholder="твій email"
-          value={subEmail}
-          onChange={(e) => setSubEmail(e.target.value)}
-          style={{ ...selectStyle, flex: 1, minWidth: 220 }}
-        />
-        <select
-          value={subFrequency}
-          onChange={(e) => setSubFrequency(e.target.value as "instant" | "weekly")}
-          style={selectStyle}
-        >
-          <option value="instant">Миттєво</option>
-          <option value="weekly">Раз на тиждень</option>
-        </select>
+      {/* Підписка на алерти за поточними фільтрами — згорнута до тонкої
+          смужки-роздільника за замовчуванням (за проханням користувача
+          2026-09-18: щоб порожня форма не займала простір і не заважала
+          одразу при заході на сторінку), розгортається кліком з анімацією. */}
+      <div style={{ marginBottom: 40 }}>
         <button
-          onClick={subscribe}
-          disabled={subStatus === "saving"}
+          onClick={() => setSubscribeOpen((v) => !v)}
           style={{
-            background: GREEN,
-            color: "white",
+            width: "100%",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            background: "none",
             border: "none",
-            padding: "10px 24px",
-            borderRadius: 8,
-            fontWeight: 500,
-            fontSize: 14,
+            borderTop: `1px solid ${LINE}`,
+            borderBottom: subscribeOpen ? "none" : `1px solid ${LINE}`,
+            padding: "12px 0",
             cursor: "pointer",
+            color: MUTED,
+            fontSize: 12.5,
           }}
         >
-          {subStatus === "saving" ? "..." : "Підписатись"}
+          <span>✉️ Отримувати листом нові тендери за цими фільтрами</span>
+          <span style={{ fontSize: 10, transition: "transform 0.25s ease", transform: subscribeOpen ? "rotate(180deg)" : "none" }}>▼</span>
         </button>
-        {subStatus === "done" && <span style={{ color: GREEN, fontSize: 14 }}>Готово, будемо надсилати!</span>}
-        {subStatus === "error" && <span style={{ color: "#991B1B", fontSize: 14 }}>Перевір email і спробуй ще раз</span>}
+        <div style={{ maxHeight: subscribeOpen ? 200 : 0, overflow: "hidden", transition: "max-height 0.3s ease" }}>
+          <div
+            style={{
+              background: GRAY_BG,
+              borderRadius: 12,
+              padding: "24px 28px",
+              marginTop: 12,
+              display: "flex",
+              alignItems: "center",
+              gap: 16,
+              flexWrap: "wrap",
+            }}
+          >
+            <input
+              type="email"
+              placeholder="твій email"
+              value={subEmail}
+              onChange={(e) => setSubEmail(e.target.value)}
+              style={{ ...selectStyle, flex: 1, minWidth: 220 }}
+            />
+            <select
+              value={subFrequency}
+              onChange={(e) => setSubFrequency(e.target.value as "instant" | "weekly")}
+              style={selectStyle}
+            >
+              <option value="instant">Миттєво</option>
+              <option value="weekly">Раз на тиждень</option>
+            </select>
+            <button
+              onClick={subscribe}
+              disabled={subStatus === "saving"}
+              style={{
+                background: GREEN,
+                color: "white",
+                border: "none",
+                padding: "10px 24px",
+                borderRadius: 8,
+                fontWeight: 500,
+                fontSize: 14,
+                cursor: "pointer",
+              }}
+            >
+              {subStatus === "saving" ? "..." : "Підписатись"}
+            </button>
+            {subStatus === "done" && <span style={{ color: GREEN, fontSize: 14 }}>Готово, будемо надсилати!</span>}
+            {subStatus === "error" && <span style={{ color: "#991B1B", fontSize: 14 }}>Перевір email і спробуй ще раз</span>}
+          </div>
+        </div>
       </div>
 
       {/* Список тендерів */}
