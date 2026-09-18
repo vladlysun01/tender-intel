@@ -249,25 +249,49 @@ async function main() {
     if (!items || items.length === 0) break;
 
     const rows = items.map(mapLot);
-    const { error } = await supabase.from("sale_lots").upsert(rows, { onConflict: "id" });
-    if (error) {
-      console.error("Помилка запису пачки:", error.message);
-    } else {
-      totalProcessed += rows.length;
-      if (totalProcessed % 500 < 100) console.log(`...оброблено ${totalProcessed} лотів`);
-      if (SYNC_MAX_LOTS && totalProcessed % 1000 < 100) await checkStorageHeadroom();
-      if (totalProcessed % 200 < 100) {
-        const stillOkay = await checkSaleStorageBudget();
-        if (!stillOkay) break;
-      }
 
-      // Ставки — окремо, лот за лотом (delete+insert, як tender_items в
-      // основному синку, щоб не плодити дублі при повторній обробці).
-      for (const raw of items) {
-        const bids = mapBids(raw);
-        if (bids.length === 0) continue;
-        await supabase.from("sale_lot_bids").delete().eq("lot_id", raw._id);
-        await supabase.from("sale_lot_bids").insert(bids);
+    // 2026-09-18, за проханням користувача: переважна більшість архіву —
+    // давно завершені/скасовані/невдалі торги (unsuccessful — 26К+ рядків
+    // проти лише сотні дійсних), і саме вони спантеличували користувача на
+    // карті ("це вже закінчилось у 2019?"). Далі в базу заводимо НОВІ
+    // (раніше не бачені) лоти лише якщо вони ще дійсні (status починається
+    // з "active"); ЛОТИ, ЯКІ ВЖЕ Є в нашій базі, апдейтимо завжди — інакше
+    // вже завантажений active-лот, що згодом реально завершиться на
+    // Prozorro.Sale, назавжди застряг би в нас зі старим статусом "active".
+    const { data: existingRows } = await supabase
+      .from("sale_lots")
+      .select("id")
+      .in("id", rows.map((r) => r.id));
+    const existingIds = new Set((existingRows ?? []).map((r) => r.id));
+    const rowsToUpsert = rows.filter((r) => existingIds.has(r.id) || (r.status ?? "").startsWith("active"));
+
+    if (rowsToUpsert.length === 0) {
+      // Нічого дійсного в цій сторінці — просто рухаємось далі курсором,
+      // без запису.
+    } else {
+      const { error } = await supabase.from("sale_lots").upsert(rowsToUpsert, { onConflict: "id" });
+      if (error) {
+        console.error("Помилка запису пачки:", error.message);
+      } else {
+        totalProcessed += rowsToUpsert.length;
+        if (totalProcessed % 500 < 100) console.log(`...оброблено ${totalProcessed} лотів`);
+        if (SYNC_MAX_LOTS && totalProcessed % 1000 < 100) await checkStorageHeadroom();
+        if (totalProcessed % 200 < 100) {
+          const stillOkay = await checkSaleStorageBudget();
+          if (!stillOkay) break;
+        }
+
+        // Ставки — окремо, лот за лотом (delete+insert, як tender_items в
+        // основному синку, щоб не плодити дублі при повторній обробці) —
+        // лише для лотів, які реально записали вище.
+        const upsertedIds = new Set(rowsToUpsert.map((r) => r.id));
+        for (const raw of items) {
+          if (!upsertedIds.has(raw._id)) continue;
+          const bids = mapBids(raw);
+          if (bids.length === 0) continue;
+          await supabase.from("sale_lot_bids").delete().eq("lot_id", raw._id);
+          await supabase.from("sale_lot_bids").insert(bids);
+        }
       }
     }
 

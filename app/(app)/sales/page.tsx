@@ -47,6 +47,19 @@ function formatMoney(amount: number | null, currency: string | null) {
   return new Intl.NumberFormat("uk-UA").format(amount) + " " + (currency ?? "UAH");
 }
 
+// Реальні значення статусу в базі — з підкресленням, не крапкою
+// (active_tendering, не active.tendering — перевірено 2026-09-18).
+const STATUS_LABELS: Record<string, string> = {
+  active: "Активний",
+  active_tendering: "Приймаються заявки",
+  active_qualification: "Кваліфікація",
+  active_awarded: "Очікує оскарження",
+  active_auction: "Аукціон",
+  complete: "Завершено",
+  cancelled: "Скасовано",
+  unsuccessful: "Не відбувся",
+};
+
 export default function SalesPage() {
   const [lots, setLots] = useState<SaleLot[]>([]);
   const [total, setTotal] = useState(0);
@@ -275,13 +288,22 @@ export default function SalesPage() {
       ) : lots.length === 0 ? (
         <div style={{ color: MUTED, padding: "40px 0" }}>Нічого не знайдено за цими фільтрами.</div>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 14 }}>
+        <div>
           {lots.map((lot) => (
             <Link
               key={lot.id}
               href={`/sales/${lot.id}`}
-              className="card-lift"
-              style={{ display: "block", position: "relative", background: GRAY_BG, borderRadius: 14, padding: "18px 20px", color: "#1C1B1A" }}
+              className="row-collapse"
+              style={{
+                display: "grid",
+                gridTemplateColumns: "32px 1fr 180px 160px",
+                gap: 20,
+                padding: "22px 0",
+                alignItems: "center",
+                borderBottom: `1px solid ${LINE}`,
+                color: "#1C1B1A",
+                textDecoration: "none",
+              }}
             >
               <button
                 onClick={(e) => {
@@ -290,13 +312,10 @@ export default function SalesPage() {
                   toggleFavorite(lot.id);
                 }}
                 style={{
-                  position: "absolute",
-                  top: 12,
-                  right: 12,
                   background: "none",
                   border: "none",
                   cursor: "pointer",
-                  fontSize: 17,
+                  fontSize: 18,
                   color: favorites.includes(lot.id) ? "#D4A017" : LINE,
                   padding: 0,
                 }}
@@ -304,14 +323,30 @@ export default function SalesPage() {
               >
                 ★
               </button>
-              <div style={{ fontSize: 11, color: GREEN, fontWeight: 600, marginBottom: 6, textTransform: "uppercase", letterSpacing: 0.3, paddingRight: 20 }}>
-                {methodLabel(lot.selling_method)}
+              <div>
+                <div style={{ fontSize: 11, color: GREEN, fontWeight: 600, marginBottom: 6, textTransform: "uppercase", letterSpacing: 0.3 }}>
+                  {methodLabel(lot.selling_method)}
+                </div>
+                <div style={{ fontWeight: 500, fontSize: 16, marginBottom: 4 }}>
+                  {lot.title.length > 100 ? lot.title.slice(0, 100) + "…" : lot.title}
+                </div>
+                <div style={{ color: MUTED, fontSize: 13 }}>{lot.region ?? "—"} · {lot.seller_name ?? "—"}</div>
               </div>
-              <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 8, lineHeight: 1.4 }}>
-                {lot.title.length > 100 ? lot.title.slice(0, 100) + "…" : lot.title}
+              <div style={{ fontWeight: 500 }}>{formatMoney(lot.value_amount, lot.currency)}</div>
+              <div>
+                <span
+                  style={{
+                    fontSize: 12,
+                    padding: "4px 10px",
+                    borderRadius: 100,
+                    background: GRAY_BG,
+                    color: "#1C1B1A",
+                    fontWeight: 500,
+                  }}
+                >
+                  {(lot.status && STATUS_LABELS[lot.status]) ?? lot.status ?? "—"}
+                </span>
               </div>
-              <div style={{ fontSize: 13, color: GREEN, fontWeight: 600, marginBottom: 4 }}>{formatMoney(lot.value_amount, lot.currency)}</div>
-              <div style={{ fontSize: 12, color: MUTED }}>{lot.region ?? "—"} · {lot.seller_name ?? "—"}</div>
             </Link>
           ))}
         </div>

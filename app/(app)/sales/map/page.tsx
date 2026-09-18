@@ -82,6 +82,21 @@ function loadSavedFilters(): Set<CategoryKey> {
   return new Set(ALL_CATEGORY_KEYS);
 }
 
+// "Лише дійсні" — за замовчуванням УВІМКНЕНО (за проханням користувача
+// 2026-09-18: "щоб людина не передивлялась старі вже зіграні лоти"), тому
+// дефолт саме true, а не false, як у категорій легенди вище.
+const MAP_ACTIVE_ONLY_KEY = "salesMapActiveOnly";
+
+function loadSavedActiveOnly(): boolean {
+  try {
+    const raw = sessionStorage.getItem(MAP_ACTIVE_ONLY_KEY);
+    if (raw !== null) return raw === "true";
+  } catch {
+    // sessionStorage недоступний — дефолт нижче
+  }
+  return true;
+}
+
 type MapLot = {
   id: string;
   title: string;
@@ -92,7 +107,18 @@ type MapLot = {
   locality: string | null;
   lat: number;
   lng: number;
+  status: string | null;
 };
+
+// Переважна більшість архіву Prozorro.Продажі — давно завершені/скасовані/
+// невдалі торги (unsuccessful — 26К+ рядків проти лише сотень дійсних на
+// 2026-09-18), і саме вони спантеличували користувача на карті ("це вже
+// закінчилось у 2019?"). "Дійсний" = статус починається з "active" —
+// торги ще приймають заявки/на кваліфікації/очікують оскарження, а не
+// вже зіграний (complete/cancelled/unsuccessful).
+function isLotActive(status: string | null): boolean {
+  return (status ?? "").startsWith("active");
+}
 
 // Реальних варіантів selling_method значно більше за перші 4 виявлені
 // (legacySmallPrivatization-*, legacyRailwayCargo-*, legacySubsoil-* тощо,
@@ -347,6 +373,7 @@ export default function SalesMapPage() {
   const [totalGeocoded, setTotalGeocoded] = useState(0);
   const [totalLots, setTotalLots] = useState(0);
   const [activeKeys, setActiveKeys] = useState<Set<CategoryKey>>(loadSavedFilters);
+  const [activeOnly, setActiveOnly] = useState<boolean>(loadSavedActiveOnly);
   const [is3D, setIs3D] = useState(true);
   const [currentZoom, setCurrentZoom] = useState(5.3);
 
@@ -381,6 +408,14 @@ export default function SalesMapPage() {
       // ігноруємо
     }
   }, [activeKeys]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(MAP_ACTIVE_ONLY_KEY, String(activeOnly));
+    } catch {
+      // ігноруємо
+    }
+  }, [activeOnly]);
 
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus();
@@ -439,7 +474,7 @@ export default function SalesMapPage() {
       for (let from = 0; from < MAX_LOTS; from += PAGE) {
         const { data, error } = await supabase
           .from("sale_lots")
-          .select("id, title, selling_method, value_amount, currency, region, locality, lat, lng")
+          .select("id, title, selling_method, value_amount, currency, region, locality, lat, lng, status")
           .not("lat", "is", null)
           .not("lng", "is", null)
           .order("id")
@@ -467,22 +502,28 @@ export default function SalesMapPage() {
   }, []);
 
   // Скільки лотів кожної категорії — для легенди (лічильники + чекбокси).
+  // Рахуємо з урахуванням "Лише дійсні", щоб цифри збігались з тим, що
+  // реально видно на карті, а не з повним архівом.
   const categoryCounts = useMemo(() => {
     const counts: Record<CategoryKey, number> = { sale: 0, lease: 0, land_rental: 0, privatization: 0, other: 0 };
-    for (const lot of lots) counts[classify(lot.selling_method).key]++;
+    for (const lot of lots) {
+      if (activeOnly && !isLotActive(lot.status)) continue;
+      counts[classify(lot.selling_method).key]++;
+    }
     return counts;
-  }, [lots]);
+  }, [lots, activeOnly]);
 
   const filteredFeatures = useMemo(
     () =>
       lots
         .filter((lot) => activeKeys.has(classify(lot.selling_method).key))
+        .filter((lot) => !activeOnly || isLotActive(lot.status))
         .map((lot) => ({
           type: "Feature" as const,
           properties: { id: lot.id, color: classify(lot.selling_method).color, category: classify(lot.selling_method).key },
           geometry: { type: "Point" as const, coordinates: [lot.lng, lot.lat] },
         })),
-    [lots, activeKeys]
+    [lots, activeKeys, activeOnly]
   );
 
   // Ініціалізація карти — один раз, щойно з'явились перші лоти.
@@ -916,6 +957,33 @@ export default function SalesMapPage() {
         </div>
         {!legendCollapsed && (
           <>
+            {/* "Лише дійсні" — окремо від категорій, бо це фільтр за статусом,
+                не за типом майна. За замовчуванням УВІМКНЕНО: переважна
+                більшість архіву Prozorro.Продажі — давно зіграні торги
+                (2026-09-18, за проханням користувача — щоб не доводилось
+                щоразу розбиратись, що якийсь лот насправді закрився ще у
+                2019-му). */}
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                fontSize: 13,
+                fontWeight: 600,
+                padding: "4px 0 10px",
+                marginBottom: 8,
+                borderBottom: `1px solid ${LINE}`,
+                cursor: "pointer",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={activeOnly}
+                onChange={() => setActiveOnly((v) => !v)}
+                style={{ accentColor: GREEN }}
+              />
+              ✓ Лише дійсні
+            </label>
             {[...CATEGORIES, { key: "other" as CategoryKey, label: "Інше", color: MUTED, match: () => false }]
               .sort((a, b) => a.label.localeCompare(b.label, "uk"))
               .map((c) => (
