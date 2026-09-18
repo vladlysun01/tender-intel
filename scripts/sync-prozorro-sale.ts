@@ -133,6 +133,19 @@ function mapLot(raw: any) {
   const props = firstItem?.itemProps ?? {};
   const areaM2 = props.totalBuildingArea ?? props.landArea ?? props.totalObjectArea ?? null;
 
+  // Адреса РЕАЛЬНОГО об'єкта (items[0].address) — а не юридична адреса
+  // продавця (sellingEntity.address)! Знайдено 2026-09-18: реальний лот
+  // "Довгострокова оренда... у смт Новомиколаївка Запорізької області"
+  // геокодувався на Хрещатик, 22 у Києві — юридичну адресу продавця
+  // (Укрпошти), бо саме її й брали. items[].address — окреме поле в
+  // Prozorro.Sale саме для розташування самого майна, є майже завжди
+  // (перевірено і на нерухомості, і на металобрухті/залізничних вантажах
+  // — там просто збігається з адресою продавця, а не тому що поля нема).
+  // sellingEntity.address лишається запасним варіантом, якщо в items
+  // адреси раптом нема.
+  const itemAddress = firstItem?.address;
+  const sellerAddress = raw.sellingEntity?.address;
+
   return {
     id: raw._id,
     auction_id: raw.auctionId ?? null,
@@ -144,9 +157,9 @@ function mapLot(raw: any) {
     currency: raw.value?.currency ?? "UAH",
     seller_name: localized(raw.sellingEntity?.identifier?.legalName) ?? localized(raw.sellingEntity?.name),
     seller_edrpou: raw.sellingEntity?.identifier?.id ?? null,
-    region: localized(raw.sellingEntity?.address?.region),
-    locality: localized(raw.sellingEntity?.address?.locality),
-    street_address: localized(raw.sellingEntity?.address?.streetAddress),
+    region: localized(itemAddress?.region) ?? localized(sellerAddress?.region),
+    locality: localized(itemAddress?.locality) ?? localized(sellerAddress?.locality),
+    street_address: localized(itemAddress?.streetAddress) ?? localized(sellerAddress?.streetAddress),
     tender_period_end: raw.tenderPeriod?.endDate ?? null,
     auction_start: raw.auctionPeriod?.startDate ?? null,
     date_published: raw.datePublished ?? null,
