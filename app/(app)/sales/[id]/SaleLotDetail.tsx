@@ -258,6 +258,17 @@ export default function SaleLotDetail({ id }: { id: string }) {
   if (loading) return <div style={{ maxWidth: 800, margin: "0 auto", padding: "60px 32px", color: MUTED }}>Завантаження...</div>;
   if (notFound || !lot) return <div style={{ maxWidth: 800, margin: "0 auto", padding: "60px 32px", color: MUTED }}>Лот не знайдено.</div>;
 
+  // "Завершено" з великою зеленою ціною = value_amount (СТАРТОВА ціна
+  // аукціону) виглядало так, ніби це те, за скільки продали — реально
+  // фінальна ціна перемоги часто в рази вища (учасники торгуються вгору)
+  // і була видна лише глибоко внизу в списку учасників. Знайдено
+  // користувачем 2026-09-18 на реальному прикладі: 38 400 ₴ стартова
+  // проти 301 301 ₴ фінальної. Для завершених лотів з переможцем показуємо
+  // саме фінальну ціну як головну, стартову — дрібним закресленим текстом.
+  const winningBid = bids.find((b) => b.is_winner && b.bid_amount) ?? null;
+  const isHistorical = lot.status === "complete" || lot.status === "cancelled" || lot.status === "unsuccessful";
+  const statusDate = lot.auction_start ?? lot.tender_period_end ?? lot.date_published;
+
   return (
     <div style={{ maxWidth: 800, margin: "0 auto", padding: "40px 32px" }}>
       <div style={{ display: "flex", gap: 16 }}>
@@ -272,13 +283,19 @@ export default function SaleLotDetail({ id }: { id: string }) {
       </div>
       <h1 style={{ fontSize: 26, fontWeight: 500, marginBottom: 16, lineHeight: 1.35 }}>{lot.title}</h1>
 
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 24 }}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 24, alignItems: "center" }}>
         <span style={{ background: GREEN, color: "#fff", padding: "5px 14px", borderRadius: 100, fontSize: 13, fontWeight: 600 }}>
-          {formatMoney(lot.value_amount, lot.currency)}
+          {winningBid ? `Продано за ${formatMoney(winningBid.bid_amount, lot.currency)}` : formatMoney(lot.value_amount, lot.currency)}
         </span>
+        {winningBid && (
+          <span style={{ color: MUTED, fontSize: 12.5, textDecoration: "line-through" }}>
+            Стартова {formatMoney(lot.value_amount, lot.currency)}
+          </span>
+        )}
         {lot.status && (
           <span style={{ background: GRAY_BG, color: MUTED, padding: "5px 14px", borderRadius: 100, fontSize: 13 }}>
             {STATUS_LABELS[lot.status] ?? lot.status}
+            {isHistorical && statusDate && ` · ${new Date(statusDate).toLocaleDateString("uk-UA", { month: "long", year: "numeric" })}`}
           </span>
         )}
         {/lease|rental/i.test(lot.selling_method ?? "") && (
