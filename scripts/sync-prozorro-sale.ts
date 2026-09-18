@@ -32,7 +32,16 @@ import ws from "ws";
 
 const SALE_API_BASE = "https://procedure.prozorro.sale/api/search/procedures";
 const SYNC_MAX_LOTS = process.env.SYNC_MAX_LOTS ? parseInt(process.env.SYNC_MAX_LOTS, 10) : null;
-const OFFSET_KEY = "prozorro_sale_offset";
+// Ліміт саме на кількість СТОРІНОК (запитів), а не записаних рядків —
+// потрібен для точкового бекфілу (2026-09-18, радар переторгів), де
+// переважна більшість сторінок може взагалі нічого не писати (фільтр
+// "лише дійсні/повторні" нижче) і SYNC_MAX_LOTS ніколи не набереться,
+// зате запитів до Prozorro.Sale піде набагато більше, ніж очікувалось.
+const SYNC_MAX_PAGES = process.env.SYNC_MAX_PAGES ? parseInt(process.env.SYNC_MAX_PAGES, 10) : null;
+// Окремий ключ курсора — для точкового бекфілу конкретного проміжку часу
+// (не чіпаючи "prozorro_sale_offset", яким рухається живий крон з 30-хв
+// розкладом; той самий бекфіл-запуск інакше збив би його прогрес назад).
+const OFFSET_KEY = process.env.SYNC_OFFSET_KEY ?? "prozorro_sale_offset";
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -233,7 +242,7 @@ async function main() {
 
   let offset = await getLastOffset();
   let totalProcessed = 0;
-  const MAX_PAGES = SYNC_MAX_LOTS ? Number.POSITIVE_INFINITY : 20;
+  const MAX_PAGES = SYNC_MAX_PAGES ?? (SYNC_MAX_LOTS ? Number.POSITIVE_INFINITY : 20);
 
   for (let page = 0; page < MAX_PAGES; page++) {
     if (SYNC_MAX_LOTS && totalProcessed >= SYNC_MAX_LOTS) break;
@@ -254,16 +263,22 @@ async function main() {
     // давно завершені/скасовані/невдалі торги (unsuccessful — 26К+ рядків
     // проти лише сотні дійсних), і саме вони спантеличували користувача на
     // карті ("це вже закінчилось у 2019?"). Далі в базу заводимо НОВІ
-    // (раніше не бачені) лоти лише якщо вони ще дійсні (status починається
-    // з "active"); ЛОТИ, ЯКІ ВЖЕ Є в нашій базі, апдейтимо завжди — інакше
-    // вже завантажений active-лот, що згодом реально завершиться на
-    // Prozorro.Sale, назавжди застряг би в нас зі старим статусом "active".
+    // (раніше не бачені) лоти лише якщо вони АБО ще дійсні (status починається
+    // з "active"), АБО це вже ПОВТОРНИЙ виставок (attempt_number >= 2) —
+    // такий лот цінний сам собою для радара переторгів незалежно від
+    // фінального статусу (саме факт другої спроби — сигнал), на відміну
+    // від рядового одноразового "не відбувся" першого виставку. ЛОТИ, ЯКІ
+    // ВЖЕ Є в нашій базі, апдейтимо завжди — інакше вже завантажений
+    // active-лот, що згодом реально завершиться на Prozorro.Sale, назавжди
+    // застряг би в нас зі старим статусом "active".
     const { data: existingRows } = await supabase
       .from("sale_lots")
       .select("id")
       .in("id", rows.map((r) => r.id));
     const existingIds = new Set((existingRows ?? []).map((r) => r.id));
-    const rowsToUpsert = rows.filter((r) => existingIds.has(r.id) || (r.status ?? "").startsWith("active"));
+    const rowsToUpsert = rows.filter(
+      (r) => existingIds.has(r.id) || (r.status ?? "").startsWith("active") || (r.attempt_number ?? 0) >= 2
+    );
 
     if (rowsToUpsert.length === 0) {
       // Нічого дійсного в цій сторінці — просто рухаємось далі курсором,
