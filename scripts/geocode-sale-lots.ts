@@ -87,12 +87,34 @@ async function main() {
       .replace(/\bпл\.?\s*/gi, "площа ")
       .replace(/(\d+)[-/]\d+/, "$1")
       .trim() ?? null;
-    const isMajorCity = /^м\.?\s*Київ|^Київ$|^м\.?\s*Запоріжжя|^м\.?\s*Одеса|^м\.?\s*Харків|^м\.?\s*Львів|^м\.?\s*Дніпро/i.test(
-      lot.locality ?? ""
-    );
-    const parts = [streetAddress, lot.locality, isMajorCity ? null : lot.region, "Україна"].filter(Boolean);
+
+    // ДОДАНО 2026-09-18: після переходу на items[].address (реальна
+    // адреса об'єкта, не юрадреса продавця — окремий фікс) успішність
+    // геокодування впала з ~45% до ~3%. Причина — locality в items[]
+    // набагато частіше містить тип населеного пункту як префікс ("смт
+    // Маньківка", "с.Хухра") — Nominatim впевнено знаходить "Маньківка",
+    // але НЕ "смт Маньківка" (перевірено емпірично на реальному
+    // прикладі). Просте прибирання префіксу — велика частина фіксу.
+    const locality = lot.locality
+      ?.replace(/^\s*(смт\.?|с\.|село|селище\s*(міського\s*типу)?|м\.|місто)\s*/i, "")
+      .trim() ?? null;
+
+    const isMajorCity = /^Київ$|^Запоріжжя$|^Одеса$|^Харків$|^Львів$|^Дніпро$/i.test(locality ?? "");
+    const parts = [streetAddress, locality, isMajorCity ? null : lot.region, "Україна"].filter(Boolean);
     const address = parts.join(", ");
-    const coords = await geocode(address);
+    let coords = await geocode(address);
+
+    // Фолбек: якщо повна адреса (з вулицею) не знайшлась — краще
+    // приблизна точка хоча б на рівні населеного пункту, ніж нічого.
+    // Реальні адреси в items[] часто занадто кострубаті для Nominatim
+    // (складені з району+села в одному полі, вбудована назва міста
+    // просто в тексті вулиці тощо) — це не намагаємось розпарсити
+    // повністю, приблизна точка краще за відсутність точки взагалі.
+    if (!coords && locality) {
+      await sleep(1100);
+      const cityParts = [locality, isMajorCity ? null : lot.region, "Україна"].filter(Boolean);
+      coords = await geocode(cityParts.join(", "));
+    }
 
     await supabase
       .from("sale_lots")
