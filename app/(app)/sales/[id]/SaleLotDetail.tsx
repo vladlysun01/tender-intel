@@ -28,6 +28,7 @@ type SaleLot = {
   auction_start: string | null;
   date_published: string | null;
   previous_auction_id: string | null;
+  cadastral_number: string | null;
 };
 
 type Bid = {
@@ -237,6 +238,28 @@ export default function SaleLotDetail({ id }: { id: string }) {
           <div style={{ fontSize: 11.5, color: MUTED, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 3 }}>Розташування</div>
           <div style={{ fontSize: 14 }}>{[lot.region, lot.locality].filter(Boolean).join(", ") || "—"}</div>
           {lot.street_address && <div style={{ fontSize: 12.5, color: MUTED }}>{lot.street_address}</div>}
+          {lot.cadastral_number && (
+            <button
+              onClick={() => navigator.clipboard?.writeText(lot.cadastral_number!)}
+              title="Копіювати кадастровий номер"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                marginTop: 6,
+                padding: "3px 8px",
+                borderRadius: 6,
+                border: `1px solid ${LINE}`,
+                background: "#fff",
+                fontFamily: "monospace",
+                fontSize: 11.5,
+                color: "#1C1B1A",
+                cursor: "pointer",
+              }}
+            >
+              📍 {lot.cadastral_number} ⧉
+            </button>
+          )}
         </div>
         <div>
           <div style={{ fontSize: 11.5, color: MUTED, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 3 }}>Прийом заявок до</div>

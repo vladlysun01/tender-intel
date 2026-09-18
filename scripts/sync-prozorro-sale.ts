@@ -146,6 +146,14 @@ function mapLot(raw: any) {
   const itemAddress = firstItem?.address;
   const sellerAddress = raw.sellingEntity?.address;
 
+  // Кадастровий номер ділянки — САМ номер (текстовий ідентифікатор), не
+  // межі/полігон. Публікує сам Prozorro.Продажі як звичайне поле лота
+  // (items[].additionalClassifications, scheme "cadastralNumber") — на
+  // відміну від Публічної кадастрової карти (де саме межі), це не
+  // зачіпається воєнними обмеженнями. Є переважно на лотах із землею.
+  const cadastralNumber =
+    firstItem?.additionalClassifications?.find((c: any) => c.scheme === "cadastralNumber")?.id ?? null;
+
   return {
     id: raw._id,
     auction_id: raw.auctionId ?? null,
@@ -167,6 +175,7 @@ function mapLot(raw: any) {
     area_m2: areaM2,
     item_type: props.itemPropsType ?? null,
     previous_auction_id: raw.previousAuctionId ?? null,
+    cadastral_number: cadastralNumber,
   };
 }
 
