@@ -60,14 +60,39 @@ const STATUS_LABELS: Record<string, string> = {
   unsuccessful: "Не відбувся",
 };
 
+// Фільтри списку зберігаються в sessionStorage — та сама ідея, що й на
+// карті аукціонів (2026-09-18, за проханням користувача): перехід на
+// деталі лота й повернення назад не повинні скидати вже вибрані пошук/
+// регіон/тип/сторінку до дефолтних значень.
+type SavedListFilters = { search: string; region: string; method: string; page: number };
+const LIST_FILTERS_KEY = "salesListFilters";
+
+function loadSavedListFilters(): SavedListFilters {
+  try {
+    const raw = sessionStorage.getItem(LIST_FILTERS_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      return {
+        search: typeof p.search === "string" ? p.search : "",
+        region: typeof p.region === "string" ? p.region : "",
+        method: typeof p.method === "string" ? p.method : "",
+        page: typeof p.page === "number" ? p.page : 0,
+      };
+    }
+  } catch {
+    // sessionStorage недоступний — просто дефолтні порожні фільтри
+  }
+  return { search: "", region: "", method: "", page: 0 };
+}
+
 export default function SalesPage() {
   const [lots, setLots] = useState<SaleLot[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState<number>(() => loadSavedListFilters().page);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [region, setRegion] = useState("");
-  const [method, setMethod] = useState("");
+  const [search, setSearch] = useState<string>(() => loadSavedListFilters().search);
+  const [region, setRegion] = useState<string>(() => loadSavedListFilters().region);
+  const [method, setMethod] = useState<string>(() => loadSavedListFilters().method);
   const [regions, setRegions] = useState<string[]>([]);
   // Групуємо за людською назвою (methodLabel), а не показуємо 14 сирих
   // варіантів selling_method як окремі пункти — раніше випадаючий список
@@ -108,6 +133,14 @@ export default function SalesPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(LIST_FILTERS_KEY, JSON.stringify({ search, region, method, page }));
+    } catch {
+      // ігноруємо
+    }
+  }, [search, region, method, page]);
 
   useEffect(() => {
     supabase
@@ -241,46 +274,6 @@ export default function SalesPage() {
         </select>
       </div>
 
-      {/* Підписка на алерти за поточними фільтрами — той самий патерн, що й на /dashboard */}
-      <div
-        style={{
-          background: GRAY_BG,
-          borderRadius: 12,
-          padding: "24px 28px",
-          marginBottom: 24,
-          display: "flex",
-          alignItems: "center",
-          gap: 16,
-          flexWrap: "wrap",
-        }}
-      >
-        <div style={{ fontSize: 14 }}>Отримувати листом нові лоти за цими фільтрами:</div>
-        <input
-          type="email"
-          placeholder="твій email"
-          value={subEmail}
-          onChange={(e) => setSubEmail(e.target.value)}
-          style={{ flex: 1, minWidth: 220, padding: "10px 14px", borderRadius: 8, border: `1px solid ${LINE}`, fontSize: 14 }}
-        />
-        <select
-          value={subFrequency}
-          onChange={(e) => setSubFrequency(e.target.value as "instant" | "weekly")}
-          style={{ padding: "10px 14px", borderRadius: 8, border: `1px solid ${LINE}`, fontSize: 14 }}
-        >
-          <option value="instant">Миттєво</option>
-          <option value="weekly">Раз на тиждень</option>
-        </select>
-        <button
-          onClick={subscribe}
-          disabled={subStatus === "saving"}
-          style={{ background: GREEN, color: "white", border: "none", padding: "10px 24px", borderRadius: 8, fontWeight: 500, fontSize: 14, cursor: "pointer" }}
-        >
-          {subStatus === "saving" ? "..." : "Підписатись"}
-        </button>
-        {subStatus === "done" && <span style={{ color: GREEN, fontSize: 14 }}>Готово, будемо надсилати!</span>}
-        {subStatus === "error" && <span style={{ color: "#991B1B", fontSize: 14 }}>Перевір email і спробуй ще раз</span>}
-      </div>
-
       <div style={{ color: MUTED, fontSize: 13, marginBottom: 16 }}>Знайдено: {total.toLocaleString("uk-UA")}</div>
 
       {loading ? (
@@ -368,6 +361,88 @@ export default function SalesPage() {
         >
           Далі →
         </button>
+      </div>
+
+      {/* Підписка на email-алерти — внизу сторінки (за проханням користувача
+          2026-09-18: щоб не займала простір і не заважала одразу при вході),
+          той самий розгорнутий блок з поясненням переваг, що й на /dashboard. */}
+      <div
+        style={{
+          background: GRAY_BG,
+          borderRadius: 20,
+          padding: "56px 48px",
+          marginTop: 64,
+          display: "grid",
+          gridTemplateColumns: "1.1fr 1fr",
+          gap: 48,
+          alignItems: "center",
+        }}
+        className="subscribe-footer-grid"
+      >
+        <div>
+          <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+            Email-сповіщення
+          </div>
+          <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(22px, 2.8vw, 30px)", lineHeight: 1.25, marginBottom: 16 }}>
+            Не шукай лоти щодня — хай вони самі приходять на пошту
+          </div>
+          <p style={{ color: MUTED, fontSize: 14.5, lineHeight: 1.7, marginBottom: 24, maxWidth: 480 }}>
+            Один раз налаштуй фільтри вище (регіон, тип аукціону) — і більше не пропустиш жоден новий лот, що їм
+            відповідає, навіть якщо не заходиш у сервіс щодня.
+          </p>
+          <div style={{ display: "grid", gap: 14 }}>
+            {[
+              { icon: "⚡", text: "Миттєво або раз на тиждень підсумком — обираєш ритм сам" },
+              { icon: "🎯", text: "Точно під твої фільтри з цього екрана — жодного зайвого сміття" },
+              { icon: "⏱️", text: "Дізнаєшся першим, поки конкуренти ще гортають список вручну" },
+              { icon: "🔕", text: "Без спаму: лише нові лоти, що реально підходять під критерії" },
+            ].map((b) => (
+              <div key={b.text} style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+                <span style={{ fontSize: 15, lineHeight: 1.5 }}>{b.icon}</span>
+                <span style={{ fontSize: 13.5, color: "#1C1B1A", lineHeight: 1.5 }}>{b.text}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div
+          style={{
+            background: "white",
+            border: `1px solid ${LINE}`,
+            borderRadius: 16,
+            padding: "32px 28px",
+          }}
+        >
+          <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 18 }}>
+            Підписатись за поточними фільтрами
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <input
+              type="email"
+              placeholder="твій email"
+              value={subEmail}
+              onChange={(e) => setSubEmail(e.target.value)}
+              style={{ width: "100%", boxSizing: "border-box", padding: "10px 14px", borderRadius: 8, border: `1px solid ${LINE}`, fontSize: 14 }}
+            />
+            <select
+              value={subFrequency}
+              onChange={(e) => setSubFrequency(e.target.value as "instant" | "weekly")}
+              style={{ width: "100%", boxSizing: "border-box", padding: "10px 14px", borderRadius: 8, border: `1px solid ${LINE}`, fontSize: 14 }}
+            >
+              <option value="instant">Миттєво</option>
+              <option value="weekly">Раз на тиждень</option>
+            </select>
+            <button
+              onClick={subscribe}
+              disabled={subStatus === "saving"}
+              style={{ background: GREEN, color: "white", border: "none", padding: "12px 24px", borderRadius: 8, fontWeight: 500, fontSize: 14, cursor: "pointer" }}
+            >
+              {subStatus === "saving" ? "..." : "Підписатись"}
+            </button>
+            {subStatus === "done" && <span style={{ color: GREEN, fontSize: 13.5 }}>Готово, будемо надсилати!</span>}
+            {subStatus === "error" && <span style={{ color: "#991B1B", fontSize: 13.5 }}>Перевір email і спробуй ще раз</span>}
+          </div>
+        </div>
       </div>
     </div>
   );
