@@ -394,6 +394,67 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* PROZORRO.ПРОДАЖІ — окрема візуальна секція, не просто рядок у
+          переліку фіч: другий продукт всередині TenderIntel, вартий
+          власного "розділу" на лендінгу. Зелений акцентний фон (не сірий,
+          не чорний, як сусідні секції) — щоб читалось як щось нове, а не
+          продовження тендерного блоку. */}
+      <section className="page-pad" style={{ background: "#0F2A1D", color: WHITE, padding: "100px 32px" }}>
+        <div style={{ maxWidth: 1100, margin: "0 auto" }}>
+          <Reveal>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 24, marginBottom: 56 }}>
+              <div>
+                <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN_LIGHT, fontWeight: 500, marginBottom: 20 }}>
+                  Другий продукт усередині TenderIntel
+                </div>
+                <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: "clamp(28px, 4vw, 46px)", lineHeight: 1.2, maxWidth: 620 }}>
+                  Не лише тендери. Ще й держмайно на продаж і в оренду.
+                </div>
+              </div>
+              <a
+                href="/sales/map"
+                className="btn-pop"
+                style={{ background: GREEN, color: WHITE, padding: "14px 28px", borderRadius: 100, fontSize: 14.5, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}
+              >
+                🗺 Відкрити карту →
+              </a>
+            </div>
+            <p style={{ color: "#B9D4C2", fontSize: 16, lineHeight: 1.75, maxWidth: 700, marginBottom: 56, fontWeight: 300 }}>
+              Prozorro.Продажі — окрема від тендерів державна система: приватизація, оренда землі й нерухомості,
+              продаж майна банків-банкрутів і залізничних вантажів. TenderIntel читає й цю систему теж — з тією ж
+              глибиною аналітики, що й для тендерів, включно з AI.
+            </p>
+          </Reveal>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 24 }}>
+            {[
+              { n: "3D-карта аукціонів", d: "Реальні будівлі на карті підсвічуються кольором лота — не список рядків, а візуальний огляд ринку по місту чи регіону." },
+              { n: "Радар переторгів", d: "Лоти, що не продались з першого разу, зі зміною ціни між спробами — реальні приклади вже показують падіння ціни на 80-90%." },
+              { n: "Досьє продавця", d: "Історія лотів кожного держоргану чи банку-ліквідатора за ЄДРПОУ — скільки виставляли, на яку суму." },
+              { n: "Фото й AI по лоту", d: "Реальні фото об'єкта напряму з Prozorro.Продажі, AI-чат і AI-аналіз документів — те саме, що й для тендерів." },
+            ].map((f, i) => (
+              <Reveal key={f.n} delay={i * 60}>
+                <div
+                  className="card-lift"
+                  style={{
+                    background: "rgba(255,255,255,0.06)",
+                    backdropFilter: "blur(20px)",
+                    border: "1px solid rgba(255,255,255,0.12)",
+                    borderRadius: 20,
+                    padding: "28px 24px",
+                    height: "100%",
+                    boxSizing: "border-box",
+                  }}
+                >
+                  <div style={{ fontWeight: 500, fontSize: 16.5, marginBottom: 10 }}>{f.n}</div>
+                  <div style={{ color: "#B9D4C2", fontSize: 13.5, lineHeight: 1.6 }}>{f.d}</div>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* ЧОРНА СЕКЦІЯ — з паралакс-плямами глибини */}
       <section
         className="page-pad"
