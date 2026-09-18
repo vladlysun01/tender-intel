@@ -33,6 +33,15 @@
   padding-bottom: 2px;
 }
 
+/* Блок "Email-сповіщення" внизу списку тендерів — текст переваг зліва,
+   форма підписки справа; на вузькому екрані два стовпчики поруч не
+   влазять, ламаємо в один стовпчик. */
+@media (max-width: 820px) {
+  .subscribe-footer-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 @media (max-width: 640px) {
   .page-pad {
     padding-left: 16px !important;
