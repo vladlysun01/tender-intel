@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { useReveal, useCountUp, useParallax } from "./animHooks";
 import Logo from "./Logo";
@@ -199,6 +199,31 @@ export default function LandingPage() {
       .then(({ count }) => setSaleLotCount(count ?? null));
   }, []);
 
+  // Та сама анімована лінія, що в Nav.tsx (авторизований застосунок) — тут
+  // немає списку пунктів меню поруч з лого, тому за орієнтир береться сам
+  // логотип: лінія закінчується там, де він закінчується.
+  const landingNavRef = useRef<HTMLElement>(null);
+  const landingLogoRef = useRef<HTMLSpanElement>(null);
+  const [landingLineLeft, setLandingLineLeft] = useState(130);
+  const [landingLineIn, setLandingLineIn] = useState(false);
+
+  useEffect(() => {
+    function measure() {
+      if (landingNavRef.current && landingLogoRef.current) {
+        setLandingLineLeft(
+          landingLogoRef.current.getBoundingClientRect().right - landingNavRef.current.getBoundingClientRect().left
+        );
+      }
+    }
+    measure();
+    window.addEventListener("resize", measure);
+    const raf = requestAnimationFrame(() => setLandingLineIn(true));
+    return () => {
+      window.removeEventListener("resize", measure);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
@@ -233,6 +258,10 @@ export default function LandingPage() {
       <style>{`
         .landing-cta { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
         .landing-cta .cta-short { display: none; }
+        .landing-nav-line { transition: transform 1.1s cubic-bezier(0.16, 1, 0.3, 1); }
+        @media (prefers-reduced-motion: reduce) {
+          .landing-nav-line { transition: none; }
+        }
         @media (max-width: 480px) {
           .landing-nav { padding: 14px 20px !important; }
           .landing-cta { padding: 9px 16px !important; font-size: 13px !important; }
@@ -243,6 +272,7 @@ export default function LandingPage() {
 
       {/* NAV — окрема, без посилань всередину застосунку, лише CTA */}
       <nav
+        ref={landingNavRef}
         className="landing-nav"
         style={{
           position: "sticky",
@@ -250,15 +280,31 @@ export default function LandingPage() {
           zIndex: 50,
           background: "rgba(255,255,255,0.85)",
           backdropFilter: "blur(12px)",
-          borderBottom: `1px solid ${LINE}`,
           padding: "20px 32px",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
         }}
       >
-        <span style={{ display: "flex", alignItems: "center" }}>
-          <Logo />
+        {/* Анімована смуга замість суцільного бордера — "виїжджає" справа
+            наліво й закінчується біля логотипу (немає сусіднього списку
+            посилань, як в авторизованому Nav, тому орієнтир — сам лого). */}
+        <div
+          aria-hidden
+          className="landing-nav-line"
+          style={{
+            position: "absolute",
+            left: landingLineLeft,
+            right: 0,
+            bottom: 0,
+            height: 2,
+            background: GREEN,
+            transformOrigin: "right center",
+            transform: landingLineIn ? "scaleX(1)" : "scaleX(0)",
+          }}
+        />
+        <span ref={landingLogoRef} style={{ display: "flex", alignItems: "flex-end", marginBottom: -19, position: "relative", zIndex: 1 }}>
+          <Logo size="nav" />
         </span>
         <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
           <a href="/pricing" style={{ color: INK, fontSize: 14.5, textDecoration: "none" }}>Тарифи</a>
