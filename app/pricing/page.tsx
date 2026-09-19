@@ -108,18 +108,36 @@ export default function PricingPage() {
           </Link>
         </div>
 
-        <div style={{ background: "#0F2A1D", color: WHITE, borderRadius: 24, padding: "36px 32px" }}>
-          <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 22, marginBottom: 4 }}>Enterprise</div>
-          <div style={{ color: "#9FC7AE", fontSize: 14, marginBottom: 20 }}>Для команд і продуктів на наших даних</div>
-          <div style={{ fontSize: 36, fontWeight: 700, marginBottom: 24 }}>3 900 ₴<span style={{ fontSize: 15, color: "#9FC7AE", fontWeight: 400 }}> / міс</span></div>
-          <ul style={{ listStyle: "none", padding: 0, margin: 0, fontSize: 14.5, lineHeight: 2.1, marginBottom: 20 }}>
-            <li><Check />Усе з Pro</li>
-            <li><Check />Команда <b>без обмежень</b> на кількість учасників</li>
-            <li><Check />Повний доступ до API (без окремої оплати)</li>
-            <li><Check />Спільний Bid Pipeline для всієї команди</li>
-            <li><Check />Персональна підтримка й онбординг</li>
-          </ul>
-          <EnterpriseLeadForm />
+        {/* Той самий прийом, що на темних секціях лендінгу (app/page.tsx):
+            чорна основа + градієнт у темно-зелений + м'яка радіальна
+            "пляма" світла в кутку — раніше тут була одна суцільна заливка
+            #0F2A1D, і на тлі чорної Pro-картки поруч це виглядало пласко. */}
+        <div style={{ position: "relative", overflow: "hidden", borderRadius: 24, background: "linear-gradient(160deg, #0A0A0A 0%, #0F2A1D 60%, #123726 100%)", color: WHITE }}>
+          <div
+            aria-hidden
+            style={{
+              position: "absolute",
+              width: 280,
+              height: 280,
+              top: -90,
+              right: -70,
+              background: "radial-gradient(circle, rgba(63,174,122,0.35) 0%, transparent 70%)",
+              pointerEvents: "none",
+            }}
+          />
+          <div style={{ position: "relative", padding: "36px 32px" }}>
+            <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 22, marginBottom: 4 }}>Enterprise</div>
+            <div style={{ color: "#9FC7AE", fontSize: 14, marginBottom: 20 }}>Для команд і продуктів на наших даних</div>
+            <div style={{ fontSize: 36, fontWeight: 700, marginBottom: 24 }}>3 900 ₴<span style={{ fontSize: 15, color: "#9FC7AE", fontWeight: 400 }}> / міс</span></div>
+            <ul style={{ listStyle: "none", padding: 0, margin: 0, fontSize: 14.5, lineHeight: 2.1, marginBottom: 20 }}>
+              <li><Check />Усе з Pro</li>
+              <li><Check />Команда <b>без обмежень</b> на кількість учасників</li>
+              <li><Check />Повний доступ до API (без окремої оплати)</li>
+              <li><Check />Спільний Bid Pipeline для всієї команди</li>
+              <li><Check />Персональна підтримка й онбординг</li>
+            </ul>
+            <EnterpriseLeadForm />
+          </div>
         </div>
       </div>
 
