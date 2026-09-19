@@ -39,6 +39,15 @@ export default function CompaniesPage() {
 
   const [compareMode, setCompareMode] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  // Раніше selectedCompanies бралось фільтром з companies (поточна
+  // сторінка списку) — тому вибрана на сторінці 1 компанія зникала з
+  // порівняння, щойно переходиш на сторінку 2 (companies повністю
+  // перезаписується новим запитом, а selected — лише список id, без
+  // самих даних). Знайдено користувачем 2026-09-19: "не можу зрівняти
+  // дві компанії на різних сторінках". Тепер зберігаємо повні обʼєкти
+  // вибраних компаній окремо, незалежно від того, яка сторінка списку
+  // зараз завантажена.
+  const [selectedCompanyMap, setSelectedCompanyMap] = useState<Record<string, Company>>({});
 
   const [page, setPage] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
@@ -86,14 +95,20 @@ export default function CompaniesPage() {
     await ensureDossier(company.id);
   }
 
-  async function toggleSelect(companyId: string) {
-    if (selected.includes(companyId)) {
-      setSelected(selected.filter((id) => id !== companyId));
+  async function toggleSelect(company: Company) {
+    if (selected.includes(company.id)) {
+      setSelected(selected.filter((id) => id !== company.id));
+      setSelectedCompanyMap((prev) => {
+        const next = { ...prev };
+        delete next[company.id];
+        return next;
+      });
       return;
     }
     if (selected.length >= 2) return; // максимум 2 для порівняння
-    setSelected([...selected, companyId]);
-    await ensureDossier(companyId);
+    setSelected([...selected, company.id]);
+    setSelectedCompanyMap((prev) => ({ ...prev, [company.id]: company }));
+    await ensureDossier(company.id);
   }
 
   async function submitWatch(companyId: string) {
@@ -119,7 +134,7 @@ export default function CompaniesPage() {
     setWatchStatus((prev) => ({ ...prev, [companyId]: "done" }));
   }
 
-  const selectedCompanies = companies.filter((c) => selected.includes(c.id));
+  const selectedCompanies = selected.map((id) => selectedCompanyMap[id]).filter(Boolean);
 
   return (
     <div className="page-pad" style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
@@ -132,6 +147,7 @@ export default function CompaniesPage() {
           onClick={() => {
             setCompareMode((v) => !v);
             setSelected([]);
+            setSelectedCompanyMap({});
           }}
           style={{
             background: compareMode ? GREEN : "white",
@@ -225,7 +241,7 @@ export default function CompaniesPage() {
                   <input
                     type="checkbox"
                     checked={selected.includes(c.id)}
-                    onChange={() => toggleSelect(c.id)}
+                    onChange={() => toggleSelect(c)}
                     disabled={!selected.includes(c.id) && selected.length >= 2}
                     style={{ width: 18, height: 18, cursor: "pointer" }}
                   />
