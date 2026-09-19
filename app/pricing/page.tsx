@@ -41,9 +41,8 @@ export default function PricingPage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
       <header style={{ borderBottom: `1px solid ${LINE}`, padding: "20px 5vw" }}>
-        <Link href="/" style={{ display: "flex", alignItems: "center", gap: 10, color: INK, textDecoration: "none", fontWeight: 700, fontSize: 18 }}>
+        <Link href="/" style={{ display: "flex", alignItems: "center", textDecoration: "none" }}>
           <Logo />
-          TenderIntel
         </Link>
       </header>
 

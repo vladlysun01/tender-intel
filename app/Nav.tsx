@@ -85,21 +85,8 @@ export default function Nav({ userEmail }: { userEmail?: string | null }) {
         }
       `}</style>
       <div className="nav-row">
-        <a
-          href="/"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            fontFamily: "'Fraunces', serif",
-            fontWeight: 500,
-            fontSize: 18,
-            color: "#1C1B1A",
-            textDecoration: "none",
-          }}
-        >
+        <a href="/" style={{ display: "flex", alignItems: "center", textDecoration: "none" }}>
           <Logo />
-          TenderIntel
         </a>
 
         <div className={`nav-links ${mobileOpen ? "open" : ""}`}>

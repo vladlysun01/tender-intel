@@ -257,9 +257,8 @@ export default function LandingPage() {
           alignItems: "center",
         }}
       >
-        <span style={{ display: "flex", alignItems: "center", gap: 10, fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 19 }}>
+        <span style={{ display: "flex", alignItems: "center" }}>
           <Logo />
-          TenderIntel
         </span>
         <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
           <a href="/pricing" style={{ color: INK, fontSize: 14.5, textDecoration: "none" }}>Тарифи</a>
