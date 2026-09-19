@@ -31,8 +31,18 @@ export default function AccountPage() {
   const [subscription, setSubscription] = useState<any>(null);
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [savedTenders, setSavedTenders] = useState<any[]>([]);
+  const [savedLots, setSavedLots] = useState<any[]>([]);
   const [drafts, setDrafts] = useState<any[]>([]);
   const [expandedDraft, setExpandedDraft] = useState<string | null>(null);
+  const [aiUsageToday, setAiUsageToday] = useState<number | null>(null);
+  const [alerts, setAlerts] = useState<{
+    tenderAlerts: any[];
+    saleLotAlerts: any[];
+    saleCompanyWatches: any[];
+    companyWatches: any[];
+  } | null>(null);
+  const [alertsLoading, setAlertsLoading] = useState(true);
+  const [removingAlert, setRemovingAlert] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Email/назва компанії/тариф — довідкова інформація, не те, заради чого
@@ -55,7 +65,48 @@ export default function AccountPage() {
 
   useEffect(() => {
     loadAll();
+    loadAlerts();
   }, []);
+
+  // email_subscriptions/sale_lot_subscriptions/sale_watches навмисно без
+  // RLS-читання для клієнта (лише публічний INSERT) — /api/account/alerts
+  // читає їх сервером, звіряючи з РЕАЛЬНИМ email/user_id із сесії.
+  async function loadAlerts() {
+    setAlertsLoading(true);
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) {
+      setAlertsLoading(false);
+      return;
+    }
+    try {
+      const res = await fetch("/api/account/alerts", {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (res.ok) setAlerts(await res.json());
+    } finally {
+      setAlertsLoading(false);
+    }
+  }
+
+  async function removeAlert(table: string, id: string) {
+    setRemovingAlert(id);
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) {
+      setRemovingAlert(null);
+      return;
+    }
+    await fetch("/api/account/alerts", {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ table, id }),
+    });
+    await loadAlerts();
+    setRemovingAlert(null);
+  }
 
   useEffect(() => {
     if (searchParams.get("payment") !== "pending") return;
@@ -116,6 +167,23 @@ export default function AccountPage() {
         .limit(1)
         .maybeSingle();
       setApiKey(key?.key ?? null);
+
+      // Той самий 24-годинний ковзний ліміт, що й lib/aiUsageLimit.ts
+      // (не календарний день) — щоб цифра тут точно збігалась з тим,
+      // коли реально відновиться ліміт.
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const { count: usageCount } = await supabase
+        .from("ai_feature_usage")
+        .select("id", { count: "exact", head: true })
+        .eq("identifier", user.id)
+        .gte("used_at", since);
+      setAiUsageToday(usageCount ?? 0);
+
+      const { data: lots } = await supabase
+        .from("saved_lots")
+        .select("id, lot_id, status, created_at, sale_lots(id, title, value_amount, currency, status, selling_method)")
+        .order("created_at", { ascending: false });
+      setSavedLots(lots ?? []);
     }
 
     const { data: saved } = await supabase
@@ -241,12 +309,60 @@ export default function AccountPage() {
     new Date(subscription.current_period_end) > new Date();
   const hasPaidAccess = isActive || isCancelledGrace;
 
+  // Один список замість чотирьох окремих таблиць — раніше налаштований
+  // алерт узагалі не мав де "жити" в кабінеті, доводилось пам'ятати
+  // фільтри вручну (2026-09-19, аудит /account).
+  const allAlerts = alerts
+    ? [
+        ...alerts.tenderAlerts.map((a: any) => ({
+          id: a.id,
+          table: "email_subscriptions",
+          icon: "📄",
+          text: `Тендери: ${a.category ?? "усі категорії"} · ${a.region ?? "усі регіони"}`,
+          freq: a.frequency,
+        })),
+        ...alerts.saleLotAlerts.map((a: any) => ({
+          id: a.id,
+          table: "sale_lot_subscriptions",
+          icon: "🏛",
+          text: `Продажі: ${a.selling_method ?? "усі типи"} · ${a.region ?? "усі регіони"}`,
+          freq: a.frequency,
+        })),
+        ...alerts.saleCompanyWatches.map((a: any) => ({
+          id: a.id,
+          table: "sale_watches",
+          icon: "🔔",
+          text: `Продавець/учасник: ${a.entity_name ?? a.edrpou}`,
+          freq: a.frequency,
+        })),
+        ...alerts.companyWatches.map((a: any) => ({
+          id: a.id,
+          table: "company_watches",
+          icon: "🏢",
+          text: `Компанія: ${a.companies?.name ?? a.company_id}`,
+          freq: a.frequency,
+        })),
+      ]
+    : [];
+
   return (
     <div className="page-pad" style={{ maxWidth: 900, margin: "0 auto", padding: "60px 32px" }}>
       <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         TenderIntel · особистий кабінет
       </div>
-      <h1 style={{ fontSize: 32, fontWeight: 500, marginBottom: 24 }}>Мій кабінет</h1>
+      <h1 style={{ fontSize: 32, fontWeight: 500, marginBottom: 12 }}>Мій кабінет</h1>
+
+      {/* Лічильник AI-дій — раніше ніде не було видно, ЧОМУ раптом
+          перестав працювати AI-чат/аналіз на безкоштовному тарифі
+          (2026-09-19, аудит /account). Найпряміший тригер апгрейду,
+          тому одразу під заголовком, а не десь глибоко в налаштуваннях. */}
+      {aiUsageToday !== null && (
+        <div style={{ fontSize: 13, color: hasPaidAccess ? GREEN : MUTED, marginBottom: 24 }}>
+          {hasPaidAccess
+            ? `✓ AI-дії необмежені (${TIER_LABELS[subscription?.plan] ?? "Pro"})`
+            : `AI-дій сьогодні: ${aiUsageToday} з 5 безкоштовних${aiUsageToday >= 5 ? " — ліміт вичерпано" : ""}`}
+        </div>
+      )}
 
       {paymentChecking && (
         <div
@@ -341,6 +457,49 @@ export default function AccountPage() {
         )}
       </div>
 
+      {/* Мій конвеєр Продажів — раніше кабінет знав лише про тендери,
+          хоча вся сесія паритету tenders↔sales будувалась саме заради
+          того, щоб Продажі були рівноправним джерелом (2026-09-19). */}
+      <div style={{ marginBottom: 48 }}>
+        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+          📋 Мій конвеєр Продажів {savedLots.length > 0 ? `(${savedLots.length})` : ""}
+        </div>
+        {savedLots.length === 0 ? (
+          <div style={{ color: MUTED, fontSize: 14 }}>
+            Немає лотів у конвеєрі. Натисни ★ біля будь-якого лота на{" "}
+            <Link href="/sales" style={{ color: GREEN }}>сторінці Продажів</Link>, щоб додати.
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            {savedLots.map((s: any) => {
+              const l = s.sale_lots;
+              if (!l) return null;
+              return (
+                <div
+                  key={s.id}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 16,
+                    padding: "14px 0",
+                    borderBottom: `1px solid ${LINE}`,
+                  }}
+                >
+                  <Link href={`/sales/${l.id}`} style={{ color: "#1C1B1A", textDecoration: "none", flex: 1 }}>
+                    <div style={{ fontWeight: 500, fontSize: 15 }}>{l.title}</div>
+                    <div style={{ color: MUTED, fontSize: 13 }}>
+                      {formatMoney(l.value_amount, l.currency)}
+                      {s.status ? ` · ${s.status}` : ""}
+                    </div>
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       {/* AI-чернетки */}
       <div style={{ marginBottom: 48 }}>
         <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
@@ -378,6 +537,56 @@ export default function AccountPage() {
                     {d.draft_content}
                   </div>
                 )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Мої сповіщення — зведено з чотирьох таблиць (тендерні фільтри,
+          фільтри Продажів, стеження за продавцем/учасником, стеження за
+          компанією), раніше ніде не було видно й нема де прибрати. */}
+      <div style={{ marginBottom: 48 }}>
+        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+          🔔 Мої сповіщення {allAlerts.length > 0 ? `(${allAlerts.length})` : ""}
+        </div>
+        {alertsLoading ? (
+          <div style={{ color: MUTED, fontSize: 14 }}>Завантаження...</div>
+        ) : allAlerts.length === 0 ? (
+          <div style={{ color: MUTED, fontSize: 14 }}>
+            Нема активних сповіщень. Налаштуй фільтр-алерт на{" "}
+            <Link href="/dashboard" style={{ color: GREEN }}>тендерах</Link> чи{" "}
+            <Link href="/sales" style={{ color: GREEN }}>Продажах</Link>, щоб отримувати нове на пошту.
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            {allAlerts.map((a) => (
+              <div
+                key={`${a.table}-${a.id}`}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 16,
+                  padding: "12px 0",
+                  borderBottom: `1px solid ${LINE}`,
+                }}
+              >
+                <div style={{ fontSize: 14 }}>
+                  <span style={{ marginRight: 8 }}>{a.icon}</span>
+                  {a.text}
+                  <span style={{ color: MUTED, fontSize: 12 }}>
+                    {" "}
+                    · {a.freq === "weekly" ? "раз на тиждень" : "миттєво"}
+                  </span>
+                </div>
+                <button
+                  onClick={() => removeAlert(a.table, a.id)}
+                  disabled={removingAlert === a.id}
+                  style={{ background: "none", border: "none", color: MUTED, cursor: "pointer", fontSize: 13, flexShrink: 0 }}
+                >
+                  {removingAlert === a.id ? "..." : "Прибрати"}
+                </button>
               </div>
             ))}
           </div>
