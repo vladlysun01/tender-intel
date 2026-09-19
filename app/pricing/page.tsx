@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import EnterpriseLeadForm from "./EnterpriseLeadForm";
-import SiteNav from "../SiteNav";
+import PricingNav from "./PricingNav";
+import PricingCheckoutButton from "./PricingCheckoutButton";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -45,7 +46,7 @@ export default function PricingPage() {
     <div style={{ background: WHITE, color: INK, fontFamily: "'Inter', sans-serif" }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
-      <SiteNav />
+      <PricingNav />
 
       <div style={{ maxWidth: 1100, margin: "0 auto", padding: "80px 32px 40px", textAlign: "center" }}>
         <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
@@ -109,12 +110,7 @@ export default function PricingPage() {
             <li><Check /><b>Необмежений</b> чат з AI — по тендеру чи лоту</li>
             <li><Check />Пріоритетна підтримка</li>
           </ul>
-          <Link
-            href="/account"
-            style={{ display: "block", textAlign: "center", marginTop: 28, padding: "13px", borderRadius: 100, background: GREEN, color: WHITE, textDecoration: "none", fontWeight: 700, fontSize: 14 }}
-          >
-            Перейти на Pro
-          </Link>
+          <PricingCheckoutButton plan="pro" label="Перейти на Pro" />
         </div>
 
         {/* Той самий прийом, що на темних секціях лендінгу (app/page.tsx):
