@@ -19,6 +19,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getTenderDocumentText } from "@/lib/document-text";
 import { checkAndRecordAiUsage, FREE_DAILY_LIMIT } from "@/lib/aiUsageLimit";
+import { callClaude } from "@/lib/anthropic";
 
 const supabaseAdmin = createClient(
   process.env.SUPABASE_URL!,
@@ -100,58 +101,17 @@ ${docText.combinedText}
   "risks_notes": "Потенційні підводні камені чи незвичні умови, на які варто звернути увагу (нестандартні штрафи, дуже стислі строки, незвичні вимоги до забезпечення заявки тощо). Якщо нічого особливого не помічено — 'особливих ризиків не виявлено'."
 }
 
-Пиши українською, стисло і по суті, без води. Не вигадуй те, чого немає в тексті.`;
+Пиши українською, стисло і по суті, без води. Не вигадуй те, чого немає в тексті.
 
-    // ТИМЧАСОВО на Google Gemini (безкоштовний тариф через AI Studio) —
-    // на Anthropic API немає балансу. Коли з'явиться — просто розкоментуй
-    // блок нижче ("ANTHROPIC-ВЕРСІЯ") і закоментуй Gemini-блок замість нього.
-    //
-    // === ANTHROPIC-ВЕРСІЯ (закоментовано, поки немає балансу) ===
-    // const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
-    //   method: "POST",
-    //   headers: {
-    //     "x-api-key": process.env.ANTHROPIC_API_KEY!,
-    //     "anthropic-version": "2023-06-01",
-    //     "Content-Type": "application/json",
-    //   },
-    //   body: JSON.stringify({
-    //     model: "claude-sonnet-4-5",
-    //     max_tokens: 1500,
-    //     messages: [{ role: "user", content: prompt }],
-    //   }),
-    // });
-    // if (!anthropicRes.ok) {
-    //   const body = await anthropicRes.text();
-    //   console.error("Anthropic API помилка:", body);
-    //   return NextResponse.json({ error: "Помилка аналізу через AI" }, { status: 502 });
-    // }
-    // const anthropicData = await anthropicRes.json();
-    // const rawText: string = anthropicData.content?.[0]?.text ?? "{}";
-    // === КІНЕЦЬ ANTHROPIC-ВЕРСІЇ ===
+Відповідай ЛИШЕ JSON-об'єктом, без жодного тексту до чи після, без markdown-обгортки (без \`\`\`json).`;
 
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${process.env.GEMINI_API_KEY}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseMimeType: "application/json", // Gemini сам гарантує валідний JSON, без markdown-обгортки
-            maxOutputTokens: 4000, // було 1500 — замало для тендерів з кількома документами, JSON обривався на середині
-          },
-        }),
-      }
-    );
-
-    if (!geminiRes.ok) {
-      const body = await geminiRes.text();
-      console.error("Gemini API помилка:", body);
+    let rawText: string;
+    try {
+      rawText = await callClaude({ messages: [{ role: "user", content: prompt }], maxTokens: 4000 });
+    } catch (err: any) {
+      console.error("Anthropic API помилка (analyze-documents):", err.message);
       return NextResponse.json({ error: "Помилка аналізу через AI" }, { status: 502 });
     }
-
-    const geminiData = await geminiRes.json();
-    const rawText: string = geminiData.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
 
     let parsed: any;
     try {

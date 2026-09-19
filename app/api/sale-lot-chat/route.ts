@@ -14,6 +14,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSaleLotDocumentText } from "@/lib/document-text";
 import { checkAndRecordAiUsage, FREE_DAILY_LIMIT } from "@/lib/aiUsageLimit";
+import { callClaude } from "@/lib/anthropic";
 
 const supabaseAdmin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
@@ -122,30 +123,21 @@ ${bidsText}
 
 ${docText ? `Текст документів лота:\n${docText.combinedText}` : "(текст документів лота недоступний — документи відсутні чи без текстового шару; відповідай лише на основі полів лота вище)"}`;
 
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${process.env.GEMINI_API_KEY}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [
-            ...recentHistory.map((m: any) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
-            { role: "user", parts: [{ text: message }] },
-          ],
-          generationConfig: { maxOutputTokens: 1000 },
-        }),
-      }
-    );
-
-    if (!geminiRes.ok) {
-      const body = await geminiRes.text();
-      console.error("Gemini API помилка (sale-lot-chat):", body);
+    let reply: string;
+    try {
+      reply = await callClaude({
+        system: systemInstruction,
+        messages: [
+          ...recentHistory.map((m: any) => ({ role: m.role === "assistant" ? ("assistant" as const) : ("user" as const), content: m.content })),
+          { role: "user", content: message },
+        ],
+        maxTokens: 1000,
+      });
+      if (!reply) reply = "Не вдалось згенерувати відповідь.";
+    } catch (err: any) {
+      console.error("Anthropic API помилка (sale-lot-chat):", err.message);
       return NextResponse.json({ error: "Помилка відповіді AI, спробуй ще раз" }, { status: 502 });
     }
-
-    const geminiData = await geminiRes.json();
-    const reply: string = geminiData.candidates?.[0]?.content?.parts?.[0]?.text ?? "Не вдалось згенерувати відповідь.";
 
     const { data: saved, error: saveError } = await supabaseAdmin
       .from("sale_lot_chat_messages")

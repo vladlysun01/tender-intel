@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSaleLotDocumentText } from "@/lib/document-text";
 import { checkAndRecordAiUsage, FREE_DAILY_LIMIT } from "@/lib/aiUsageLimit";
+import { callClaude } from "@/lib/anthropic";
 
 const supabaseAdmin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
@@ -76,28 +77,17 @@ ${docText.combinedText}
   "risks_notes": "Потенційні підводні камені (обтяження, наявність орендарів/боржників, нестандартні штрафи, короткий строк). Якщо нічого не помічено — 'особливих ризиків не виявлено'."
 }
 
-Пиши українською, стисло і по суті. Не вигадуй те, чого немає в тексті.`;
+Пиши українською, стисло і по суті. Не вигадуй те, чого немає в тексті.
 
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${process.env.GEMINI_API_KEY}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json", maxOutputTokens: 3000 },
-        }),
-      }
-    );
+Відповідай ЛИШЕ JSON-об'єктом, без жодного тексту до чи після, без markdown-обгортки (без \`\`\`json).`;
 
-    if (!geminiRes.ok) {
-      const body = await geminiRes.text();
-      console.error("Gemini API помилка (analyze-sale-documents):", body);
+    let rawText: string;
+    try {
+      rawText = await callClaude({ messages: [{ role: "user", content: prompt }], maxTokens: 3000 });
+    } catch (err: any) {
+      console.error("Anthropic API помилка (analyze-sale-documents):", err.message);
       return NextResponse.json({ error: "Помилка аналізу через AI" }, { status: 502 });
     }
-
-    const geminiData = await geminiRes.json();
-    const rawText: string = geminiData.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
 
     let parsed: any;
     try {

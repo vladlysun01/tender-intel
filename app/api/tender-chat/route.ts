@@ -25,6 +25,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getTenderDocumentText } from "@/lib/document-text";
 import { checkAndRecordAiUsage, FREE_DAILY_LIMIT } from "@/lib/aiUsageLimit";
+import { callClaude } from "@/lib/anthropic";
 
 const supabaseAdmin = createClient(
   process.env.SUPABASE_URL!,
@@ -117,33 +118,21 @@ export async function POST(req: NextRequest) {
 
 ${docText ? `Текст документів тендеру:\n${docText.combinedText}` : "(текст документів тендеру недоступний для аналізу — скановані файли без текстового шару або документи відсутні; відповідай лише на основі полів тендеру вище)"}`;
 
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${process.env.GEMINI_API_KEY}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [
-            ...recentHistory.map((m: any) => ({
-              role: m.role === "assistant" ? "model" : "user",
-              parts: [{ text: m.content }],
-            })),
-            { role: "user", parts: [{ text: message }] },
-          ],
-          generationConfig: { maxOutputTokens: 1000 },
-        }),
-      }
-    );
-
-    if (!geminiRes.ok) {
-      const body = await geminiRes.text();
-      console.error("Gemini API помилка (tender-chat):", body);
+    let reply: string;
+    try {
+      reply = await callClaude({
+        system: systemInstruction,
+        messages: [
+          ...recentHistory.map((m: any) => ({ role: m.role === "assistant" ? ("assistant" as const) : ("user" as const), content: m.content })),
+          { role: "user", content: message },
+        ],
+        maxTokens: 1000,
+      });
+      if (!reply) reply = "Не вдалось згенерувати відповідь.";
+    } catch (err: any) {
+      console.error("Anthropic API помилка (tender-chat):", err.message);
       return NextResponse.json({ error: "Помилка відповіді AI, спробуй ще раз" }, { status: 502 });
     }
-
-    const geminiData = await geminiRes.json();
-    const reply: string = geminiData.candidates?.[0]?.content?.parts?.[0]?.text ?? "Не вдалось згенерувати відповідь.";
 
     const { data: saved, error: saveError } = await supabaseAdmin
       .from("tender_chat_messages")

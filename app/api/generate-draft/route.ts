@@ -27,6 +27,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { fetchTenderDetails } from "@/lib/prozorro";
 import { checkAndRecordAiUsage, FREE_DAILY_LIMIT } from "@/lib/aiUsageLimit";
+import { callClaude } from "@/lib/anthropic";
 
 const supabaseAdmin = createClient(
   process.env.SUPABASE_URL!,
@@ -122,49 +123,14 @@ ${documents || "(перелік документів відсутній у да�
 
 Не вигадуй конкретних цін чи строків — став плейсхолдери на кшталт [ВСТАВИТИ СУМУ]. Пиши by-the-book діловою мовою, без зайвої води.`;
 
-    // === ANTHROPIC-ВЕРСІЯ (закоментовано, поки немає балансу) ===
-    // const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
-    //   method: "POST",
-    //   headers: {
-    //     "x-api-key": process.env.ANTHROPIC_API_KEY!,
-    //     "anthropic-version": "2023-06-01",
-    //     "Content-Type": "application/json",
-    //   },
-    //   body: JSON.stringify({
-    //     model: "claude-sonnet-4-5",
-    //     max_tokens: 2000,
-    //     messages: [{ role: "user", content: prompt }],
-    //   }),
-    // });
-    // if (!anthropicRes.ok) {
-    //   const body = await anthropicRes.text();
-    //   console.error("Anthropic API помилка:", body);
-    //   return NextResponse.json({ error: "Помилка генерації через AI" }, { status: 502 });
-    // }
-    // const anthropicData = await anthropicRes.json();
-    // const draftText = anthropicData.content?.[0]?.text ?? "Не вдалось згенерувати текст.";
-    // === КІНЕЦЬ ANTHROPIC-ВЕРСІЇ ===
-
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${process.env.GEMINI_API_KEY}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { maxOutputTokens: 2000 },
-        }),
-      }
-    );
-
-    if (!geminiRes.ok) {
-      const body = await geminiRes.text();
-      console.error("Gemini API помилка:", body);
+    let draftText: string;
+    try {
+      draftText = await callClaude({ messages: [{ role: "user", content: prompt }], maxTokens: 2000 });
+      if (!draftText) draftText = "Не вдалось згенерувати текст.";
+    } catch (err: any) {
+      console.error("Anthropic API помилка (generate-draft):", err.message);
       return NextResponse.json({ error: "Помилка генерації через AI" }, { status: 502 });
     }
-
-    const geminiData = await geminiRes.json();
-    const draftText = geminiData.candidates?.[0]?.content?.parts?.[0]?.text ?? "Не вдалось згенерувати текст.";
 
     // userId вже зрезолвлено вище (там же, де й перевірка ліміту) —
     // не робимо повторний auth.getUser.
