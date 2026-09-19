@@ -29,7 +29,7 @@ export default function Logo({ size = "compact" }: { size?: keyof typeof SIZES }
 
   return (
     <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", lineHeight: 1 }}>
-      <span style={{ display: "inline-flex", alignItems: "center", gap, fontFamily: "'Italiana', serif" }}>
+      <span style={{ display: "inline-flex", alignItems: "center", gap, fontFamily: "'Italiana', serif", textTransform: "uppercase" }}>
         <span style={{ fontSize: markSize, color: INK }}>T</span>
         <span style={{ width: dividerWidth, height: dividerHeight, background: INK, display: "inline-block" }} />
         <span style={{ fontSize: markSize, color: INK }}>I</span>
@@ -42,6 +42,7 @@ export default function Logo({ size = "compact" }: { size?: keyof typeof SIZES }
           letterSpacing: captionSpacing,
           color: INK,
           whiteSpace: "nowrap",
+          textTransform: "uppercase",
         }}
       >
         TENDER INTEL
