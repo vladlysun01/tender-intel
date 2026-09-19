@@ -256,7 +256,11 @@ export default function LandingPage() {
           alignItems: "center",
         }}
       >
-        <span style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 19 }}>TenderIntel</span>
+        <span style={{ display: "flex", alignItems: "center", gap: 10, fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 19 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="" style={{ width: 34, height: 34, borderRadius: 7, objectFit: "cover", flexShrink: 0 }} />
+          TenderIntel
+        </span>
         <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
           <a href="/pricing" style={{ color: INK, fontSize: 14.5, textDecoration: "none" }}>Тарифи</a>
           <a

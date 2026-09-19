@@ -87,6 +87,9 @@ export default function Nav({ userEmail }: { userEmail?: string | null }) {
         <a
           href="/"
           style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
             fontFamily: "'Fraunces', serif",
             fontWeight: 500,
             fontSize: 18,
@@ -94,6 +97,8 @@ export default function Nav({ userEmail }: { userEmail?: string | null }) {
             textDecoration: "none",
           }}
         >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="" style={{ width: 32, height: 32, borderRadius: 7, objectFit: "cover", flexShrink: 0 }} />
           TenderIntel
         </a>
 

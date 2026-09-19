@@ -41,7 +41,8 @@ export default function PricingPage() {
 
       <header style={{ borderBottom: `1px solid ${LINE}`, padding: "20px 5vw" }}>
         <Link href="/" style={{ display: "flex", alignItems: "center", gap: 10, color: INK, textDecoration: "none", fontWeight: 700, fontSize: 18 }}>
-          <span style={{ width: 10, height: 10, borderRadius: "50%", background: GREEN, display: "inline-block" }} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="" style={{ width: 32, height: 32, borderRadius: 7, objectFit: "cover", flexShrink: 0 }} />
           TenderIntel
         </Link>
       </header>
