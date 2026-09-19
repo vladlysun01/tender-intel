@@ -1,13 +1,18 @@
 import type { Metadata } from "next";
 import { createClient } from "@supabase/supabase-js";
+import ws from "ws";
 import EntityDossier from "./EntityDossier";
 
 // Публічна індексована сторінка (як /sales/[id], /tenders/[id]) — свідомо
 // НЕ в disallow-списку robots.ts. Реальний ЄДРПОУ + реальна історія
-// угод — унікальний контент, вартий органічного трафіку (на відміну
-// від /companies/[id] на боці тендерів, де цю можливість свого часу
-// пропустили — тут одразу зробив правильно).
-const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+// угод — унікальний контент, вартий органічного трафіку (/companies/[id]
+// на боці тендерів мав ту саму можливість, але спершу пропущену, — виправлено
+// 2026-09-19).
+// transport: ws — Node <22 (build-time SSG зокрема) не має глобального
+// WebSocket, createClient() інакше кидає синхронну помилку.
+const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+  realtime: { transport: ws as any },
+});
 
 type Dossier = {
   entity_name: string | null;
