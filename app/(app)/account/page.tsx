@@ -32,6 +32,7 @@ export default function AccountPage() {
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [savedTenders, setSavedTenders] = useState<any[]>([]);
   const [savedLots, setSavedLots] = useState<any[]>([]);
+  const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
   const [drafts, setDrafts] = useState<any[]>([]);
   const [expandedDraft, setExpandedDraft] = useState<string | null>(null);
   const [aiUsageToday, setAiUsageToday] = useState<number | null>(null);
@@ -184,6 +185,16 @@ export default function AccountPage() {
         .select("id, lot_id, status, created_at, sale_lots(id, title, value_amount, currency, status, selling_method)")
         .order("created_at", { ascending: false });
       setSavedLots(lots ?? []);
+
+      // Для бухгалтерії/звітності ФОП — хоча б список списань з датою й
+      // сумою, поки нема повноцінних PDF-рахунків (окрема більша задача).
+      const { data: payments } = await supabase
+        .from("payment_events")
+        .select("amount, currency, transaction_status, order_reference, created_at")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(24);
+      setPaymentHistory(payments ?? []);
     }
 
     const { data: saved } = await supabase
@@ -712,6 +723,15 @@ export default function AccountPage() {
                       Ключ видається автоматично протягом хвилини після оплати — онови сторінку.
                     </div>
                   )}
+                  {/* Enterprise платить саме за "команда без обмежень" —
+                      раніше нізвідки було зрозуміти, куди йти запрошувати
+                      колег (посилання було лише в навбарі). */}
+                  <Link
+                    href="/team"
+                    style={{ display: "inline-block", marginTop: 12, color: GREEN, fontSize: 13, fontWeight: 500, textDecoration: "none" }}
+                  >
+                    👥 Запросити команду →
+                  </Link>
                 </div>
               )}
 
@@ -800,6 +820,47 @@ export default function AccountPage() {
                   )}
                 </div>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* Історія платежів — для бухгалтерії/звітності ФОП хоча б дата,
+            сума й статус кожного списання; повноцінні PDF-рахунки —
+            окрема більша задача, поки нема. */}
+        {settingsOpen && paymentHistory.length > 0 && (
+          <div style={{ marginTop: 20 }}>
+            <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
+              Історія платежів
+            </div>
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              {paymentHistory.map((p, i) => (
+                <div
+                  key={i}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 12,
+                    padding: "10px 0",
+                    borderBottom: `1px solid ${LINE}`,
+                    fontSize: 13.5,
+                  }}
+                >
+                  <span style={{ color: MUTED }}>{new Date(p.created_at).toLocaleString("uk-UA")}</span>
+                  <span style={{ fontWeight: 500 }}>{formatMoney(p.amount, p.currency)}</span>
+                  <span
+                    style={{
+                      fontSize: 12,
+                      padding: "3px 10px",
+                      borderRadius: 100,
+                      background: p.transaction_status === "Approved" ? "#EFF9F3" : GRAY_BG,
+                      color: p.transaction_status === "Approved" ? GREEN : MUTED,
+                    }}
+                  >
+                    {p.transaction_status}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         )}
