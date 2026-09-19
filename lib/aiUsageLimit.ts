@@ -1,20 +1,28 @@
 /**
  * lib/aiUsageLimit.ts
  *
- * Ліміт безкоштовних AI-дій на добу — до цього не існував НІДЕ (знайдено
- * автономним аудитом 2026-09-15, див. коментар у міграції
+ * Ліміт AI-дій на добу — до цього не існував НІДЕ (знайдено автономним
+ * аудитом 2026-09-15, див. коментар у міграції
  * 20260915000000_ai_free_tier_limit.sql): generate-draft/analyze-documents
  * були повністю безлімітні для будь-кого, залогіненого чи ні, платного чи
  * ні. Це прибирає єдину реальну причину платити за Pro.
  *
- * Активна Pro-підписка (subscriptions.status = 'active') знімає ліміт
- * повністю. 'cancelled' теж знімає ліміт, АЛЕ лише до current_period_end
- * — самостійне скасування (/api/subscription/cancel) зупиняє МАЙБУТНІ
- * списання, не забирає вже оплачений період, тож Pro має лишатись
- * активним до його кінця. Інакше — FREE_DAILY_LIMIT дій на добу, облік
- * по user_id (залогінений) або по IP (анонімний, "ip:x.x.x.x" — грубий
- * захист, NAT/спільна мережа можуть ділити ліміт, це прийнятно для
- * безкоштовного тарифу).
+ * 2026-09-19 (за проханням користувача, "щоб не було такого що заплатив
+ * за Pro а витратив токенів на Enterprise"): Pro/Enterprise раніше знімали
+ * ліміт ПОВНІСТЮ (жодної стелі) і навіть не логувались у ai_feature_usage —
+ * нуль видимості й нуль захисту від скрипта, що б'є по чужому/зламаному
+ * Pro-акаунту. Тепер платні тарифи теж мають стелю — щедру (жодна реальна
+ * людина органічно її не досягне, див. lib/ai-economics.md), але скінченну
+ * — і завжди логуються з тегом tier, щоб бачити реальне використання.
+ *
+ * Активна Pro-підписка (subscriptions.status = 'active') підіймає ліміт
+ * до PRO_DAILY_LIMIT, Enterprise — до ENTERPRISE_DAILY_LIMIT. 'cancelled'
+ * теж підіймає ліміт, АЛЕ лише до current_period_end — самостійне
+ * скасування (/api/subscription/cancel) зупиняє МАЙБУТНІ списання, не
+ * забирає вже оплачений період. Інакше — FREE_DAILY_LIMIT дій на добу,
+ * облік по user_id (залогінений) або по IP (анонімний, "ip:x.x.x.x" —
+ * грубий захист, NAT/спільна мережа можуть ділити ліміт, це прийнятно
+ * для безкоштовного тарифу).
  *
  * СВІДОМО "fail-open": якщо таблиця ai_feature_usage ще не створена
  * (міграція не виконана) чи запит до неї впав з будь-якої причини — НЕ
@@ -26,10 +34,16 @@ import { NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const FREE_DAILY_LIMIT = 5;
+// Щедро вище за будь-яке реальне органічне використання (див.
+// lib/ai-economics.md — реалістичний "важкий" користувач Pro виходить
+// ~50-80 AI-дій/добу) — це технічний запобіжник проти скрипта/зловживання/
+// зламаного акаунту, а не реальна стеля для платного клієнта.
+export const PRO_DAILY_LIMIT = 300;
+export const ENTERPRISE_DAILY_LIMIT = 600; // вище — Enterprise ділиться командою
 
 export type UsageCheckResult =
   | { allowed: true; isPro: boolean; remaining: number | null }
-  | { allowed: false; isPro: false; remaining: 0 };
+  | { allowed: false; isPro: boolean; remaining: 0 };
 
 function getIdentifier(req: NextRequest, userId: string | null): string {
   if (userId) return userId;
@@ -51,6 +65,9 @@ export async function checkAndRecordAiUsage(
   userId: string | null
 ): Promise<UsageCheckResult> {
   try {
+    let tier: "free" | "pro" | "enterprise" = "free";
+    let limit = FREE_DAILY_LIMIT;
+
     if (userId) {
       // Найсвіжіший рядок, не .eq("status","active").maybeSingle() —
       // checkout/create вставляє новий рядок на кожну спробу оплати
@@ -59,15 +76,18 @@ export async function checkAndRecordAiUsage(
       // кількох збіжних рядках.
       const { data: sub } = await supabaseAdmin
         .from("subscriptions")
-        .select("status, current_period_end")
+        .select("plan, status, current_period_end")
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
-      const isPro =
+      const isPaid =
         sub?.status === "active" ||
         (sub?.status === "cancelled" && !!sub.current_period_end && new Date(sub.current_period_end) > new Date());
-      if (isPro) return { allowed: true, isPro: true, remaining: null };
+      if (isPaid) {
+        tier = sub?.plan === "enterprise" ? "enterprise" : "pro";
+        limit = tier === "enterprise" ? ENTERPRISE_DAILY_LIMIT : PRO_DAILY_LIMIT;
+      }
     }
 
     const identifier = getIdentifier(req, userId);
@@ -83,15 +103,22 @@ export async function checkAndRecordAiUsage(
       // Таблиця ще не створена (міграція не виконана) чи інша транзиентна
       // помилка — не блокуємо платний функціонал через це.
       console.warn("checkAndRecordAiUsage: не вдалось перевірити ліміт, пропускаю (fail-open):", countError.message);
-      return { allowed: true, isPro: false, remaining: null };
+      return { allowed: true, isPro: tier !== "free", remaining: null };
     }
 
-    if ((count ?? 0) >= FREE_DAILY_LIMIT) {
-      return { allowed: false, isPro: false, remaining: 0 };
+    if ((count ?? 0) >= limit) {
+      if (tier !== "free") {
+        // Це вже не звичайне використання — платний акаунт вибив щедру
+        // технічну стелю. Вартий уваги сигнал (можливий зламаний ключ/
+        // скрипт), тому лишаємо слід у логах Vercel, а не просто тихо
+        // повертаємо 429.
+        console.warn(`checkAndRecordAiUsage: ${tier}-акаунт ${identifier} вибив стелю ${limit}/добу`);
+      }
+      return { allowed: false, isPro: tier !== "free", remaining: 0 };
     }
 
-    await supabaseAdmin.from("ai_feature_usage").insert({ identifier, feature });
-    return { allowed: true, isPro: false, remaining: FREE_DAILY_LIMIT - (count ?? 0) - 1 };
+    await supabaseAdmin.from("ai_feature_usage").insert({ identifier, feature, tier });
+    return { allowed: true, isPro: tier !== "free", remaining: tier === "free" ? limit - (count ?? 0) - 1 : null };
   } catch (err) {
     console.warn("checkAndRecordAiUsage: неочікувана помилка, пропускаю (fail-open):", err);
     return { allowed: true, isPro: false, remaining: null };

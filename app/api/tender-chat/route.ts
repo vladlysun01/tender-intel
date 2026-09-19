@@ -77,7 +77,9 @@ export async function POST(req: NextRequest) {
     if (!usage.allowed) {
       return NextResponse.json(
         {
-          error: `Досягнуто безкоштовний ліміт ${FREE_DAILY_LIMIT} AI-дій на добу. Перейди на Pro для необмеженого доступу.`,
+          error: usage.isPro
+            ? "Досягнуто щоденну технічну стелю AI-дій для цього акаунту. Якщо це реальне використання, а не збій — напиши нам."
+            : `Досягнуто безкоштовний ліміт ${FREE_DAILY_LIMIT} AI-дій на добу. Перейди на Pro для необмеженого доступу.`,
           limitReached: true,
         },
         { status: 429 }

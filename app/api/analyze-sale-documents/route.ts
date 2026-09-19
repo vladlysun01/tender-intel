@@ -41,7 +41,12 @@ export async function POST(req: NextRequest) {
     const usage = await checkAndRecordAiUsage(supabaseAdmin, req, "analyze_documents", userId);
     if (!usage.allowed) {
       return NextResponse.json(
-        { error: `Досягнуто безкоштовний ліміт ${FREE_DAILY_LIMIT} AI-аналізів на добу. Перейди на Pro для необмеженого аналізу.`, limitReached: true },
+        {
+          error: usage.isPro
+            ? "Досягнуто щоденну технічну стелю AI-дій для цього акаунту. Якщо це реальне використання, а не збій — напиши нам."
+            : `Досягнуто безкоштовний ліміт ${FREE_DAILY_LIMIT} AI-аналізів на добу. Перейди на Pro для необмеженого аналізу.`,
+          limitReached: true,
+        },
         { status: 429 }
       );
     }
