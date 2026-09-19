@@ -79,7 +79,11 @@ export async function POST(req: NextRequest) {
     productPrice: [priceInfo.amount],
     productCount: [1],
     clientEmail: user.email ?? undefined,
-    returnUrl: `${SITE_URL}/account?payment=pending`,
+    // WayForPay повертає браузер ЧЕРЕЗ POST, не GET — пряме посилання на
+    // сторінку падало з "Failed to find Server Action" (App Router
+    // трактує будь-який POST на сторінку як виклик Server Action).
+    // /api/checkout/return приймає POST і редіректить на реальну сторінку.
+    returnUrl: `${SITE_URL}/api/checkout/return?to=${encodeURIComponent("/account?payment=pending")}`,
     serviceUrl: `${SITE_URL}/api/webhooks/wayforpay`,
     regularMode: "monthly",
     regularAmount: priceInfo.amount,

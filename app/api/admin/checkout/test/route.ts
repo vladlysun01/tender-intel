@@ -57,7 +57,9 @@ export async function POST(req: NextRequest) {
     productPrice: [TEST_AMOUNT_UAH],
     productCount: [1],
     clientEmail: user.email ?? undefined,
-    returnUrl: `${SITE_URL}/admin?payment_test=done`,
+    // Той самий фікс, що й у checkout/create — WayForPay повертає POST-ом,
+    // пряме посилання на сторінку падало з "Failed to find Server Action".
+    returnUrl: `${SITE_URL}/api/checkout/return?to=${encodeURIComponent("/admin?payment_test=done")}`,
     serviceUrl: `${SITE_URL}/api/webhooks/wayforpay`,
   });
 

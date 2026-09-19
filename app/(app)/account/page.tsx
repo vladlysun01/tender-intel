@@ -14,6 +14,7 @@ const TIER_LABELS: Record<string, string> = {
   basic: "Basic",
   pro: "Pro",
   enterprise: "Enterprise",
+  pro_test: "Pro (тестовий платіж)", // /api/admin/checkout/test — щоб не плутати з реальною Pro
 };
 
 function formatMoney(amount: number | null, currency: string | null) {
