@@ -67,7 +67,7 @@ export default function PricingPage() {
           без обмежень, для тих, хто вже платив би за кілька Pro-місць. */}
       <div style={{ maxWidth: 1140, margin: "0 auto", padding: "20px 32px 80px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 24 }}>
         <div style={{ border: `1px solid ${LINE}`, borderRadius: 24, padding: "36px 32px" }}>
-          <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 22, marginBottom: 4 }}>Basic</div>
+          <div style={{ fontFamily: "'Italiana', serif", fontWeight: 400, fontSize: 27, letterSpacing: 0.4, marginBottom: 6 }}>Basic</div>
           <div style={{ color: MUTED, fontSize: 14, marginBottom: 20 }}>Для будь-кого, хто шукає тендери чи аукціони</div>
           <div style={{ fontSize: 36, fontWeight: 700, marginBottom: 24 }}>0 ₴</div>
           <ul style={{ listStyle: "none", padding: 0, margin: 0, fontSize: 14.5, lineHeight: 2.1 }}>
@@ -90,7 +90,7 @@ export default function PricingPage() {
           <span style={{ position: "absolute", top: -12, left: 32, background: GREEN, color: WHITE, fontSize: 11, fontWeight: 700, padding: "4px 12px", borderRadius: 100, textTransform: "uppercase", letterSpacing: 0.5 }}>
             Найпопулярніший
           </span>
-          <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 22, marginBottom: 4 }}>Pro</div>
+          <div style={{ fontFamily: "'Italiana', serif", fontWeight: 400, fontSize: 27, letterSpacing: 0.4, marginBottom: 6 }}>Pro</div>
           <div style={{ color: "#B9BDB8", fontSize: 14, marginBottom: 20 }}>Для тих, хто регулярно подається на тендери чи аукціони</div>
           <div style={{ fontSize: 36, fontWeight: 700, marginBottom: 24 }}>899 ₴<span style={{ fontSize: 15, color: "#B9BDB8", fontWeight: 400 }}> / міс</span></div>
           <ul style={{ listStyle: "none", padding: 0, margin: 0, fontSize: 14.5, lineHeight: 2.1 }}>
@@ -126,7 +126,7 @@ export default function PricingPage() {
             }}
           />
           <div style={{ position: "relative", padding: "36px 32px" }}>
-            <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 22, marginBottom: 4 }}>Enterprise</div>
+            <div style={{ fontFamily: "'Italiana', serif", fontWeight: 400, fontSize: 27, letterSpacing: 0.4, marginBottom: 6 }}>Enterprise</div>
             <div style={{ color: "#9FC7AE", fontSize: 14, marginBottom: 20 }}>Для команд і продуктів на наших даних</div>
             <div style={{ fontSize: 36, fontWeight: 700, marginBottom: 24 }}>3 900 ₴<span style={{ fontSize: 15, color: "#9FC7AE", fontWeight: 400 }}> / міс</span></div>
             <ul style={{ listStyle: "none", padding: 0, margin: 0, fontSize: 14.5, lineHeight: 2.1, marginBottom: 20 }}>
