@@ -129,7 +129,7 @@ ${documents || "(перелік документів відсутній у да�
       if (!draftText) draftText = "Не вдалось згенерувати текст.";
     } catch (err: any) {
       console.error("Anthropic API помилка (generate-draft):", err.message);
-      return NextResponse.json({ error: "Помилка генерації через AI", debug: err.message }, { status: 502 }); // TODO: прибрати debug перед відправкою реальним юзерам
+      return NextResponse.json({ error: "Помилка генерації через AI" }, { status: 502 });
     }
 
     // userId вже зрезолвлено вище (там же, де й перевірка ліміту) —
