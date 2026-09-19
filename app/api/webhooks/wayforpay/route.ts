@@ -5,24 +5,97 @@
  * кожної спроби списання — і першої, і кожного наступного регулярного
  * платежу за regularMode. ПУБЛІЧНИЙ роут, без сесії користувача — тому
  * підпис перевіряємо обовʼязково, інакше будь-хто міг би самостійно
- * "підтвердити" собі оплату Pro фейковим запитом.
+ * "підтвердити" собі оплату Pro/Enterprise фейковим запитом.
  *
  * Реальні merchantAccount/secretKey підключено (2026-09-09). Кожна
  * спроба списання (перша й кожна регулярна) додатково пишеться в
  * payment_events — окремий журнал для звітності, бо subscriptions
  * зберігає лише ПОТОЧНИЙ статус, а не історію.
+ *
+ * 2026-09-19: для plan="enterprise" перший підтверджений платіж
+ * автоматично видає API-ключ (issueEnterpriseApiKey) — раніше ключі
+ * видавались вручну через SQL Editor після ручного контакту (ROADMAP-05).
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import crypto from "crypto";
 import { verifyCallbackSignature, buildAckResponse, type CallbackPayload } from "@/lib/wayforpay";
 
 const supabaseAdmin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+
+const RESEND_API_KEY = process.env.RESEND_API_KEY;
+const FROM_EMAIL = process.env.OUTREACH_FROM_EMAIL ?? "onboarding@resend.dev";
 
 function addOneMonth(): string {
   const d = new Date();
   d.setMonth(d.getMonth() + 1);
   return d.toISOString();
+}
+
+async function sendEmail(to: string, subject: string, html: string) {
+  if (!RESEND_API_KEY) return;
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: FROM_EMAIL, to, subject, html }),
+  });
+  if (!res.ok) throw new Error((await res.text()) || `Resend помилка ${res.status}`);
+}
+
+/**
+ * Видає ключ лише РАЗ на юзера (ідемпотентно) — WayForPay шле "Approved"
+ * на КОЖЕН регулярний платіж (той самий orderReference щомісяця), тож
+ * без перевірки "чи вже є активний ключ" створювався б новий ключ щомісяця.
+ * Ключ — 32 байти crypto-випадковості в hex (64 символи), з префіксом
+ * "ti_live_" для впізнаваності в логах/підтримці (той самий підхід, що
+ * й у Stripe/подібних — префікс не секретний, просто маркер формату).
+ */
+async function issueEnterpriseApiKeyIfNeeded(userId: string, email: string | null) {
+  const { data: existing } = await supabaseAdmin
+    .from("api_keys")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("tier", "enterprise")
+    .eq("is_active", true)
+    .maybeSingle();
+  if (existing) return; // вже видано раніше — нічого не робимо
+
+  const { data: profile } = await supabaseAdmin
+    .from("user_profiles")
+    .select("company_name")
+    .eq("id", userId)
+    .maybeSingle();
+  const clientName = profile?.company_name || email || `enterprise-${userId.slice(0, 8)}`;
+
+  const key = `ti_live_${crypto.randomBytes(32).toString("hex")}`;
+  const { error } = await supabaseAdmin.from("api_keys").insert({
+    key,
+    client_name: clientName,
+    tier: "enterprise",
+    is_active: true,
+    user_id: userId,
+  });
+  if (error) {
+    console.error("wayforpay webhook: не вдалось створити Enterprise API-ключ:", error);
+    return;
+  }
+
+  if (email) {
+    try {
+      await sendEmail(
+        email,
+        "Твій Enterprise API-ключ на TenderIntel",
+        `<p>Дякуємо за оформлення TenderIntel Enterprise! Ось твій API-ключ для повного доступу до /api/v1/*:</p>
+        <p style="font-family:monospace;background:#F3F3F1;padding:12px 16px;border-radius:8px;word-break:break-all;">${key}</p>
+        <p>Ключ також завжди доступний у твоєму кабінеті: <a href="https://tender-intel-blue.vercel.app/account">tender-intel-blue.vercel.app/account</a>.</p>
+        <p>Передавай його в заголовку <code>X-API-Key</code>. Ліміт — 100 000 запитів/добу.</p>`
+      );
+    } catch (err: any) {
+      // Ключ уже в базі й видно в /account — лист не критичний.
+      console.warn("wayforpay webhook: лист з API-ключем не надіслано:", err.message);
+    }
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -40,7 +113,7 @@ export async function POST(req: NextRequest) {
 
   const { data: sub } = await supabaseAdmin
     .from("subscriptions")
-    .select("id, user_id, status")
+    .select("id, user_id, status, plan")
     .eq("wayforpay_order_ref", payload.orderReference)
     .maybeSingle();
 
@@ -77,6 +150,11 @@ export async function POST(req: NextRequest) {
       .from("subscriptions")
       .update({ status: "active", current_period_end: addOneMonth(), updated_at: new Date().toISOString() })
       .eq("id", sub.id);
+
+    if (sub.plan === "enterprise") {
+      const { data: userData } = await supabaseAdmin.auth.admin.getUserById(sub.user_id);
+      await issueEnterpriseApiKeyIfNeeded(sub.user_id, userData?.user?.email ?? null);
+    }
   } else if (["Declined", "Expired", "RefundInProcessing", "Refunded"].includes(payload.transactionStatus)) {
     await supabaseAdmin
       .from("subscriptions")

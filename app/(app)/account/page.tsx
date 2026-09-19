@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 
@@ -21,12 +22,14 @@ function formatMoney(amount: number | null, currency: string | null) {
 }
 
 export default function AccountPage() {
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState("");
   const [companyNameSaved, setCompanyNameSaved] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [subscription, setSubscription] = useState<any>(null);
+  const [apiKey, setApiKey] = useState<string | null>(null);
   const [savedTenders, setSavedTenders] = useState<any[]>([]);
   const [drafts, setDrafts] = useState<any[]>([]);
   const [expandedDraft, setExpandedDraft] = useState<string | null>(null);
@@ -36,18 +39,48 @@ export default function AccountPage() {
   // клієнт заходить у кабінет щодня. Ховаємо за розгортанням, щоб перше, що
   // видно на екрані, було корисне: збережені тендери й AI-чернетки.
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutLoading, setCheckoutLoading] = useState<"pro" | "enterprise" | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
-  const [testCheckoutLoading, setTestCheckoutLoading] = useState(false);
-  const [testCheckoutError, setTestCheckoutError] = useState<string | null>(null);
+  const [cancelLoading, setCancelLoading] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancelConfirming, setCancelConfirming] = useState(false);
+
+  // Повернення з WayForPay (returnUrl = /account?payment=pending) — сам
+  // редірект браузера НЕ несе надійного статусу платежу (джерело правди —
+  // вебхук, який може прийти за кілька секунд ПІСЛЯ редіректу), тож
+  // опитуємо власну підписку кілька разів замість того, щоб довіряти
+  // query-параметрам WayForPay.
+  const [paymentChecking, setPaymentChecking] = useState(false);
+  const pollAttemptsRef = useRef(0);
 
   useEffect(() => {
     loadAll();
   }, []);
 
-  async function loadAll() {
-    setLoading(true);
+  useEffect(() => {
+    if (searchParams.get("payment") !== "pending") return;
+    setPaymentChecking(true);
+    pollAttemptsRef.current = 0;
+    const interval = setInterval(async () => {
+      pollAttemptsRef.current += 1;
+      await loadAll();
+      if (pollAttemptsRef.current >= 10) {
+        clearInterval(interval);
+        setPaymentChecking(false);
+      }
+    }, 3000);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
+  // Зупиняємо опитування одразу, щойно бачимо активну підписку — не чекати
+  // повних 10 спроб, якщо вебхук прилетів швидко.
+  useEffect(() => {
+    if (subscription?.status === "active" && paymentChecking) setPaymentChecking(false);
+  }, [subscription, paymentChecking]);
+
+  async function loadAll() {
+    setLoading((prev) => prev); // не блимаємо "Завантаження" при повторних опитуваннях
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -62,13 +95,27 @@ export default function AccountPage() {
       setCompanyName(profile?.company_name ?? "");
       setCompanyNameSaved(profile?.company_name ?? "");
 
+      // Найсвіжіший рядок — checkout/create вставляє новий запис на КОЖНУ
+      // спробу оплати (включно з невдалими), тож без limit(1) .maybeSingle()
+      // впав би з помилкою, щойно з'явився б другий рядок в історії.
       const { data: sub } = await supabase
         .from("subscriptions")
-        .select("plan, status, current_period_end")
+        .select("id, plan, status, current_period_end, wayforpay_order_ref")
         .eq("user_id", user.id)
         .order("created_at", { ascending: false })
+        .limit(1)
         .maybeSingle();
       setSubscription(sub);
+
+      const { data: key } = await supabase
+        .from("api_keys")
+        .select("key")
+        .eq("user_id", user.id)
+        .eq("is_active", true)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      setApiKey(key?.key ?? null);
     }
 
     const { data: saved } = await supabase
@@ -99,12 +146,12 @@ export default function AccountPage() {
     setSavingProfile(false);
   }
 
-  // Перехід на Pro: бекенд повертає готовий набір полів для форми
-  // WayForPay — сабмітимо приховану форму, браузер сам піде на їхню
+  // Перехід на Pro/Enterprise: бекенд повертає готовий набір полів для
+  // форми WayForPay — сабмітимо приховану форму, браузер сам піде на їхню
   // сторінку оплати (стандартний Purchase-флоу, без їхнього JS-віджета).
-  async function startCheckout() {
+  async function startCheckout(plan: "pro" | "enterprise") {
     setCheckoutError(null);
-    setCheckoutLoading(true);
+    setCheckoutLoading(plan);
     try {
       const {
         data: { session },
@@ -115,7 +162,8 @@ export default function AccountPage() {
       }
       const res = await fetch("/api/checkout/create", {
         method: "POST",
-        headers: { Authorization: `Bearer ${session.access_token}` },
+        headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ plan }),
       });
       const body = await res.json();
       if (res.status !== 200) {
@@ -140,53 +188,36 @@ export default function AccountPage() {
     } catch (err) {
       setCheckoutError("Не вдалось звʼязатись із сервером оплати.");
     } finally {
-      setCheckoutLoading(false);
+      setCheckoutLoading(null);
     }
   }
 
-  // ТИМЧАСОВО (2026-09-12): та сама форма/вебхук, що й реальна Pro-підписка,
-  // але сума 2 ₴ і без regularMode — щоб перевірити живий платіж наскрізно
-  // (3DS → вебхук → payment_events), не витрачаючи 899 ₴ на кожну спробу.
-  // Прибрати цю кнопку й startTestCheckout, коли перевірка завершена.
-  async function startTestCheckout() {
-    setTestCheckoutError(null);
-    setTestCheckoutLoading(true);
+  async function cancelSubscription() {
+    setCancelError(null);
+    setCancelLoading(true);
     try {
       const {
         data: { session },
       } = await supabase.auth.getSession();
       if (!session) {
-        setTestCheckoutError("Спочатку увійди в акаунт.");
+        setCancelError("Спочатку увійди в акаунт.");
         return;
       }
-      const res = await fetch("/api/admin/checkout/test", {
+      const res = await fetch("/api/subscription/cancel", {
         method: "POST",
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       const body = await res.json();
       if (res.status !== 200) {
-        setTestCheckoutError(body.error ?? "Не вдалось почати тестовий платіж.");
+        setCancelError(body.error ?? "Не вдалось скасувати підписку.");
         return;
       }
-      const form = document.createElement("form");
-      form.method = "POST";
-      form.action = body.action;
-      for (const [key, value] of Object.entries(body.fields)) {
-        const values = Array.isArray(value) ? value : [value];
-        for (const v of values) {
-          const input = document.createElement("input");
-          input.type = "hidden";
-          input.name = key;
-          input.value = String(v);
-          form.appendChild(input);
-        }
-      }
-      document.body.appendChild(form);
-      form.submit();
+      setCancelConfirming(false);
+      await loadAll();
     } catch {
-      setTestCheckoutError("Не вдалось звʼязатись із сервером оплати.");
+      setCancelError("Не вдалось звʼязатись із сервером.");
     } finally {
-      setTestCheckoutLoading(false);
+      setCancelLoading(false);
     }
   }
 
@@ -203,12 +234,66 @@ export default function AccountPage() {
     );
   }
 
+  const isActive = subscription?.status === "active";
+  const isCancelledGrace =
+    subscription?.status === "cancelled" &&
+    subscription?.current_period_end &&
+    new Date(subscription.current_period_end) > new Date();
+  const hasPaidAccess = isActive || isCancelledGrace;
+
   return (
     <div className="page-pad" style={{ maxWidth: 900, margin: "0 auto", padding: "60px 32px" }}>
       <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         TenderIntel · особистий кабінет
       </div>
-      <h1 style={{ fontSize: 32, fontWeight: 500, marginBottom: 40 }}>Мій кабінет</h1>
+      <h1 style={{ fontSize: 32, fontWeight: 500, marginBottom: 24 }}>Мій кабінет</h1>
+
+      {paymentChecking && (
+        <div
+          style={{
+            background: "#FFF7E0",
+            border: "1px solid #D8B84A",
+            borderRadius: 10,
+            padding: "14px 18px",
+            marginBottom: 24,
+            fontSize: 14,
+            color: "#6B5300",
+          }}
+        >
+          ⏳ Перевіряємо оплату… Це займає кілька секунд — сторінка оновиться сама, щойно банк підтвердить платіж.
+        </div>
+      )}
+      {!paymentChecking && searchParams.get("payment") === "pending" && !isActive && (
+        <div
+          style={{
+            background: "#FEF2F2",
+            border: "1px solid #FCA5A5",
+            borderRadius: 10,
+            padding: "14px 18px",
+            marginBottom: 24,
+            fontSize: 14,
+            color: "#991B1B",
+          }}
+        >
+          Оплату ще не підтверджено. Якщо гроші списались, а тариф тут не оновився за кілька хвилин — напиши нам, ми
+          перевіримо вручну.
+        </div>
+      )}
+      {!paymentChecking && searchParams.get("payment") === "pending" && isActive && (
+        <div
+          style={{
+            background: "#EFF9F3",
+            border: `1px solid ${GREEN}`,
+            borderRadius: 10,
+            padding: "14px 18px",
+            marginBottom: 24,
+            fontSize: 14,
+            color: GREEN,
+          }}
+        >
+          ✓ Оплату підтверджено, тариф {TIER_LABELS[subscription?.plan] ?? ""} активний.
+        </div>
+      )}
 
       {/* Збережені тендери */}
       <div style={{ marginBottom: 48 }}>
@@ -375,18 +460,101 @@ export default function AccountPage() {
                 {TIER_LABELS[subscription?.plan] ?? "Basic"}
               </div>
               <div style={{ fontSize: 13, color: MUTED, marginBottom: 4 }}>
-                {subscription?.status === "active" ? "Активна підписка" : "Безкоштовний тариф"}
+                {isActive ? "Активна підписка" : isCancelledGrace ? "Скасовано — не поновиться" : "Безкоштовний тариф"}
               </div>
-              {subscription?.current_period_end && (
+              {hasPaidAccess && subscription?.current_period_end && (
                 <div style={{ fontSize: 13, color: MUTED }}>
-                  Діє до {new Date(subscription.current_period_end).toLocaleDateString("uk-UA")}
+                  {isCancelledGrace ? "Доступ діє до " : "Наступне списання "}
+                  {new Date(subscription.current_period_end).toLocaleDateString("uk-UA")}
                 </div>
               )}
-              {(!subscription || subscription.status !== "active") && (
-                <div style={{ marginTop: 12 }}>
+
+              {/* Enterprise API-ключ — видається автоматично вебхуком після
+                  першого підтвердженого платежу, тут лише показуємо. */}
+              {hasPaidAccess && subscription?.plan === "enterprise" && (
+                <div style={{ marginTop: 16, paddingTop: 16, borderTop: `1px solid ${LINE}` }}>
+                  <div style={{ fontSize: 12, color: MUTED, marginBottom: 6 }}>API-ключ</div>
+                  {apiKey ? (
+                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <code
+                        style={{
+                          flex: 1,
+                          background: "white",
+                          border: `1px solid ${LINE}`,
+                          borderRadius: 8,
+                          padding: "8px 10px",
+                          fontSize: 12,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {apiKey}
+                      </code>
+                      <button
+                        onClick={() => navigator.clipboard.writeText(apiKey)}
+                        style={{ background: "white", border: `1px solid ${LINE}`, borderRadius: 8, padding: "8px 12px", fontSize: 12, cursor: "pointer" }}
+                      >
+                        Копіювати
+                      </button>
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 12.5, color: MUTED }}>
+                      Ключ видається автоматично протягом хвилини після оплати — онови сторінку.
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {hasPaidAccess ? (
+                isActive && (
+                  <div style={{ marginTop: 16, paddingTop: 16, borderTop: `1px solid ${LINE}` }}>
+                    {!cancelConfirming ? (
+                      <button
+                        onClick={() => setCancelConfirming(true)}
+                        style={{ background: "none", border: "none", color: "#991B1B", fontSize: 13, cursor: "pointer", padding: 0 }}
+                      >
+                        Скасувати підписку
+                      </button>
+                    ) : (
+                      <div>
+                        <div style={{ fontSize: 13, marginBottom: 10 }}>
+                          Доступ лишиться до кінця оплаченого періоду, далі картку більше не спишуть. Точно скасувати?
+                        </div>
+                        <div style={{ display: "flex", gap: 8 }}>
+                          <button
+                            onClick={cancelSubscription}
+                            disabled={cancelLoading}
+                            style={{
+                              background: "#991B1B",
+                              color: "white",
+                              border: "none",
+                              borderRadius: 8,
+                              padding: "8px 16px",
+                              fontSize: 13,
+                              fontWeight: 500,
+                              cursor: "pointer",
+                            }}
+                          >
+                            {cancelLoading ? "..." : "Так, скасувати"}
+                          </button>
+                          <button
+                            onClick={() => setCancelConfirming(false)}
+                            style={{ background: "white", border: `1px solid ${LINE}`, borderRadius: 8, padding: "8px 16px", fontSize: 13, cursor: "pointer" }}
+                          >
+                            Передумав
+                          </button>
+                        </div>
+                        {cancelError && <div style={{ color: "#991B1B", fontSize: 13, marginTop: 8 }}>{cancelError}</div>}
+                      </div>
+                    )}
+                  </div>
+                )
+              ) : (
+                <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}>
                   <button
-                    onClick={startCheckout}
-                    disabled={checkoutLoading}
+                    onClick={() => startCheckout("pro")}
+                    disabled={checkoutLoading !== null}
                     style={{
                       background: GREEN,
                       color: "white",
@@ -399,35 +567,28 @@ export default function AccountPage() {
                       opacity: checkoutLoading ? 0.6 : 1,
                     }}
                   >
-                    {checkoutLoading ? "Зачекай..." : "Перейти на Pro — 899 ₴/міс"}
+                    {checkoutLoading === "pro" ? "Зачекай..." : "Перейти на Pro — 899 ₴/міс"}
+                  </button>
+                  <button
+                    onClick={() => startCheckout("enterprise")}
+                    disabled={checkoutLoading !== null}
+                    style={{
+                      background: "#0F2A1D",
+                      color: "white",
+                      border: "none",
+                      borderRadius: 8,
+                      padding: "10px 20px",
+                      fontSize: 13,
+                      fontWeight: 500,
+                      cursor: checkoutLoading ? "default" : "pointer",
+                      opacity: checkoutLoading ? 0.6 : 1,
+                    }}
+                  >
+                    {checkoutLoading === "enterprise" ? "Зачекай..." : "Оформити Enterprise — 3 900 ₴/міс"}
                   </button>
                   {checkoutError && (
-                    <div style={{ color: "#991B1B", fontSize: 13, marginTop: 8 }}>{checkoutError}</div>
+                    <div style={{ color: "#991B1B", fontSize: 13 }}>{checkoutError}</div>
                   )}
-
-                  {/* ТИМЧАСОВО, лише для перевірки живого платежу — прибрати після тесту */}
-                  <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px dashed #D8B84A" }}>
-                    <button
-                      onClick={startTestCheckout}
-                      disabled={testCheckoutLoading}
-                      style={{
-                        background: "#FFF7E0",
-                        color: "#8A6D00",
-                        border: "1px solid #D8B84A",
-                        borderRadius: 8,
-                        padding: "8px 16px",
-                        fontSize: 12.5,
-                        fontWeight: 500,
-                        cursor: testCheckoutLoading ? "default" : "pointer",
-                        opacity: testCheckoutLoading ? 0.6 : 1,
-                      }}
-                    >
-                      ⚠️ {testCheckoutLoading ? "Зачекай..." : "ТЕСТ: платіж на 2 ₴ (тимчасово, для перевірки)"}
-                    </button>
-                    {testCheckoutError && (
-                      <div style={{ color: "#991B1B", fontSize: 13, marginTop: 8 }}>{testCheckoutError}</div>
-                    )}
-                  </div>
                 </div>
               )}
             </div>

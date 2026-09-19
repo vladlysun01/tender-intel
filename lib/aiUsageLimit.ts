@@ -8,10 +8,13 @@
  * ні. Це прибирає єдину реальну причину платити за Pro.
  *
  * Активна Pro-підписка (subscriptions.status = 'active') знімає ліміт
- * повністю. Інакше — FREE_DAILY_LIMIT дій на добу, облік по user_id
- * (залогінений) або по IP (анонімний, "ip:x.x.x.x" — грубий захист,
- * NAT/спільна мережа можуть ділити ліміт, це прийнятно для безкоштовного
- * тарифу).
+ * повністю. 'cancelled' теж знімає ліміт, АЛЕ лише до current_period_end
+ * — самостійне скасування (/api/subscription/cancel) зупиняє МАЙБУТНІ
+ * списання, не забирає вже оплачений період, тож Pro має лишатись
+ * активним до його кінця. Інакше — FREE_DAILY_LIMIT дій на добу, облік
+ * по user_id (залогінений) або по IP (анонімний, "ip:x.x.x.x" — грубий
+ * захист, NAT/спільна мережа можуть ділити ліміт, це прийнятно для
+ * безкоштовного тарифу).
  *
  * СВІДОМО "fail-open": якщо таблиця ai_feature_usage ще не створена
  * (міграція не виконана) чи запит до неї впав з будь-якої причини — НЕ
@@ -49,13 +52,22 @@ export async function checkAndRecordAiUsage(
 ): Promise<UsageCheckResult> {
   try {
     if (userId) {
+      // Найсвіжіший рядок, не .eq("status","active").maybeSingle() —
+      // checkout/create вставляє новий рядок на кожну спробу оплати
+      // (включно з невдалими), тож фільтр лише за статусом і без
+      // сортування міг би зловити старий "active" запис або впасти на
+      // кількох збіжних рядках.
       const { data: sub } = await supabaseAdmin
         .from("subscriptions")
-        .select("status")
+        .select("status, current_period_end")
         .eq("user_id", userId)
-        .eq("status", "active")
+        .order("created_at", { ascending: false })
+        .limit(1)
         .maybeSingle();
-      if (sub) return { allowed: true, isPro: true, remaining: null };
+      const isPro =
+        sub?.status === "active" ||
+        (sub?.status === "cancelled" && !!sub.current_period_end && new Date(sub.current_period_end) > new Date());
+      if (isPro) return { allowed: true, isPro: true, remaining: null };
     }
 
     const identifier = getIdentifier(req, userId);

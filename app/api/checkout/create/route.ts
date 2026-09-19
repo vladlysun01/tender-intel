@@ -1,11 +1,12 @@
 /**
  * app/api/checkout/create/route.ts
  *
- * Створює платіжну форму WayForPay для оформлення підписки Pro
- * (899 ₴/міс, регулярне щомісячне списання). Фронтенд (кнопка на
- * /account) викликає це, отримує назад набір полів і сам сабмітить
- * прихований <form method="POST" action="https://secure.wayforpay.com/pay">
- * з цими полями — так само, як задокументовано в офіційному Purchase-флоу.
+ * Створює платіжну форму WayForPay для оформлення підписки — Pro
+ * (899 ₴/міс) або Enterprise (3 900 ₴/міс), обидві регулярні щомісячні
+ * списання. Фронтенд (кнопки на /account) викликає це з {plan}, отримує
+ * назад набір полів і сам сабмітить прихований
+ * <form method="POST" action="https://secure.wayforpay.com/pay"> з цими
+ * полями — так само, як задокументовано в офіційному Purchase-флоу.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -14,7 +15,11 @@ import { buildPurchaseForm, isWayForPayConfigured } from "@/lib/wayforpay";
 
 const supabaseAdmin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
-const PRO_PRICE_UAH = 899;
+const PLAN_PRICES: Record<string, { amount: number; label: string }> = {
+  pro: { amount: 899, label: "TenderIntel Pro — місячна підписка" },
+  enterprise: { amount: 3900, label: "TenderIntel Enterprise — місячна підписка" },
+};
+
 const SITE_URL = process.env.SITE_URL ?? "https://tender-intel-blue.vercel.app";
 
 function formatDateNext(): string {
@@ -44,15 +49,19 @@ export async function POST(req: NextRequest) {
   }
   const user = userData.user;
 
-  // orderReference несе user_id у собі не для логіки (шукаємо по
-  // wayforpay_order_ref у базі), а просто щоб вручну впізнати замовлення
-  // в звітах WayForPay при діагностиці проблем.
-  const orderReference = `pro-${user.id}-${Date.now()}`;
+  const body = await req.json().catch(() => ({}));
+  const plan = body.plan === "enterprise" ? "enterprise" : "pro";
+  const priceInfo = PLAN_PRICES[plan];
+
+  // orderReference несе назву плану й user_id не для логіки (шукаємо по
+  // wayforpay_order_ref у базі), а щоб вручну впізнати замовлення в
+  // звітах WayForPay при діагностиці проблем.
+  const orderReference = `${plan}-${user.id}-${Date.now()}`;
   const orderDate = Math.floor(Date.now() / 1000);
 
   const { error: dbError } = await supabaseAdmin.from("subscriptions").insert({
     user_id: user.id,
-    plan: "pro",
+    plan,
     status: "inactive", // стане "active" тільки після підтвердженого вебхука
     wayforpay_order_ref: orderReference,
   });
@@ -64,16 +73,16 @@ export async function POST(req: NextRequest) {
   const form = buildPurchaseForm({
     orderReference,
     orderDate,
-    amount: PRO_PRICE_UAH,
+    amount: priceInfo.amount,
     currency: "UAH",
-    productName: ["TenderIntel Pro — місячна підписка"],
-    productPrice: [PRO_PRICE_UAH],
+    productName: [priceInfo.label],
+    productPrice: [priceInfo.amount],
     productCount: [1],
     clientEmail: user.email ?? undefined,
     returnUrl: `${SITE_URL}/account?payment=pending`,
     serviceUrl: `${SITE_URL}/api/webhooks/wayforpay`,
     regularMode: "monthly",
-    regularAmount: PRO_PRICE_UAH,
+    regularAmount: priceInfo.amount,
     dateNext: formatDateNext(),
   });
 

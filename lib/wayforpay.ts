@@ -1,21 +1,14 @@
 /**
  * lib/wayforpay.ts
  *
- * Інтеграція з WayForPay (wiki.wayforpay.com) для щомісячної підписки
- * Pro (899 ₴/міс). Написано за офіційною документацією, БЕЗ доступу
- * до реальних merchantAccount/merchantSecretKey — ключі ще не отримані
- * від користувача (магазин у WayForPay щойно створюється).
+ * Інтеграція з WayForPay (wiki.wayforpay.com) для щомісячних підписок
+ * Pro (899 ₴/міс) і Enterprise (3 900 ₴/міс). merchantAccount/
+ * merchantSecretKey підключено й перевірено живим платежем 2026-09-09
+ * (тестовий 2 ₴ платіж в /admin — 3DS → вебхук → payment_events пройшли).
  *
- * ⚠️ НЕ ПЕРЕВІРЕНО НАЖИВО. Коли зʼявляться реальні ключі — обовʼязково
- * зробити один тестовий платіж (можна мінімальною сумою) і звірити:
- * 1) чи форма Purchase взагалі приймається (сигнатура рахується правильно),
- * 2) чи прилітає вебхук на /api/webhooks/wayforpay і чи проходить
- *    перевірка його підпису,
- * 3) чи справді спрацьовує повторне списання через regularMode за місяць
- *    (це швидко не перевірити — лишається довірою до їхньої документації).
- *
- * Якщо будь-що з цього піде не так — спочатку звіряти з живою
- * документацією (вона могла змінитись), а не міняти код навмання.
+ * Скасування регулярних платежів (cancelRegularPayment нижче) — інший
+ * ендпоінт WayForPay з іншим обліковим даним (merchantPassword) і ЩЕ НЕ
+ * підключено (2026-09-19, чекаємо на значення з кабінету WayForPay).
  */
 
 import crypto from "crypto";
@@ -150,4 +143,50 @@ export function buildAckResponse(orderReference: string) {
   const time = Math.floor(Date.now() / 1000);
   const signature = hmacMd5([orderReference, "accept", String(time)].join(";"));
   return { orderReference, status: "accept", time, signature };
+}
+
+// Скасування регулярного (щомісячного) платежу — ОКРЕМИЙ від Purchase
+// "Regular API" WayForPay (https://api.wayforpay.com/regularApi), з
+// ОКРЕМИМ обліковим даним merchantPassword (не merchantSecretKey і не
+// HMAC-підпис, як усе інше в цьому файлі — у цього ендпоінта своя
+// автентифікація за документацією). Значення merchantPassword береться
+// в кабінеті WayForPay (Налаштування магазину) — його ще нема серед
+// підключених ключів на 2026-09-19, EN_V var лишається порожньою, поки
+// користувач не додасть.
+const MERCHANT_PASSWORD = process.env.WAYFORPAY_MERCHANT_PASSWORD;
+
+export function isRegularApiConfigured(): boolean {
+  return !!MERCHANT_ACCOUNT && !!MERCHANT_PASSWORD;
+}
+
+export type CancelRegularResult = { success: true } | { success: false; reason: string };
+
+/**
+ * requestType: "REMOVE" — остаточно припиняє регулярні списання за
+ * orderReference, без можливості відновлення (за документацією). НЕ
+ * викликати "про всяк випадок" — лише коли підтверджено, що користувач
+ * дійсно хоче скасувати, бо відкату немає.
+ */
+export async function cancelRegularPayment(orderReference: string): Promise<CancelRegularResult> {
+  if (!isRegularApiConfigured()) {
+    return { success: false, reason: "WAYFORPAY_MERCHANT_PASSWORD не налаштовано — скасування через API недоступне." };
+  }
+  try {
+    const res = await fetch("https://api.wayforpay.com/regularApi", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        requestType: "REMOVE",
+        merchantAccount: MERCHANT_ACCOUNT,
+        merchantPassword: MERCHANT_PASSWORD,
+        orderReference,
+      }),
+    });
+    const body = await res.json().catch(() => null);
+    // reasonCode 4100 = "Ok" за документацією WayForPay.
+    if (body?.reasonCode === 4100) return { success: true };
+    return { success: false, reason: body?.reason ?? `WayForPay HTTP ${res.status}` };
+  } catch (err: any) {
+    return { success: false, reason: err?.message ?? "Мережева помилка при зверненні до WayForPay" };
+  }
 }
