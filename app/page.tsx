@@ -14,6 +14,10 @@ const GREEN = "#1F7A4D";
 const GREEN_LIGHT = "#3FAE7A";
 const LINE = "#E4E3DF";
 
+// Тінь для світлих карток (на pricing/page.tsx та ж ідея через CARD_SHADOW) —
+// щоб виглядали піднятими над поверхнею секції, а не намальованими плоско.
+const LIGHT_CARD_SHADOW = "0 22px 44px -22px rgba(15,20,18,0.16), 0 6px 14px -8px rgba(15,20,18,0.07)";
+
 const FEATURE_GROUPS: { group: string; items: { n: string; d: string }[] }[] = [
   {
     group: "Знайти",
@@ -629,6 +633,7 @@ export default function LandingPage() {
                   padding: 36,
                   height: "100%",
                   boxSizing: "border-box",
+                  boxShadow: LIGHT_CARD_SHADOW,
                 }}
               >
                 <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 20, marginBottom: 12 }}>Інші дають дані</div>
@@ -648,6 +653,7 @@ export default function LandingPage() {
                   padding: 36,
                   height: "100%",
                   boxSizing: "border-box",
+                  boxShadow: LIGHT_CARD_SHADOW,
                 }}
               >
                 <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 20, marginBottom: 12 }}>Ми готуємо заявку</div>
@@ -689,7 +695,7 @@ export default function LandingPage() {
               <Reveal key={t.tier} delay={i * 60}>
                 <div
                   className="card-lift"
-                  style={{ border: `1px solid ${LINE}`, borderRadius: 20, padding: 32, height: "100%", boxSizing: "border-box" }}
+                  style={{ border: `1px solid ${LINE}`, borderRadius: 20, padding: 32, height: "100%", boxSizing: "border-box", background: WHITE, boxShadow: LIGHT_CARD_SHADOW }}
                 >
                   <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 20, marginBottom: 8 }}>{t.tier}</div>
                   <div style={{ color: GREEN, fontWeight: 600, fontSize: 15, marginBottom: 10 }}>{t.limit}</div>
@@ -706,6 +712,7 @@ export default function LandingPage() {
                 borderRadius: 24,
                 padding: "40px 36px",
                 maxWidth: 640,
+                boxShadow: LIGHT_CARD_SHADOW,
               }}
             >
               {apiStatus === "sent" ? (

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import EnterpriseLeadForm from "./EnterpriseLeadForm";
-import Logo from "../Logo";
+import SiteNav from "../SiteNav";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -45,11 +45,7 @@ export default function PricingPage() {
     <div style={{ background: WHITE, color: INK, fontFamily: "'Inter', sans-serif" }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
-      <header style={{ borderBottom: `1px solid ${LINE}`, padding: "20px 5vw" }}>
-        <Link href="/" style={{ display: "flex", alignItems: "center", textDecoration: "none" }}>
-          <Logo />
-        </Link>
-      </header>
+      <SiteNav />
 
       <div style={{ maxWidth: 1100, margin: "0 auto", padding: "80px 32px 40px", textAlign: "center" }}>
         <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
@@ -124,32 +120,37 @@ export default function PricingPage() {
         {/* Той самий прийом, що на темних секціях лендінгу (app/page.tsx):
             чорна основа + градієнт у темно-зелений + м'яка радіальна
             "пляма" світла в кутку — раніше тут була одна суцільна заливка
-            #0F2A1D, і на тлі чорної Pro-картки поруч це виглядало пласко. */}
-        <div style={{ position: "relative", overflow: "hidden", borderRadius: 24, background: "linear-gradient(160deg, #0A0A0A 0%, #0F2A1D 60%, #123726 100%)", color: WHITE, boxShadow: CARD_SHADOW }}>
-          <div
-            aria-hidden
-            style={{
-              position: "absolute",
-              width: 280,
-              height: 280,
-              top: -90,
-              right: -70,
-              background: "radial-gradient(circle, rgba(63,174,122,0.35) 0%, transparent 70%)",
-              pointerEvents: "none",
-            }}
-          />
-          <div style={{ position: "relative", padding: "36px 32px" }}>
-            <div style={{ fontFamily: "'Italiana', serif", fontWeight: 400, fontSize: 27, letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>Enterprise</div>
-            <div style={{ color: "#9FC7AE", fontSize: 14, marginBottom: 20 }}>Для команд і продуктів на наших даних</div>
-            <div style={{ fontSize: 42, fontWeight: 200, letterSpacing: -0.5, fontVariantNumeric: "tabular-nums", marginBottom: 24 }}>3 900 ₴<span style={{ fontSize: 15, color: "#9FC7AE", fontWeight: 400 }}> / міс</span></div>
-            <ul style={{ listStyle: "none", padding: 0, margin: 0, fontSize: 14.5, lineHeight: 2.1, marginBottom: 20 }}>
-              <li><Check />Усе з Pro</li>
-              <li><Check />Команда <b>без обмежень</b> на кількість учасників</li>
-              <li><Check />Повний доступ до API (без окремої оплати)</li>
-              <li><Check />Спільний Bid Pipeline для всієї команди</li>
-              <li><Check />Персональна підтримка й онбординг</li>
-            </ul>
-            <EnterpriseLeadForm />
+            #0F2A1D, і на тлі чорної Pro-картки поруч це виглядало пласко.
+            Тінь — на ЗОВНІШНЬОМУ шарі: overflow:hidden (потрібен, щоб
+            обрізати "пляму" по заокругленому кутку) обрізає й box-shadow,
+            якщо він на тому самому елементі — тому виносимо в окремий шар. */}
+        <div style={{ position: "relative", borderRadius: 24, boxShadow: CARD_SHADOW }}>
+          <div style={{ position: "relative", overflow: "hidden", borderRadius: 24, background: "linear-gradient(160deg, #0A0A0A 0%, #0F2A1D 60%, #123726 100%)", color: WHITE }}>
+            <div
+              aria-hidden
+              style={{
+                position: "absolute",
+                width: 280,
+                height: 280,
+                top: -90,
+                right: -70,
+                background: "radial-gradient(circle, rgba(63,174,122,0.35) 0%, transparent 70%)",
+                pointerEvents: "none",
+              }}
+            />
+            <div style={{ position: "relative", padding: "36px 32px" }}>
+              <div style={{ fontFamily: "'Italiana', serif", fontWeight: 400, fontSize: 27, letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>Enterprise</div>
+              <div style={{ color: "#9FC7AE", fontSize: 14, marginBottom: 20 }}>Для команд і продуктів на наших даних</div>
+              <div style={{ fontSize: 42, fontWeight: 200, letterSpacing: -0.5, fontVariantNumeric: "tabular-nums", marginBottom: 24 }}>3 900 ₴<span style={{ fontSize: 15, color: "#9FC7AE", fontWeight: 400 }}> / міс</span></div>
+              <ul style={{ listStyle: "none", padding: 0, margin: 0, fontSize: 14.5, lineHeight: 2.1, marginBottom: 20 }}>
+                <li><Check />Усе з Pro</li>
+                <li><Check />Команда <b>без обмежень</b> на кількість учасників</li>
+                <li><Check />Повний доступ до API (без окремої оплати)</li>
+                <li><Check />Спільний Bid Pipeline для всієї команди</li>
+                <li><Check />Персональна підтримка й онбординг</li>
+              </ul>
+              <EnterpriseLeadForm />
+            </div>
           </div>
         </div>
       </div>

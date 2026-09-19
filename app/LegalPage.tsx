@@ -1,8 +1,9 @@
 // Спільна обгортка для публічних інформаційних сторінок (контакти, політика
 // конфіденційності, оферта, повернення коштів) — проста стаття, без логіну.
+import SiteNav from "./SiteNav";
+
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
-const LINE = "#E4E3DF";
 
 export default function LegalPage({
   eyebrow,
@@ -17,25 +18,7 @@ export default function LegalPage({
 }) {
   return (
     <div>
-      <nav
-        style={{
-          borderBottom: `1px solid ${LINE}`,
-          padding: "20px 32px",
-        }}
-      >
-        <a
-          href="/"
-          style={{
-            fontFamily: "'Fraunces', serif",
-            fontWeight: 500,
-            fontSize: 18,
-            color: "#1C1B1A",
-            textDecoration: "none",
-          }}
-        >
-          TenderIntel
-        </a>
-      </nav>
+      <SiteNav />
 
       <div className="page-pad" style={{ maxWidth: 760, margin: "0 auto", padding: "60px 32px 100px" }}>
         <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
