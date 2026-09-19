@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import Logo from "./Logo";
@@ -43,32 +43,65 @@ export default function Nav({ userEmail }: { userEmail?: string | null }) {
     router.replace("/login");
   }
 
+  // Анімована лінія під навбаром: замість суцільного бордера на всю ширину —
+  // смуга, що "виїжджає" справа наліво й закінчується приблизно там, де
+  // починається перший пункт меню ("Тендери"), поруч зі збільшеним лого.
+  // Ліву межу вимірюємо реально (а не хардкодимо px), щоб не розʼїжджалась
+  // при зміні розміру лого/шрифтів.
+  const navRef = useRef<HTMLElement>(null);
+  const linksRef = useRef<HTMLDivElement>(null);
+  const [lineLeft, setLineLeft] = useState(150);
+  const [lineIn, setLineIn] = useState(false);
+
+  useEffect(() => {
+    function measure() {
+      if (navRef.current && linksRef.current) {
+        setLineLeft(linksRef.current.getBoundingClientRect().left - navRef.current.getBoundingClientRect().left);
+      }
+    }
+    measure();
+    window.addEventListener("resize", measure);
+    const raf = requestAnimationFrame(() => setLineIn(true));
+    return () => {
+      window.removeEventListener("resize", measure);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+
   return (
     <nav
+      ref={navRef}
+      className="site-nav"
       style={{
         position: "sticky",
         top: 0,
         zIndex: 50,
         background: "rgba(255,255,255,0.92)",
         backdropFilter: "blur(12px)",
-        borderBottom: `1px solid ${LINE}`,
         padding: "16px 32px",
+        overflow: "visible",
       }}
     >
       {/* 8 пунктів меню + email + вихід не влазять на телефон — на вузьких
           екранах ховаємо посилання й email/"Вийти" за гамбургером у правому
           верхньому кутку, а не даємо їм маячіти зверху поруч з логотипом. */}
       <style>{`
-        .nav-row { display: flex; align-items: center; gap: 32px; }
+        .nav-row { display: flex; align-items: center; gap: 32px; position: relative; }
         .nav-links { display: flex; gap: 22px; flex-wrap: wrap; flex: 1; }
         .nav-toggle { display: none; }
         .nav-user { display: flex; align-items: center; gap: 14px; }
         .nav-logout-mobile { display: none; }
+        .nav-line { transition: transform 1.1s cubic-bezier(0.16, 1, 0.3, 1); }
+        @media (prefers-reduced-motion: reduce) {
+          .nav-line { transition: none; }
+        }
         @media (max-width: 720px) {
           .nav-row { gap: 12px; }
           .nav-links { display: none; }
           .nav-toggle { display: flex; margin-left: auto; }
           .nav-user { display: none; }
+          .nav-line { display: none; }
+          .site-nav { border-bottom: 1px solid ${LINE}; }
           .nav-links.open {
             display: flex; flex-direction: column; gap: 4px;
             position: absolute; left: 0; right: 0; top: 100%;
@@ -84,12 +117,39 @@ export default function Nav({ userEmail }: { userEmail?: string | null }) {
           }
         }
       `}</style>
+      {/* Анімована смуга замість суцільного бордера — "виїжджає" справа
+          наліво й закінчується біля першого пункту меню; лого поруч трохи
+          збільшене й злегка заходить на неї знизу (marginBottom від'ємний). */}
+      <div
+        aria-hidden
+        className="nav-line"
+        style={{
+          position: "absolute",
+          left: lineLeft,
+          right: 0,
+          bottom: 0,
+          height: 2,
+          background: GREEN,
+          transformOrigin: "right center",
+          transform: lineIn ? "scaleX(1)" : "scaleX(0)",
+        }}
+      />
       <div className="nav-row">
-        <a href="/" style={{ display: "flex", alignItems: "center", textDecoration: "none" }}>
-          <Logo />
+        <a
+          href="/"
+          style={{
+            display: "flex",
+            alignItems: "flex-end",
+            textDecoration: "none",
+            marginBottom: -19,
+            position: "relative",
+            zIndex: 1,
+          }}
+        >
+          <Logo size="nav" />
         </a>
 
-        <div className={`nav-links ${mobileOpen ? "open" : ""}`}>
+        <div className={`nav-links ${mobileOpen ? "open" : ""}`} ref={linksRef}>
           {links.map((l) => (
             <a
               key={l.href}

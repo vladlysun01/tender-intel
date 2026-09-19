@@ -15,14 +15,17 @@
 
 const INK = "#1C1B1A";
 
-export default function Logo({ size = "compact" }: { size?: "compact" | "large" }) {
-  const markSize = size === "large" ? 44 : 22;
-  const dividerHeight = size === "large" ? 58 : 29;
-  const dividerWidth = size === "large" ? 2 : 1.5;
-  const gap = size === "large" ? 10 : 5;
-  const captionSize = size === "large" ? 12 : 7.5;
-  const captionSpacing = size === "large" ? 4.5 : 2.5;
-  const captionMarginTop = size === "large" ? 8 : 4;
+// "nav" — трохи більший за compact, з помітнішим підписом: для шапки
+// авторизованого додатку (Nav.tsx), де логотип стоїть сам і має бути
+// впізнаваним поруч із пунктами меню, а не губитись дрібним текстом.
+const SIZES = {
+  compact: { markSize: 22, dividerHeight: 29, dividerWidth: 1.5, gap: 5, captionSize: 7.5, captionSpacing: 2.5, captionMarginTop: 4 },
+  nav: { markSize: 34, dividerHeight: 46, dividerWidth: 1.75, gap: 7, captionSize: 10.5, captionSpacing: 3, captionMarginTop: 5 },
+  large: { markSize: 44, dividerHeight: 58, dividerWidth: 2, gap: 10, captionSize: 12, captionSpacing: 4.5, captionMarginTop: 8 },
+} as const;
+
+export default function Logo({ size = "compact" }: { size?: keyof typeof SIZES }) {
+  const { markSize, dividerHeight, dividerWidth, gap, captionSize, captionSpacing, captionMarginTop } = SIZES[size];
 
   return (
     <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", lineHeight: 1 }}>
