@@ -24,7 +24,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getTenderDocumentText } from "@/lib/document-text";
-import { checkAndRecordAiUsage, FREE_DAILY_LIMIT } from "@/lib/aiUsageLimit";
+import { checkAndRecordAiUsage, FREE_DAILY_LIMIT, updateAiUsageTokens } from "@/lib/aiUsageLimit";
 import { callClaude } from "@/lib/anthropic";
 
 const supabaseAdmin = createClient(
@@ -120,7 +120,7 @@ ${docText ? `Текст документів тендеру:\n${docText.combined
 
     let reply: string;
     try {
-      reply = await callClaude({
+      const result = await callClaude({
         system: systemInstruction,
         messages: [
           ...recentHistory.map((m: any) => ({ role: m.role === "assistant" ? ("assistant" as const) : ("user" as const), content: m.content })),
@@ -128,7 +128,8 @@ ${docText ? `Текст документів тендеру:\n${docText.combined
         ],
         maxTokens: 1000,
       });
-      if (!reply) reply = "Не вдалось згенерувати відповідь.";
+      reply = result.text || "Не вдалось згенерувати відповідь.";
+      await updateAiUsageTokens(supabaseAdmin, usage.usageRowId, result.inputTokens, result.outputTokens);
     } catch (err: any) {
       console.error("Anthropic API помилка (tender-chat):", err.message);
       return NextResponse.json({ error: "Помилка відповіді AI, спробуй ще раз" }, { status: 502 });

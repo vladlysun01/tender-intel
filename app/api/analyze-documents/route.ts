@@ -18,8 +18,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getTenderDocumentText } from "@/lib/document-text";
-import { checkAndRecordAiUsage, FREE_DAILY_LIMIT } from "@/lib/aiUsageLimit";
+import { checkAndRecordAiUsage, FREE_DAILY_LIMIT, updateAiUsageTokens } from "@/lib/aiUsageLimit";
 import { callClaude } from "@/lib/anthropic";
+import { describeTenderStatus } from "@/lib/tender-status-label";
 
 const supabaseAdmin = createClient(
   process.env.SUPABASE_URL!,
@@ -69,7 +70,7 @@ export async function POST(req: NextRequest) {
 
     const { data: tender, error } = await supabaseAdmin
       .from("tenders")
-      .select("title")
+      .select("title, status, deadline")
       .eq("id", tenderId)
       .single();
 
@@ -88,7 +89,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Раніше AI бачив ЛИШЕ текст документів, без статусу/дедлайну тендеру
+    // з нашої бази — тому міг дати "чистий" аналіз вимог для тендеру, який
+    // насправді вже завершився чи де прийом заявок давно закрито (знайдено
+    // користувачем 2026-09-19: "тендер вже пройшов ці всі мєлочі — на них
+    // теж треба звертати увагу"). Тепер явно передаємо статус і дедлайн,
+    // і вимагаємо позначити це в risks_notes, якщо подача вже закрита.
+    const statusInfo = describeTenderStatus(tender.status, tender.deadline);
+
     const prompt = `Ти аналізуєш тендерну документацію українського державного тендеру "${tender.title}" з Prozorro, щоб допомогти компанії зрозуміти, чи варто і як подаватись.
+
+Поточний статус тендеру в системі: ${statusInfo}
 
 Ось витягнутий текст з документів тендеру:
 ${docText.combinedText}
@@ -101,13 +112,17 @@ ${docText.combinedText}
   "risks_notes": "Потенційні підводні камені чи незвичні умови, на які варто звернути увагу (нестандартні штрафи, дуже стислі строки, незвичні вимоги до забезпечення заявки тощо). Якщо нічого особливого не помічено — 'особливих ризиків не виявлено'."
 }
 
+ВАЖЛИВО: якщо зі статусу тендеру видно, що подача пропозицій уже закрита чи дедлайн уже минув — обов'язково зазнач це ПЕРШИМ реченням у risks_notes (наприклад "Подача пропозицій уже закрита (статус: ...) — цей аналіз лише для довідки, а не для підготовки заявки."), перш ніж переходити до інших ризиків з тексту документів.
+
 Пиши українською, стисло і по суті, без води. Не вигадуй те, чого немає в тексті.
 
 Відповідай ЛИШЕ JSON-об'єктом, без жодного тексту до чи після, без markdown-обгортки (без \`\`\`json).`;
 
     let rawText: string;
     try {
-      rawText = await callClaude({ messages: [{ role: "user", content: prompt }], maxTokens: 4000 });
+      const result = await callClaude({ messages: [{ role: "user", content: prompt }], maxTokens: 4000 });
+      rawText = result.text;
+      await updateAiUsageTokens(supabaseAdmin, usage.usageRowId, result.inputTokens, result.outputTokens);
     } catch (err: any) {
       console.error("Anthropic API помилка (analyze-documents):", err.message);
       return NextResponse.json({ error: "Помилка аналізу через AI" }, { status: 502 });

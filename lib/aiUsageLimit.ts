@@ -42,8 +42,31 @@ export const PRO_DAILY_LIMIT = 300;
 export const ENTERPRISE_DAILY_LIMIT = 600; // вище — Enterprise ділиться командою
 
 export type UsageCheckResult =
-  | { allowed: true; isPro: boolean; remaining: number | null }
+  | { allowed: true; isPro: boolean; remaining: number | null; usageRowId: string | null }
   | { allowed: false; isPro: boolean; remaining: 0 };
+
+/**
+ * Дописує реальні токени Anthropic (usage.input_tokens/output_tokens з
+ * callClaude) у вже вставлений checkAndRecordAiUsage рядок — окремим
+ * кроком, бо на момент запису рядка (до виклику AI, щоб рахувати проти
+ * ліміту ще до втрати грошей на генерацію) токенів ще не існує.
+ * Fire-and-forget за задумом викликача: не варто валити відповідь
+ * користувачу через збій запису статистики.
+ */
+export async function updateAiUsageTokens(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabaseAdmin: SupabaseClient<any, any, any>,
+  usageRowId: string | null,
+  inputTokens: number,
+  outputTokens: number
+): Promise<void> {
+  if (!usageRowId) return;
+  try {
+    await supabaseAdmin.from("ai_feature_usage").update({ input_tokens: inputTokens, output_tokens: outputTokens }).eq("id", usageRowId);
+  } catch (err) {
+    console.warn("updateAiUsageTokens: не вдалось записати токени, пропускаю:", err);
+  }
+}
 
 function getIdentifier(req: NextRequest, userId: string | null): string {
   if (userId) return userId;
@@ -103,7 +126,7 @@ export async function checkAndRecordAiUsage(
       // Таблиця ще не створена (міграція не виконана) чи інша транзиентна
       // помилка — не блокуємо платний функціонал через це.
       console.warn("checkAndRecordAiUsage: не вдалось перевірити ліміт, пропускаю (fail-open):", countError.message);
-      return { allowed: true, isPro: tier !== "free", remaining: null };
+      return { allowed: true, isPro: tier !== "free", remaining: null, usageRowId: null };
     }
 
     if ((count ?? 0) >= limit) {
@@ -117,10 +140,15 @@ export async function checkAndRecordAiUsage(
       return { allowed: false, isPro: tier !== "free", remaining: 0 };
     }
 
-    await supabaseAdmin.from("ai_feature_usage").insert({ identifier, feature, tier });
-    return { allowed: true, isPro: tier !== "free", remaining: tier === "free" ? limit - (count ?? 0) - 1 : null };
+    const { data: inserted } = await supabaseAdmin.from("ai_feature_usage").insert({ identifier, feature, tier }).select("id").single();
+    return {
+      allowed: true,
+      isPro: tier !== "free",
+      remaining: tier === "free" ? limit - (count ?? 0) - 1 : null,
+      usageRowId: inserted?.id ?? null,
+    };
   } catch (err) {
     console.warn("checkAndRecordAiUsage: неочікувана помилка, пропускаю (fail-open):", err);
-    return { allowed: true, isPro: false, remaining: null };
+    return { allowed: true, isPro: false, remaining: null, usageRowId: null };
   }
 }

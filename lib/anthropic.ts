@@ -28,11 +28,18 @@ export function isAnthropicConfigured(): boolean {
 
 export type ClaudeMessage = { role: "user" | "assistant"; content: string };
 
+// Повертає й реальні токени з відповіді Anthropic (usage.input_tokens/
+// output_tokens) — раніше просто відкидались, тому в адмінці не було як
+// побачити, скільки реально спалюється на AI (запит користувача
+// 2026-09-19). Виклики нижче за течією записують ці числа в
+// ai_feature_usage через updateAiUsageTokens (lib/aiUsageLimit.ts).
+export type ClaudeResult = { text: string; inputTokens: number; outputTokens: number };
+
 export async function callClaude(params: {
   system?: string;
   messages: ClaudeMessage[];
   maxTokens: number;
-}): Promise<string> {
+}): Promise<ClaudeResult> {
   if (!ANTHROPIC_API_KEY) {
     throw new Error("ANTHROPIC_API_KEY не налаштовано");
   }
@@ -61,5 +68,10 @@ export async function callClaude(params: {
   // форматом Messages API; шукаємо саме text-блок, а не покладаємось на
   // те, що [0] завжди текст (теоретично можуть бути інші типи блоків).
   const textBlock = (data.content ?? []).find((c: any) => c.type === "text");
-  return textBlock?.text ?? data.content?.[0]?.text ?? "";
+  const text = textBlock?.text ?? data.content?.[0]?.text ?? "";
+  return {
+    text,
+    inputTokens: data.usage?.input_tokens ?? 0,
+    outputTokens: data.usage?.output_tokens ?? 0,
+  };
 }

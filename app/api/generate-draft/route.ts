@@ -26,7 +26,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { fetchTenderDetails } from "@/lib/prozorro";
-import { checkAndRecordAiUsage, FREE_DAILY_LIMIT } from "@/lib/aiUsageLimit";
+import { checkAndRecordAiUsage, FREE_DAILY_LIMIT, updateAiUsageTokens } from "@/lib/aiUsageLimit";
 import { callClaude } from "@/lib/anthropic";
 
 const supabaseAdmin = createClient(
@@ -125,8 +125,9 @@ ${documents || "(перелік документів відсутній у да�
 
     let draftText: string;
     try {
-      draftText = await callClaude({ messages: [{ role: "user", content: prompt }], maxTokens: 2000 });
-      if (!draftText) draftText = "Не вдалось згенерувати текст.";
+      const result = await callClaude({ messages: [{ role: "user", content: prompt }], maxTokens: 2000 });
+      draftText = result.text || "Не вдалось згенерувати текст.";
+      await updateAiUsageTokens(supabaseAdmin, usage.usageRowId, result.inputTokens, result.outputTokens);
     } catch (err: any) {
       console.error("Anthropic API помилка (generate-draft):", err.message);
       return NextResponse.json({ error: "Помилка генерації через AI" }, { status: 502 });

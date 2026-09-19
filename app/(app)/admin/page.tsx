@@ -25,6 +25,8 @@ export default function AdminPage() {
   const [denied, setDenied] = useState(false);
   const [stats, setStats] = useState<any>(null);
   const [recentSignups, setRecentSignups] = useState<any[]>([]);
+  const [aiUsage, setAiUsage] = useState<any>(null);
+  const [aiUsageByClient, setAiUsageByClient] = useState<any[]>([]);
   const [testPayLoading, setTestPayLoading] = useState(false);
   const [testPayError, setTestPayError] = useState<string | null>(null);
 
@@ -55,7 +57,15 @@ export default function AdminPage() {
     const body = await res.json();
     setStats(body.stats);
     setRecentSignups(body.recentSignups ?? []);
+    setAiUsage(body.aiUsage);
+    setAiUsageByClient(body.aiUsageByClient ?? []);
     setLoading(false);
+  }
+
+  function formatTokens(n: number): string {
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}М`;
+    if (n >= 1_000) return `${(n / 1_000).toFixed(1)}тис.`;
+    return String(n);
   }
 
   async function startTestPayment() {
@@ -137,6 +147,56 @@ export default function AdminPage() {
         <StatTile label="повідомлень у чаті з AI" value={stats?.chat_messages_count ?? 0} />
         <StatTile label="листів надіслано всього" value={stats?.emails_sent_total ?? 0} />
       </div>
+
+      {/* Раніше не було жодної видимості в реальні витрати на Anthropic —
+          ai_feature_usage логувався лише для rate-limit, ніхто не бачив
+          суму (запит користувача 2026-09-19: "щоб не було такого що
+          заплатив за Pro, а витратив токенів на Enterprise"). Орієнтовна
+          вартість — за поточною ціною Claude Haiku 4.5 (lib/anthropic.ts),
+          не факт з рахунку Anthropic. */}
+      <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+        AI-використання (Anthropic)
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 14, marginBottom: 12 }}>
+        <StatTile label="AI-дій за 24г" value={aiUsage?.actions_today ?? 0} />
+        <StatTile
+          label="токенів за 24г (вх./вих.)"
+          value={`${formatTokens(aiUsage?.input_tokens_today ?? 0)} / ${formatTokens(aiUsage?.output_tokens_today ?? 0)}`}
+        />
+        <StatTile label="орієнтовно $ за 24г" value={`$${(aiUsage?.estimated_cost_today_usd ?? 0).toFixed(3)}`} />
+        <StatTile label="орієнтовно $ всього" value={`$${(aiUsage?.estimated_cost_total_usd ?? 0).toFixed(2)}`} />
+      </div>
+      <div style={{ color: MUTED, fontSize: 12.5, marginBottom: 24 }}>
+        За ціною Claude Haiku 4.5: $1 / $5 за 1М вх./вих. токенів — орієнтир, не факт з рахунку Anthropic.
+      </div>
+      {aiUsageByClient.length > 0 && (
+        <div style={{ marginBottom: 40, overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <thead>
+              <tr style={{ borderBottom: `1px solid ${LINE}`, textAlign: "left", color: MUTED }}>
+                <th style={{ padding: "8px 10px", fontWeight: 500 }}>Клієнт</th>
+                <th style={{ padding: "8px 10px", fontWeight: 500 }}>AI-дій</th>
+                <th style={{ padding: "8px 10px", fontWeight: 500 }}>Токени (вх./вих.)</th>
+                <th style={{ padding: "8px 10px", fontWeight: 500 }}>≈$</th>
+                <th style={{ padding: "8px 10px", fontWeight: 500 }}>Востаннє</th>
+              </tr>
+            </thead>
+            <tbody>
+              {aiUsageByClient.map((c: any, i: number) => (
+                <tr key={i} style={{ borderBottom: `1px solid ${LINE}` }}>
+                  <td style={{ padding: "8px 10px" }}>{c.email ?? c.identifier}</td>
+                  <td style={{ padding: "8px 10px" }}>{c.actions_count}</td>
+                  <td style={{ padding: "8px 10px" }}>
+                    {formatTokens(c.input_tokens)} / {formatTokens(c.output_tokens)}
+                  </td>
+                  <td style={{ padding: "8px 10px" }}>${c.estimated_cost_usd.toFixed(3)}</td>
+                  <td style={{ padding: "8px 10px", color: MUTED }}>{new Date(c.last_used_at).toLocaleString("uk-UA")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         Холодний аутріч (outreach_contacts)

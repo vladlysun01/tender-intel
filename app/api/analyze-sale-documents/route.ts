@@ -10,8 +10,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSaleLotDocumentText } from "@/lib/document-text";
-import { checkAndRecordAiUsage, FREE_DAILY_LIMIT } from "@/lib/aiUsageLimit";
+import { checkAndRecordAiUsage, FREE_DAILY_LIMIT, updateAiUsageTokens } from "@/lib/aiUsageLimit";
 import { callClaude } from "@/lib/anthropic";
+import { describeSaleLotStatus } from "@/lib/tender-status-label";
 
 const supabaseAdmin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
@@ -52,7 +53,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { data: lot, error } = await supabaseAdmin.from("sale_lots").select("title").eq("id", lotId).single();
+    const { data: lot, error } = await supabaseAdmin
+      .from("sale_lots")
+      .select("title, status, tender_period_end")
+      .eq("id", lotId)
+      .single();
     if (error || !lot) {
       return NextResponse.json({ error: "Лот не знайдено" }, { status: 404 });
     }
@@ -65,7 +70,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Той самий фікс, що в analyze-documents — статус/дедлайн лота в
+    // промпт, щоб AI позначав уже закриті/завершені лоти замість
+    // видавати "чистий" аналіз умов так, ніби заявку ще можна подати.
+    const statusInfo = describeSaleLotStatus(lot.status, lot.tender_period_end);
+
     const prompt = `Ти аналізуєш документи лота аукціону "${lot.title}" з Prozorro.Продажі (продаж/оренда державного чи комунального майна), щоб допомогти потенційному учаснику зрозуміти умови до подачі заявки.
+
+Поточний статус лота в системі: ${statusInfo}
 
 Ось витягнутий текст з документів лота:
 ${docText.combinedText}
@@ -77,13 +89,17 @@ ${docText.combinedText}
   "risks_notes": "Потенційні підводні камені (обтяження, наявність орендарів/боржників, нестандартні штрафи, короткий строк). Якщо нічого не помічено — 'особливих ризиків не виявлено'."
 }
 
+ВАЖЛИВО: якщо зі статусу лота видно, що подача заявок уже закрита чи дедлайн уже минув — обов'язково зазнач це ПЕРШИМ реченням у risks_notes, перш ніж переходити до інших ризиків з тексту документів.
+
 Пиши українською, стисло і по суті. Не вигадуй те, чого немає в тексті.
 
 Відповідай ЛИШЕ JSON-об'єктом, без жодного тексту до чи після, без markdown-обгортки (без \`\`\`json).`;
 
     let rawText: string;
     try {
-      rawText = await callClaude({ messages: [{ role: "user", content: prompt }], maxTokens: 3000 });
+      const result = await callClaude({ messages: [{ role: "user", content: prompt }], maxTokens: 3000 });
+      rawText = result.text;
+      await updateAiUsageTokens(supabaseAdmin, usage.usageRowId, result.inputTokens, result.outputTokens);
     } catch (err: any) {
       console.error("Anthropic API помилка (analyze-sale-documents):", err.message);
       return NextResponse.json({ error: "Помилка аналізу через AI" }, { status: 502 });
