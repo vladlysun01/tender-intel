@@ -26,16 +26,21 @@ export async function GET(req: NextRequest) {
     { data: recentSignups, error: signupsError },
     { data: aiUsage, error: aiUsageError },
     { data: aiUsageByClient, error: aiUsageByClientError },
+    { data: apiLeads, error: apiLeadsError },
   ] = await Promise.all([
     adminSupabaseAdmin.rpc("get_admin_stats"),
     adminSupabaseAdmin.rpc("get_recent_signups", { p_limit: 20 }),
     adminSupabaseAdmin.rpc("get_ai_usage_stats"),
     adminSupabaseAdmin.rpc("get_ai_usage_by_client", { p_limit: 50 }),
+    // Раніше заявки на Enterprise/API з /pricing просто тихо лягали в базу
+    // без жодного сповіщення чи місця в адмінці, де їх побачити (знайдено
+    // користувачем 2026-09-19). Звичайна таблиця, не потрібен RPC.
+    adminSupabaseAdmin.from("api_leads").select("*").order("created_at", { ascending: false }).limit(30),
   ]);
 
-  if (statsError || signupsError || aiUsageError || aiUsageByClientError) {
+  if (statsError || signupsError || aiUsageError || aiUsageByClientError || apiLeadsError) {
     return NextResponse.json(
-      { error: (statsError ?? signupsError ?? aiUsageError ?? aiUsageByClientError)?.message },
+      { error: (statsError ?? signupsError ?? aiUsageError ?? aiUsageByClientError ?? apiLeadsError)?.message },
       { status: 500 }
     );
   }
@@ -59,5 +64,6 @@ export async function GET(req: NextRequest) {
     recentSignups: recentSignups ?? [],
     aiUsage: aiUsageSummary,
     aiUsageByClient: clients,
+    apiLeads: apiLeads ?? [],
   });
 }

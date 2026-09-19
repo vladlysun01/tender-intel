@@ -27,6 +27,7 @@ export default function AdminPage() {
   const [recentSignups, setRecentSignups] = useState<any[]>([]);
   const [aiUsage, setAiUsage] = useState<any>(null);
   const [aiUsageByClient, setAiUsageByClient] = useState<any[]>([]);
+  const [apiLeads, setApiLeads] = useState<any[]>([]);
   const [testPayLoading, setTestPayLoading] = useState(false);
   const [testPayError, setTestPayError] = useState<string | null>(null);
 
@@ -59,6 +60,7 @@ export default function AdminPage() {
     setRecentSignups(body.recentSignups ?? []);
     setAiUsage(body.aiUsage);
     setAiUsageByClient(body.aiUsageByClient ?? []);
+    setApiLeads(body.apiLeads ?? []);
     setLoading(false);
   }
 
@@ -248,6 +250,43 @@ export default function AdminPage() {
         Та сама форма й вебхук, що й реальна підписка (899 ₴/міс) — тільки сума 2 ₴ і без regularMode,
         щоб перевірити весь ланцюжок (3DS → вебхук → payment_events), не оформлюючи собі реальну щомісячну підписку.
       </div>
+
+      {/* Заявки з форми на /pricing (EnterpriseLeadForm) раніше тихо
+          лягали в api_leads без жодного сповіщення чи місця, де їх
+          побачити (знайдено користувачем 2026-09-19). Тепер тут + лист
+          на пошту адміну одразу при відправці (app/api/api-leads). */}
+      <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+        Заявки Enterprise / API ({apiLeads.length})
+      </div>
+      {apiLeads.length === 0 ? (
+        <div style={{ color: MUTED, fontSize: 14, marginBottom: 40 }}>Ще нема жодної заявки.</div>
+      ) : (
+        <div style={{ marginBottom: 40, display: "flex", flexDirection: "column", gap: 10 }}>
+          {apiLeads.map((l: any) => (
+            <div
+              key={l.id}
+              style={{
+                background: GRAY_BG,
+                borderRadius: 12,
+                padding: "14px 18px",
+                fontSize: 13.5,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 4 }}>
+                <span style={{ fontWeight: 600 }}>
+                  {l.company_name} <span style={{ fontWeight: 400, color: MUTED }}>({l.lead_type === "enterprise" ? "Enterprise" : "API"})</span>
+                </span>
+                <span style={{ color: MUTED }}>{new Date(l.created_at).toLocaleString("uk-UA")}</span>
+              </div>
+              <div style={{ color: MUTED }}>
+                {l.contact_name} · <a href={`mailto:${l.email}`} style={{ color: GREEN }}>{l.email}</a>
+                {l.expected_volume && ` · очікуваний обсяг: ${l.expected_volume}`}
+              </div>
+              {l.comment && <div style={{ color: MUTED, marginTop: 4 }}>{l.comment}</div>}
+            </div>
+          ))}
+        </div>
+      )}
 
       <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         Останні реєстрації

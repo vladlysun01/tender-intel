@@ -14,7 +14,10 @@ const BLACK = "#0A0A0A";
 // Спільна тінь для всіх 3 карток тарифів — щоб виглядали піднятими над
 // поверхнею, а не намальованими плоско. Два шари (широкий м'який +
 // вузький щільніший) — так природніша тінь, ніж один box-shadow.
-const CARD_SHADOW = "0 28px 54px -24px rgba(15,20,18,0.24), 0 8px 18px -10px rgba(15,20,18,0.10)";
+// Перша спроба (rgba ...,0.24 / ...,0.10) технічно рендерилась, але на
+// практиці виявилась заледве помітною (підтвердив користувач 2026-09-19
+// після скріншоту, де тінь є, але майже не видно) — підняв непрозорість.
+const CARD_SHADOW = "0 32px 60px -20px rgba(15,20,18,0.38), 0 10px 22px -8px rgba(15,20,18,0.20)";
 
 export const metadata: Metadata = {
   title: "Тарифи",
@@ -120,8 +123,16 @@ export default function PricingPage() {
             Тінь — на ЗОВНІШНЬОМУ шарі: overflow:hidden (потрібен, щоб
             обрізати "пляму" по заокругленому кутку) обрізає й box-shadow,
             якщо він на тому самому елементі — тому виносимо в окремий шар. */}
-        <div style={{ position: "relative", borderRadius: 24, boxShadow: CARD_SHADOW }}>
-          <div style={{ position: "relative", overflow: "hidden", borderRadius: 24, background: "linear-gradient(160deg, #0A0A0A 0%, #0F2A1D 60%, #123726 100%)", color: WHITE }}>
+        {/* height:100% на обох шарах — інакше grid (align-items:stretch за
+            замовчуванням) розтягує тільки ЦЕЙ зовнішній (прозорий) div до
+            висоти сусідніх карток, а внутрішній з реальним фоном лишається
+            заввишки під свій контент. Після відправки форми лишається
+            "білий" простір під карткою (насправді — фон сторінки, видний
+            крізь прозорий зовнішній шар) — знайдено користувачем
+            2026-09-19 саме після сабміту EnterpriseLeadForm, коли форма
+            згортається в короткий "Дякуємо!". */}
+        <div style={{ position: "relative", height: "100%", borderRadius: 24, boxShadow: CARD_SHADOW }}>
+          <div style={{ position: "relative", height: "100%", overflow: "hidden", borderRadius: 24, background: "linear-gradient(160deg, #0A0A0A 0%, #0F2A1D 60%, #123726 100%)", color: WHITE }}>
             <div
               aria-hidden
               style={{
