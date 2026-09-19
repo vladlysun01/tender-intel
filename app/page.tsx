@@ -210,8 +210,9 @@ export default function LandingPage() {
   useEffect(() => {
     function measure() {
       if (landingNavRef.current && landingLogoRef.current) {
+        // +22px — трохи повітря між лого й лінією, впритул виглядало задушено
         setLandingLineLeft(
-          landingLogoRef.current.getBoundingClientRect().right - landingNavRef.current.getBoundingClientRect().left
+          landingLogoRef.current.getBoundingClientRect().right - landingNavRef.current.getBoundingClientRect().left + 22
         );
       }
     }
@@ -278,8 +279,9 @@ export default function LandingPage() {
           position: "sticky",
           top: 0,
           zIndex: 50,
-          background: "rgba(255,255,255,0.85)",
-          backdropFilter: "blur(12px)",
+          background: "rgba(255,255,255,0.72)",
+          backdropFilter: "blur(16px)",
+          WebkitBackdropFilter: "blur(16px)",
           padding: "20px 32px",
           display: "flex",
           justifyContent: "space-between",
