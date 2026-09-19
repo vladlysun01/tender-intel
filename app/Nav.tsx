@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import Logo from "./Logo";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -97,8 +98,7 @@ export default function Nav({ userEmail }: { userEmail?: string | null }) {
             textDecoration: "none",
           }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="" style={{ width: 32, height: 32, borderRadius: 7, objectFit: "cover", flexShrink: 0 }} />
+          <Logo />
           TenderIntel
         </a>
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import Logo from "../Logo";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -74,10 +75,8 @@ export default function LoginPage() {
     >
       <div style={{ width: "100%", maxWidth: 380 }}>
         <div style={{ textAlign: "center", marginBottom: 32 }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="" style={{ width: 56, height: 56, borderRadius: 12, objectFit: "cover", marginBottom: 12 }} />
-          <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 22, marginBottom: 6 }}>
-            TenderIntel
+          <div style={{ marginBottom: 14 }}>
+            <Logo size="large" />
           </div>
           <div style={{ color: MUTED, fontSize: 14 }}>
             {mode === "signin" ? "Увійти в акаунт" : "Створити акаунт"}

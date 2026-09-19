@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { useReveal, useCountUp, useParallax } from "./animHooks";
+import Logo from "./Logo";
 
 const WHITE = "#FFFFFF";
 const BLACK = "#0A0A0A";
@@ -257,8 +258,7 @@ export default function LandingPage() {
         }}
       >
         <span style={{ display: "flex", alignItems: "center", gap: 10, fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 19 }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="" style={{ width: 34, height: 34, borderRadius: 7, objectFit: "cover", flexShrink: 0 }} />
+          <Logo />
           TenderIntel
         </span>
         <div style={{ display: "flex", alignItems: "center", gap: 22 }}>

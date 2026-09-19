@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import EnterpriseLeadForm from "./EnterpriseLeadForm";
+import Logo from "../Logo";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -41,8 +42,7 @@ export default function PricingPage() {
 
       <header style={{ borderBottom: `1px solid ${LINE}`, padding: "20px 5vw" }}>
         <Link href="/" style={{ display: "flex", alignItems: "center", gap: 10, color: INK, textDecoration: "none", fontWeight: 700, fontSize: 18 }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="" style={{ width: 32, height: 32, borderRadius: 7, objectFit: "cover", flexShrink: 0 }} />
+          <Logo />
           TenderIntel
         </Link>
       </header>
