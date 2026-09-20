@@ -16,6 +16,10 @@
  * дає прямого доступу до auth.users). Один лист на отримувача,
  * незалежно від того, скільки в нього особистих + спільних пунктів.
  *
+ * Для company-пунктів додатково підтягується edr_extract
+ * (scripts/sync-edr.ts) — якщо компанія збанкрутіла чи припинилась,
+ * у пункт дайджесту додається попередження (2026-09-20).
+ *
  * Запуск: npm run send-weekly-digest
  */
 
@@ -48,7 +52,9 @@ function entityHref(entityType: string, entityId: string): string {
   return `${SITE_URL}/companies/${entityId}`;
 }
 
-function buildDigestHtml(items: { entity_type: string; title: string; href: string; note: string | null }[]): string {
+function buildDigestHtml(
+  items: { entity_type: string; title: string; href: string; note: string | null; edrWarning?: string | null }[]
+): string {
   return `
     <h2>Твій тижневий дайджест TenderIntel</h2>
     <ul>
@@ -59,6 +65,7 @@ function buildDigestHtml(items: { entity_type: string; title: string; href: stri
           <span style="color:#888;font-size:12px;text-transform:uppercase;">${ENTITY_LABEL[i.entity_type] ?? i.entity_type}</span><br/>
           <a href="${i.href}"><strong>${i.title}</strong></a>
           ${i.note ? `<br/><span style="color:#555;">📝 ${i.note}</span>` : ""}
+          ${i.edrWarning ? `<br/><span style="color:#8A1F1F;">🛑 ${i.edrWarning}</span>` : ""}
         </li>`
         )
         .join("")}
@@ -93,6 +100,10 @@ async function main() {
   for (const p of pending) idsByType[p.entity_type]?.push(p.entity_id);
 
   const titleById: Record<string, string> = {};
+  // Банкрутство/припинення — для company-пунктів дайджесту (запит
+  // користувача 2026-09-20: "якщо компанія збанкрутіла" — той самий
+  // edr_extract, що вже показуємо на сторінці компанії).
+  const edrWarningByCompanyId: Record<string, string> = {};
   if (idsByType.tender.length > 0) {
     const { data } = await supabase.from("tenders").select("id, title").in("id", idsByType.tender);
     for (const t of data ?? []) titleById[`tender:${t.id}`] = t.title;
@@ -102,8 +113,24 @@ async function main() {
     for (const l of data ?? []) titleById[`sale_lot:${l.id}`] = l.title;
   }
   if (idsByType.company.length > 0) {
-    const { data } = await supabase.from("companies").select("id, name").in("id", idsByType.company);
-    for (const c of data ?? []) titleById[`company:${c.id}`] = c.name;
+    const { data: companies } = await supabase.from("companies").select("id, name, edrpou").in("id", idsByType.company);
+    for (const c of companies ?? []) titleById[`company:${c.id}`] = c.name;
+
+    const edrpous = (companies ?? []).map((c) => c.edrpou).filter(Boolean);
+    if (edrpous.length > 0) {
+      const { data: edrRows } = await supabase
+        .from("edr_extract")
+        .select("edrpou, is_terminated, bankruptcy_info, termination_info")
+        .in("edrpou", edrpous);
+      const edrByEdrpou: Record<string, any> = {};
+      for (const e of edrRows ?? []) edrByEdrpou[e.edrpou] = e;
+      for (const c of companies ?? []) {
+        const edr = edrByEdrpou[c.edrpou];
+        if (!edr) continue;
+        if (edr.bankruptcy_info) edrWarningByCompanyId[c.id] = `У процедурі банкрутства/санації: ${edr.bankruptcy_info}`;
+        else if (edr.is_terminated) edrWarningByCompanyId[c.id] = `Припинена/у процесі припинення${edr.termination_info ? ` (${edr.termination_info})` : ""}.`;
+      }
+    }
   }
 
   // Email власника (кеш, щоб не бити auth.admin.getUserById по 5 разів
@@ -127,7 +154,7 @@ async function main() {
     return ids;
   }
 
-  type ItemForEmail = { entity_type: string; title: string; href: string; note: string | null };
+  type ItemForEmail = { entity_type: string; title: string; href: string; note: string | null; edrWarning?: string | null };
   const itemsByRecipient = new Map<string, ItemForEmail[]>();
   const sentItemIds: string[] = [];
 
@@ -139,7 +166,13 @@ async function main() {
       sentItemIds.push(p.id);
       continue;
     }
-    const itemForEmail: ItemForEmail = { entity_type: p.entity_type, title, href: entityHref(p.entity_type, p.entity_id), note: p.note };
+    const itemForEmail: ItemForEmail = {
+      entity_type: p.entity_type,
+      title,
+      href: entityHref(p.entity_type, p.entity_id),
+      note: p.note,
+      edrWarning: p.entity_type === "company" ? edrWarningByCompanyId[p.entity_id] : undefined,
+    };
 
     const recipientUserIds = p.team_id ? await resolveTeamMembers(p.team_id) : [p.user_id];
     let addedToAnyone = false;

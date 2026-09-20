@@ -15,6 +15,10 @@
  * коли обрана компанія зʼявляється учасником/переможцем у щойно
  * синхронізованому тендері (за bid.created_at, а не за датою тендеру),
  * летить окремий email. Дедуплікація через company_watch_alert_log.
+ * Банкрутство/припинення (edr_extract, scripts/sync-edr.ts) — окремий
+ * миттєвий алерт незалежно від instant/weekly, дедуплікація через
+ * company_watches.edr_alert_sent_at (одноразовий незворотний перехід,
+ * 2026-09-20).
  *
  * ВАЖЛИВО: Resend призначений для транзакційних листів людям, які самі
  * підписались (opt-in) — НЕ для холодних розсилок.
@@ -153,7 +157,7 @@ async function checkCompanyWatches(instantSince: string): Promise<number> {
 
   const { data: watches, error: watchesError } = await supabase
     .from("company_watches")
-    .select("id, email, company_id, frequency, last_digest_sent_at, companies(name)")
+    .select("id, email, company_id, frequency, last_digest_sent_at, edr_alert_sent_at, companies(name, edrpou)")
     .eq("is_active", true);
 
   if (watchesError) {
@@ -172,6 +176,37 @@ async function checkCompanyWatches(instantSince: string): Promise<number> {
     const companyName = watch.companies?.name ?? "Невідома компанія";
     const isWeekly = watch.frequency === "weekly";
     console.log(`\n— ${watch.email} стежить за "${companyName}" (${isWeekly ? "тижневий дайджест" : "миттєво"})`);
+
+    // Банкрутство/припинення — окремо від instant/weekly розкладу вище:
+    // одноразова важлива подія, а не рутинний дайджест, тому не чекає на
+    // тижневий cooldown. edr_alert_sent_at на самому watch — прапорець
+    // "уже сповіщено" (перехід у банкрутство/припинення незворотний,
+    // повторно перевіряти нема сенсу).
+    const edrpou = watch.companies?.edrpou;
+    if (edrpou && !watch.edr_alert_sent_at) {
+      const { data: edr } = await supabase
+        .from("edr_extract")
+        .select("is_terminated, bankruptcy_info, termination_info, stan")
+        .eq("edrpou", edrpou)
+        .maybeSingle();
+      if (edr && (edr.is_terminated || edr.bankruptcy_info)) {
+        const reason = edr.bankruptcy_info
+          ? `у процедурі банкрутства/санації: ${edr.bankruptcy_info}`
+          : `припинена/у процесі припинення${edr.termination_info ? ` (${edr.termination_info})` : ""}`;
+        console.log(`  ЄДР-сигнал: ${reason}`);
+        try {
+          await sendEmail(
+            watch.email,
+            `TenderIntel: "${companyName}" — важлива зміна статусу`,
+            `<h2>${companyName}</h2><p>Компанія, за якою ти стежиш, ${reason}.</p><p style="color:#888;font-size:12px;">Джерело: відкритий датасет ЄДР (data.gov.ua).</p>`
+          );
+          await supabase.from("company_watches").update({ edr_alert_sent_at: new Date().toISOString() }).eq("id", watch.id);
+          totalSent++;
+        } catch (err) {
+          console.error("  Помилка відправки ЄДР-сповіщення:", err);
+        }
+      }
+    }
 
     let since = instantSince;
     if (isWeekly) {

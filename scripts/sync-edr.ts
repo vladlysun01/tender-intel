@@ -70,9 +70,9 @@ type EdrRecord = {
   edrpou: string;
   name: string | null;
   stan: string | null;
-  director_name: string | null;
-  founders: string | null;
-  beneficiaries: string | null;
+  director_name: string[] | null;
+  founders: string[] | null;
+  beneficiaries: string[] | null;
   is_terminated: boolean;
   termination_info: string | null;
   bankruptcy_info: string | null;
@@ -88,13 +88,17 @@ function parseSubjectLine(line: string): EdrRecord | null {
   const beneficiaries = extractAllInner(line, "BENEFICIARIES", "BENEFICIARY");
   const terminationInfo = extractTag(line, "TERMINATED_INFO");
 
+  // Масив, НЕ .join("; ") в один рядок — кожен FOUNDER/BENEFICIARY/SIGNER
+  // сам усередині вже має "; "-роздільники (ім'я; громадянство: X; частка
+  // - Y), тому склеювання кількох записів тим самим роздільником робило
+  // межі між ними нерозрізнюваними (знайдено користувачем 2026-09-20).
   return {
     edrpou: edrpouMatch[1],
     name: extractTag(line, "NAME"),
     stan: extractTag(line, "STAN"),
-    director_name: signers.length > 0 ? signers.join("; ") : null,
-    founders: founders.length > 0 ? founders.join("; ") : null,
-    beneficiaries: beneficiaries.length > 0 ? beneficiaries.join("; ") : null,
+    director_name: signers.length > 0 ? signers : null,
+    founders: founders.length > 0 ? founders : null,
+    beneficiaries: beneficiaries.length > 0 ? beneficiaries : null,
     is_terminated: terminationInfo !== null,
     termination_info: terminationInfo,
     bankruptcy_info: extractTag(line, "BANKRUPTCY_READJUSTMENT_INFO"),
