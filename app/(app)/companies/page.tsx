@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import DigestButton from "@/app/DigestButton";
 import CompanyRiskSignals from "@/app/CompanyRiskSignals";
+import CompanyEdrInfo from "@/app/CompanyEdrInfo";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -37,6 +38,7 @@ export default function CompaniesPage() {
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [dossiers, setDossiers] = useState<Record<string, any>>({});
+  const [edrInfo, setEdrInfo] = useState<Record<string, any>>({});
   const [dossierLoading, setDossierLoading] = useState<string | null>(null);
 
   const [compareMode, setCompareMode] = useState(false);
@@ -78,19 +80,23 @@ export default function CompaniesPage() {
     setLoading(false);
   }
 
-  async function ensureDossier(companyId: string) {
-    if (dossiers[companyId]) return;
-    setDossierLoading(companyId);
+  async function ensureDossier(company: Company) {
+    if (dossiers[company.id]) return;
+    setDossierLoading(company.id);
     // Ризик-сигнали (get_company_risk_signals) тягнемо тим самим запитом,
     // що й аналітику — раніше цей блок був тільки на повній сторінці
     // компанії (CompanyDetail.tsx), на списку його не було взагалі.
-    const [{ data, error }, { data: riskData }] = await Promise.all([
-      supabase.rpc("get_company_analytics", { p_company_id: companyId }),
-      supabase.rpc("get_company_risk_signals", { p_company_id: companyId }),
+    // edr_extract (scripts/sync-edr.ts) — прямі факти з відкритого ЄДР
+    // (керівник, банкрутство, статус), окремо від статистики.
+    const [{ data, error }, { data: riskData }, { data: edrData }] = await Promise.all([
+      supabase.rpc("get_company_analytics", { p_company_id: company.id }),
+      supabase.rpc("get_company_risk_signals", { p_company_id: company.id }),
+      supabase.from("edr_extract").select("*").eq("edrpou", company.edrpou).maybeSingle(),
     ]);
     if (!error && data && data[0]) {
-      setDossiers((prev) => ({ ...prev, [companyId]: { ...data[0], ...(riskData?.[0] ?? {}) } }));
+      setDossiers((prev) => ({ ...prev, [company.id]: { ...data[0], ...(riskData?.[0] ?? {}) } }));
     }
+    if (edrData) setEdrInfo((prev) => ({ ...prev, [company.id]: edrData }));
     setDossierLoading(null);
   }
 
@@ -100,7 +106,7 @@ export default function CompaniesPage() {
       return;
     }
     setExpandedId(company.id);
-    await ensureDossier(company.id);
+    await ensureDossier(company);
   }
 
   async function toggleSelect(company: Company) {
@@ -116,7 +122,7 @@ export default function CompaniesPage() {
     if (selected.length >= 2) return; // максимум 2 для порівняння
     setSelected([...selected, company.id]);
     setSelectedCompanyMap((prev) => ({ ...prev, [company.id]: company }));
-    await ensureDossier(company.id);
+    await ensureDossier(company);
   }
 
   async function submitWatch(companyId: string) {
@@ -386,6 +392,7 @@ export default function CompaniesPage() {
                   ) : (
                     <div style={{ color: MUTED, fontSize: 14 }}>Даних недостатньо.</div>
                   )}
+                  {edrInfo[c.id] && <CompanyEdrInfo edr={edrInfo[c.id]} />}
                   {dossiers[c.id] && (
                     <div style={{ marginTop: 20, paddingTop: 20, borderTop: `1px solid ${LINE}` }}>
                       <CompanyRiskSignals risk={dossiers[c.id]} />

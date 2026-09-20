@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import CompanyRiskSignals from "@/app/CompanyRiskSignals";
+import CompanyEdrInfo from "@/app/CompanyEdrInfo";
 import {
   ResponsiveContainer,
   BarChart,
@@ -32,6 +33,7 @@ export default function CompanyDetail({ id: companyId }: { id: string }) {
   const [dossier, setDossier] = useState<any>(null);
   const [benchmark, setBenchmark] = useState<any>(null);
   const [risk, setRisk] = useState<any>(null);
+  const [edr, setEdr] = useState<any>(null);
   const [bids, setBids] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -92,6 +94,15 @@ export default function CompanyDetail({ id: companyId }: { id: string }) {
       .eq("id", companyId)
       .single();
     setCompany(companyData);
+
+    if (companyData?.edrpou) {
+      supabase
+        .from("edr_extract")
+        .select("*")
+        .eq("edrpou", companyData.edrpou)
+        .maybeSingle()
+        .then(({ data }) => setEdr(data));
+    }
 
     const { data: dossierData } = await supabase.rpc("get_company_analytics", { p_company_id: companyId });
     const dossierRow = dossierData?.[0] ?? null;
@@ -373,6 +384,11 @@ export default function CompanyDetail({ id: companyId }: { id: string }) {
           )}
         </div>
       )}
+
+      {/* Дані з відкритого ЄДР (edr_extract, scripts/sync-edr.ts) — керівник,
+          засновники, бенефіціари, банкрутство/припинення. Прямі факти з
+          реєстру, окремо від статистичних "ризик-сигналів" нижче. */}
+      {edr && <CompanyEdrInfo edr={edr} />}
 
       {/* Тендерні ризик-сигнали — винесено в app/CompanyRiskSignals.tsx
           2026-09-20, бо той самий блок тепер живе ще й на сторінці
