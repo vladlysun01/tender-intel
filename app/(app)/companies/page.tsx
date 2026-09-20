@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import DigestButton from "@/app/DigestButton";
+import CompanyRiskSignals from "@/app/CompanyRiskSignals";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -80,9 +81,15 @@ export default function CompaniesPage() {
   async function ensureDossier(companyId: string) {
     if (dossiers[companyId]) return;
     setDossierLoading(companyId);
-    const { data, error } = await supabase.rpc("get_company_analytics", { p_company_id: companyId });
+    // Ризик-сигнали (get_company_risk_signals) тягнемо тим самим запитом,
+    // що й аналітику — раніше цей блок був тільки на повній сторінці
+    // компанії (CompanyDetail.tsx), на списку його не було взагалі.
+    const [{ data, error }, { data: riskData }] = await Promise.all([
+      supabase.rpc("get_company_analytics", { p_company_id: companyId }),
+      supabase.rpc("get_company_risk_signals", { p_company_id: companyId }),
+    ]);
     if (!error && data && data[0]) {
-      setDossiers((prev) => ({ ...prev, [companyId]: data[0] }));
+      setDossiers((prev) => ({ ...prev, [companyId]: { ...data[0], ...(riskData?.[0] ?? {}) } }));
     }
     setDossierLoading(null);
   }
@@ -378,6 +385,11 @@ export default function CompaniesPage() {
                     </div>
                   ) : (
                     <div style={{ color: MUTED, fontSize: 14 }}>Даних недостатньо.</div>
+                  )}
+                  {dossiers[c.id] && (
+                    <div style={{ marginTop: 20, paddingTop: 20, borderTop: `1px solid ${LINE}` }}>
+                      <CompanyRiskSignals risk={dossiers[c.id]} />
+                    </div>
                   )}
                   <div style={{ marginTop: 20, paddingTop: 20, borderTop: `1px solid ${LINE}` }}>
                     <DigestButton entityType="company" entityId={c.id} size="compact" />

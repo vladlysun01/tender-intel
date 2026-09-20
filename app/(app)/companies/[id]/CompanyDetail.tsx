@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
+import CompanyRiskSignals from "@/app/CompanyRiskSignals";
 import {
   ResponsiveContainer,
   BarChart,
@@ -373,76 +374,12 @@ export default function CompanyDetail({ id: companyId }: { id: string }) {
         </div>
       )}
 
-      {/* Тендерні ризик-сигнали — вузька, специфічна для держзакупівель
-          версія того, за що YouControl бере 6500 грн/міс широким набором
-          реєстрів. Рахуємо тільки з власної тендерної історії (надійно,
-          завжди доступно) — формулювання навмисно обережні: це статистичні
-          сигнали для перевірки, а не звинувачення чи висновок про компанію. */}
+      {/* Тендерні ризик-сигнали — винесено в app/CompanyRiskSignals.tsx
+          2026-09-20, бо той самий блок тепер живе ще й на сторінці
+          списку компаній (companies/page.tsx), де його раніше не було. */}
       {risk && (
         <div style={{ marginBottom: 32 }}>
-          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
-            Тендерні ризик-сигнали
-          </div>
-          {(() => {
-            const flags: string[] = [];
-            if (risk.total_wins >= 3 && risk.buyer_concentration_pct >= 70) {
-              flags.push(
-                `${risk.buyer_concentration_pct}% усіх перемог — від одного замовника (${risk.top_buyer_name}). Може означати стабільне партнерство або обмежену конкуренцію на цих тендерах — варто перевірити умови окремо.`
-              );
-            }
-            if (risk.category_spread_count >= 8) {
-              flags.push(
-                `Подавалась у ${risk.category_spread_count} різних категоріях товарів/послуг — нетипово широкий розкид для спеціалізованого постачальника.`
-              );
-            }
-            if (risk.total_wins >= 5 && risk.recent_win_share_pct >= 70) {
-              flags.push(
-                `${risk.recent_win_share_pct}% перемог за останні 6 місяців — помітне прискорення активності відносно всієї історії компанії.`
-              );
-            }
-            if (!risk.total_wins) {
-              return (
-                <div style={{ color: MUTED, fontSize: 14 }}>
-                  Замало даних для ризик-сигналів — компанія ще не має зафіксованих перемог у нашій базі.
-                </div>
-              );
-            }
-            if (flags.length === 0) {
-              return (
-                <div style={{ display: "flex", alignItems: "center", gap: 10, color: MUTED, fontSize: 14 }}>
-                  <span style={{ color: GREEN }}>✓</span> Явних ризик-сигналів у тендерній історії не виявлено.
-                </div>
-              );
-            }
-            return (
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {flags.map((f, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      display: "flex",
-                      gap: 10,
-                      alignItems: "flex-start",
-                      background: "#FBF1DA",
-                      border: "1px solid #E8D5A3",
-                      borderRadius: 10,
-                      padding: "12px 16px",
-                      fontSize: 13.5,
-                      lineHeight: 1.6,
-                      color: "#6B4E12",
-                    }}
-                  >
-                    <span>⚑</span>
-                    <span>{f}</span>
-                  </div>
-                ))}
-              </div>
-            );
-          })()}
-          <div style={{ color: MUTED, fontSize: 12, marginTop: 10 }}>
-            Рахується лише з тендерної історії в нашій базі. Судові справи, борги й санкції — окремо, за посиланням
-            вище (opendatabot).
-          </div>
+          <CompanyRiskSignals risk={risk} />
         </div>
       )}
 
