@@ -33,7 +33,7 @@ const supabase = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SE
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY!;
 const FROM_EMAIL = process.env.ALERT_FROM_EMAIL ?? "onboarding@resend.dev";
-const SITE_URL = process.env.SITE_URL ?? "https://tender-intel-blue.vercel.app";
+const SITE_URL = process.env.SITE_URL ?? "https://tender-intel.com";
 
 const ENTITY_LABEL: Record<string, string> = { tender: "Тендер", sale_lot: "Лот продажу", company: "Компанія" };
 

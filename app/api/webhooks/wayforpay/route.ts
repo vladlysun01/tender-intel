@@ -88,7 +88,7 @@ async function issueEnterpriseApiKeyIfNeeded(userId: string, email: string | nul
         "Твій Enterprise API-ключ на TenderIntel",
         `<p>Дякуємо за оформлення TenderIntel Enterprise! Ось твій API-ключ для повного доступу до /api/v1/*:</p>
         <p style="font-family:monospace;background:#F3F3F1;padding:12px 16px;border-radius:8px;word-break:break-all;">${key}</p>
-        <p>Ключ також завжди доступний у твоєму кабінеті: <a href="https://tender-intel-blue.vercel.app/account">tender-intel-blue.vercel.app/account</a>.</p>
+        <p>Ключ також завжди доступний у твоєму кабінеті: <a href="https://tender-intel.com/account">tender-intel.com/account</a>.</p>
         <p>Передавай його в заголовку <code>X-API-Key</code>. Ліміт — 100 000 запитів/добу.</p>`
       );
     } catch (err: any) {

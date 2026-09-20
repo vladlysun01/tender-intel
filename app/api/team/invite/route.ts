@@ -18,7 +18,7 @@ const supabaseAdmin = createClient(
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY!;
 const FROM_EMAIL = process.env.OUTREACH_FROM_EMAIL ?? "onboarding@resend.dev";
-const SITE_URL = process.env.SITE_URL ?? "https://tender-intel-blue.vercel.app";
+const SITE_URL = process.env.SITE_URL ?? "https://tender-intel.com";
 
 async function sendEmail(to: string, subject: string, html: string) {
   const res = await fetch("https://api.resend.com/emails", {

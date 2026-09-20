@@ -15,7 +15,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin, adminSupabaseAdmin } from "@/lib/admin";
 import { buildPurchaseForm, isWayForPayConfigured } from "@/lib/wayforpay";
 
-const SITE_URL = process.env.SITE_URL ?? "https://tender-intel-blue.vercel.app";
+const SITE_URL = process.env.SITE_URL ?? "https://tender-intel.com";
 const TEST_AMOUNT_UAH = 2;
 
 export async function POST(req: NextRequest) {

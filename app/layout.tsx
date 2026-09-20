@@ -5,7 +5,7 @@ import Footer from "./Footer";
 // Поки немає власного домену — сайт живе на цій адресі Vercel. Якщо
 // підключите кастомний домен, поміняти тільки тут (metadataBase керує
 // абсолютними URL в og:image, canonical тощо для пошукових систем).
-const SITE_URL = "https://tender-intel-blue.vercel.app";
+const SITE_URL = "https://tender-intel.com";
 const SITE_TITLE = "TenderIntel — моніторинг тендерів Prozorro";
 const SITE_DESCRIPTION =
   "Моніторинг державних закупівель Prozorro в реальному часі: пошук тендерів за категорією і регіоном, аналітика замовників, досьє компаній-конкурентів, радар переторгів, динаміка цін і AI-чернетка тендерної заявки.";

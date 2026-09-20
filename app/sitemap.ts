@@ -28,7 +28,7 @@ const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env
 });
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const base = "https://tender-intel-blue.vercel.app";
+  const base = "https://tender-intel.com";
   const now = new Date();
 
   const staticPages: MetadataRoute.Sitemap = [

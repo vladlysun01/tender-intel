@@ -20,7 +20,7 @@ const supabase = createClient(
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY!;
 const FROM_EMAIL = process.env.ALERT_FROM_EMAIL ?? "onboarding@resend.dev";
-const APP_URL = process.env.APP_URL ?? "https://tender-intel-blue.vercel.app";
+const APP_URL = process.env.APP_URL ?? "https://tender-intel.com";
 
 function methodLabel(m: string | null): string {
   if (!m) return "—";

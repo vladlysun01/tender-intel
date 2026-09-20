@@ -23,7 +23,7 @@ import { createClient } from "@supabase/supabase-js";
 import ws from "ws";
 
 const BATCH_SIZE = process.env.GEOCODE_BATCH_SIZE ? parseInt(process.env.GEOCODE_BATCH_SIZE, 10) : 50;
-const USER_AGENT = "TenderIntel/1.0 (https://tender-intel-blue.vercel.app; teacher_plan_ai@proton.me)";
+const USER_AGENT = "TenderIntel/1.0 (https://tender-intel.com; teacher_plan_ai@proton.me)";
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));

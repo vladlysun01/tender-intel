@@ -240,7 +240,7 @@ export default function LandingPage() {
         description:
           "Моніторинг та AI-аналітика державних закупівель Prozorro та аукціонів Prozorro.Продажі: пошук тендерів і лотів продажу/оренди майна, 3D-карта аукціонів, аналітика замовників і компаній, радар переторгів, динаміка цін, AI-чернетка заявки.",
         offers: { "@type": "Offer", price: "0", priceCurrency: "UAH" },
-        url: "https://tender-intel-blue.vercel.app",
+        url: "https://tender-intel.com",
       },
       {
         "@type": "FAQPage",

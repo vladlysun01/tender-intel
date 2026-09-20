@@ -16,7 +16,7 @@ export default function TermsPage() {
     <LegalPage eyebrow="TenderIntel · юридична інформація" title="Публічна оферта" updated="6 вересня 2026">
       <p>
         Цей документ є публічною офертою (пропозицією укласти договір) на використання сервісу TenderIntel
-        (tender-intel-blue.vercel.app). Реєструючи акаунт, ви приймаєте умови нижче.
+        (tender-intel.com). Реєструючи акаунт, ви приймаєте умови нижче.
       </p>
 
       <div style={{ background: "#F3F3F1", borderRadius: 10, padding: "16px 20px", fontSize: 14, lineHeight: 1.8, margin: "20px 0" }}>
@@ -46,7 +46,7 @@ export default function TermsPage() {
       <p>
         TenderIntel — цифровий сервіс (SaaS): жодних фізичних товарів чи доставки. Доступ до оплаченого функціоналу
         відкривається автоматично й миттєво одразу після успішної оплати, в межах того самого сайту
-        (tender-intel-blue.vercel.app), під тим самим акаунтом, яким ви користувались на безкоштовному тарифі.
+        (tender-intel.com), під тим самим акаунтом, яким ви користувались на безкоштовному тарифі.
       </p>
 
       <h2 style={h2}>4. Точність даних — важливе застереження</h2>

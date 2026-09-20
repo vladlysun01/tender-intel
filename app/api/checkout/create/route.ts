@@ -20,7 +20,7 @@ const PLAN_PRICES: Record<string, { amount: number; label: string }> = {
   enterprise: { amount: 3900, label: "TenderIntel Enterprise — місячна підписка" },
 };
 
-const SITE_URL = process.env.SITE_URL ?? "https://tender-intel-blue.vercel.app";
+const SITE_URL = process.env.SITE_URL ?? "https://tender-intel.com";
 
 function formatDateNext(): string {
   const d = new Date();
