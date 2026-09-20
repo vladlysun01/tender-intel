@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { useCountUp } from "@/app/animHooks";
 import PulseDots from "@/app/Loader";
 import DigestButton from "@/app/DigestButton";
+import { useNewItemHighlight } from "@/app/useNewItemHighlight";
 import { track } from "@/lib/track";
 
 type Tender = {
@@ -143,6 +144,7 @@ function isPreviewable(title: string): boolean {
 }
 
 export default function DashboardPage() {
+  const { isNew: isNewTender, fadeStarted: newTenderFadeStarted } = useNewItemHighlight("tender-intel:seen:tenders");
   const [tenders, setTenders] = useState<Tender[]>([]);
   const [loading, setLoading] = useState(true);
   const [totalCount, setTotalCount] = useState<number | null>(null);
@@ -541,7 +543,14 @@ export default function DashboardPage() {
       ) : (
         <div>
           {visibleTenders.map((t) => (
-            <div key={t.id} style={{ borderBottom: `1px solid ${LINE}` }}>
+            <div
+              key={t.id}
+              style={{
+                borderBottom: `1px solid ${LINE}`,
+                background: isNewTender(t.date_published) && !newTenderFadeStarted ? "#EFF9F3" : "transparent",
+                transition: "background 1.2s ease",
+              }}
+            >
               <div
                 className="row-collapse"
                 style={{

@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { track } from "@/lib/track";
+import { useNewItemHighlight } from "@/app/useNewItemHighlight";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -21,6 +22,7 @@ type SaleLot = {
   region: string | null;
   seller_name: string | null;
   tender_period_end: string | null;
+  date_published: string | null;
 };
 
 // Реальних варіантів selling_method у Prozorro.Продажі виявилось значно
@@ -86,6 +88,7 @@ function loadSavedListFilters(): SavedListFilters {
 }
 
 export default function SalesPage() {
+  const { isNew: isNewLot, fadeStarted: newLotFadeStarted } = useNewItemHighlight("tender-intel:seen:sale_lots");
   const [lots, setLots] = useState<SaleLot[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState<number>(() => loadSavedListFilters().page);
@@ -109,7 +112,7 @@ export default function SalesPage() {
     setLoading(true);
     let query = supabase
       .from("sale_lots")
-      .select("id, title, selling_method, status, value_amount, currency, region, seller_name, tender_period_end", { count: "exact" })
+      .select("id, title, selling_method, status, value_amount, currency, region, seller_name, tender_period_end, date_published", { count: "exact" })
       .order("date_modified", { ascending: false })
       .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
 
@@ -296,6 +299,8 @@ export default function SalesPage() {
                 borderBottom: `1px solid ${LINE}`,
                 color: "#1C1B1A",
                 textDecoration: "none",
+                background: isNewLot(lot.date_published) && !newLotFadeStarted ? "#EFF9F3" : "transparent",
+                transition: "background 1.2s ease",
               }}
             >
               <button
