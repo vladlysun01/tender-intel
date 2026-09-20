@@ -8,6 +8,10 @@
  * лінія логотипу однаково не читались би, тут важливіша впізнаваність
  * у крихітному розмірі, а не пікселева точність до основного лого.
  * Next.js App Router автоматично підхоплює app/icon.tsx як фавікон.
+ *
+ * Чорний фон (без зеленого) і без роздільної лінії — правка користувача
+ * 2026-09-21: тонка лінія-роздільник на 16-32px рендерилась нечітко,
+ * "TI" суцільним написом читається краще в такому крихітному розмірі.
  */
 
 import { ImageResponse } from "next/og";
@@ -22,17 +26,13 @@ export default function Icon() {
         style={{
           width: "100%",
           height: "100%",
-          background: "#1F7A4D",
+          background: "#1C1B1A",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", color: "#F7F6F2", fontSize: 18, fontWeight: 700 }}>
-          <span>T</span>
-          <span style={{ width: 1.5, height: 14, background: "#F7F6F2", margin: "0 3px" }} />
-          <span>I</span>
-        </div>
+        <div style={{ color: "#F7F6F2", fontSize: 18, fontWeight: 700 }}>TI</div>
       </div>
     ),
     { ...size }

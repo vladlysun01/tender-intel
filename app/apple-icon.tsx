@@ -4,6 +4,9 @@
  * Більша версія тієї самої мітки (180×180) — iOS "Додати на екран Home",
  * закладки тощо. Той самий концепт, що в app/icon.tsx, просто з запасом
  * простору під заокруглення, яке сама iOS накладає поверх.
+ *
+ * Чорний фон і без роздільної лінії — той самий фікс, що в app/icon.tsx
+ * (правка користувача 2026-09-21: лінія рендерилась нечітко).
  */
 
 import { ImageResponse } from "next/og";
@@ -18,17 +21,13 @@ export default function AppleIcon() {
         style={{
           width: "100%",
           height: "100%",
-          background: "#1F7A4D",
+          background: "#1C1B1A",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", color: "#F7F6F2", fontSize: 92, fontWeight: 700 }}>
-          <span>T</span>
-          <span style={{ width: 6, height: 68, background: "#F7F6F2", margin: "0 14px" }} />
-          <span>I</span>
-        </div>
+        <div style={{ color: "#F7F6F2", fontSize: 92, fontWeight: 700 }}>TI</div>
       </div>
     ),
     { ...size }
