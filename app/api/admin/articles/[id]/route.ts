@@ -50,7 +50,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   // TG нижче природно не спрацює вдруге.
   if (isApproveOrReject) query = query.eq("status", "draft");
 
-  const { data, error } = await query.select("slug, title, excerpt").maybeSingle();
+  const { data, error } = await query.select("slug, title, excerpt, content").maybeSingle();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   if (isApproveOrReject && !data) {
@@ -74,7 +74,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   // TELEGRAM_BOT_TOKEN/TELEGRAM_CHANNEL_ID не задані — не блокує апрув.
   if (body.action === "approve" && data?.slug) {
     try {
-      await postArticleToTelegram({ title: data.title, excerpt: data.excerpt, url: `${SITE_URL}/news/${data.slug}` });
+      await postArticleToTelegram({ title: data.title, content: data.content, url: `${SITE_URL}/news/${data.slug}` });
     } catch (err) {
       console.error("Telegram-пост не вдався:", err);
     }
