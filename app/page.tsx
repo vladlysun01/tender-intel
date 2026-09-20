@@ -314,6 +314,7 @@ export default function LandingPage() {
         </span>
         <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
           <a href="/pricing" style={{ color: INK, fontSize: 14.5, textDecoration: "none" }}>Тарифи</a>
+          <a href="/news" style={{ color: INK, fontSize: 14.5, textDecoration: "none" }}>Новини</a>
           <a
             href="/dashboard"
             className="landing-cta btn-pop"

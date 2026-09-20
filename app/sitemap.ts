@@ -45,12 +45,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticPages: MetadataRoute.Sitemap = [
     { url: `${base}/`, lastModified: now, changeFrequency: "daily", priority: 1 },
     { url: `${base}/pricing`, lastModified: now, changeFrequency: "monthly", priority: 0.9 },
+    { url: `${base}/news`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
     { url: `${base}/login`, lastModified: now, changeFrequency: "monthly", priority: 0.5 },
     { url: `${base}/contacts`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
     { url: `${base}/privacy`, lastModified: now, changeFrequency: "yearly", priority: 0.2 },
     { url: `${base}/terms`, lastModified: now, changeFrequency: "yearly", priority: 0.2 },
     { url: `${base}/refund`, lastModified: now, changeFrequency: "yearly", priority: 0.2 },
   ];
+
+  // Статейник (scripts/generate-articles.ts) — лише опубліковані
+  // (адмін схвалив у /admin/articles), нечисленні, тож без пагінації.
+  const { data: articles } = await supabase
+    .from("articles")
+    .select("slug, published_at")
+    .eq("status", "published")
+    .order("published_at", { ascending: false });
+
+  const articlePages: MetadataRoute.Sitemap = (articles ?? []).map((a) => ({
+    url: `${base}/news/${a.slug}`,
+    lastModified: a.published_at ? new Date(a.published_at) : now,
+    changeFrequency: "monthly",
+    priority: 0.5,
+  }));
 
   // PostgREST кепить будь-який запит на 1000 рядків незалежно від
   // .limit() (та сама пастка, що вже ловили на карті аукціонів) — реальна
@@ -78,5 +94,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.7,
   }));
 
-  return [...staticPages, ...tenderPages];
+  return [...staticPages, ...articlePages, ...tenderPages];
 }

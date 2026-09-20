@@ -19,7 +19,8 @@
     "check-sale-alerts": "tsx scripts/check-sale-alerts.ts",
     "send-weekly-digest": "tsx scripts/send-weekly-digest-items.ts",
     "sync-edr": "tsx scripts/sync-edr.ts",
-    "sync-debtors": "tsx scripts/sync-debtors.ts"
+    "sync-debtors": "tsx scripts/sync-debtors.ts",
+    "generate-articles": "tsx scripts/generate-articles.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

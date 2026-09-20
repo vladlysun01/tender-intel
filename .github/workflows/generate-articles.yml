@@ -1,0 +1,28 @@
+name: Generate Articles
+
+on:
+  schedule:
+    # Пн/Ср/Пт 07:30 UTC (~09:30 Київ) — 2-3 статті/тиждень, узгоджена з
+    # користувачем 2026-09-20 частота ("аж надто кількість, безпечніше
+    # для репутації в Google, ніж масова генерація"). Після weekly-digest
+    # (07:00 UTC), щоб не бити по хвилинах GitHub Actions одночасно.
+    - cron: '30 7 * * 1,3,5'
+  workflow_dispatch: {}
+
+jobs:
+  generate-articles:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm run generate-articles
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          SITE_URL: ${{ secrets.SITE_URL }}
