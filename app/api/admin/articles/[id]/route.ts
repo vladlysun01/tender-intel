@@ -11,6 +11,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { requireAdmin, adminSupabaseAdmin } from "@/lib/admin";
+import { postArticleToTelegram } from "@/lib/telegram";
+
+const SITE_URL = process.env.SITE_URL ?? "https://tender-intel.com";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAdmin(req);
@@ -37,7 +40,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ error: "Нема що оновлювати" }, { status: 400 });
   }
 
-  const { data, error } = await adminSupabaseAdmin.from("articles").update(update).eq("id", id).select("slug").maybeSingle();
+  const { data, error } = await adminSupabaseAdmin
+    .from("articles")
+    .update(update)
+    .eq("id", id)
+    .select("slug, title, excerpt")
+    .maybeSingle();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   // /news (ISR, revalidate=3600 — app/news/page.tsx) інакше показувало б
@@ -49,6 +57,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     revalidatePath("/news");
     revalidatePath(`/news/${data.slug}`);
     revalidatePath("/sitemap.xml");
+  }
+
+  // Автопост у Telegram-канал — одна дія (approve) публікує і на сайт, і
+  // в TG (запит користувача 2026-09-21). Тихо пропускається, якщо
+  // TELEGRAM_BOT_TOKEN/TELEGRAM_CHANNEL_ID не задані — не блокує апрув.
+  if (body.action === "approve" && data?.slug) {
+    try {
+      await postArticleToTelegram({ title: data.title, excerpt: data.excerpt, url: `${SITE_URL}/news/${data.slug}` });
+    } catch (err) {
+      console.error("Telegram-пост не вдався:", err);
+    }
   }
 
   return NextResponse.json({ ok: true });
