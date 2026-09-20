@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import DigestSection from "./DigestSection";
+import DraftFillIn from "@/app/DraftFillIn";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -38,6 +39,9 @@ export default function AccountPage() {
   const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
   const [drafts, setDrafts] = useState<any[]>([]);
   const [expandedDraft, setExpandedDraft] = useState<string | null>(null);
+  // Фінальний текст з підставленими в поля значеннями (DraftFillIn) —
+  // саме його копіюємо, а не сирий шаблон з плейсхолдерами "[...]".
+  const [draftFilled, setDraftFilled] = useState<Record<string, string>>({});
   const [aiUsageToday, setAiUsageToday] = useState<number | null>(null);
   const [alerts, setAlerts] = useState<{
     tenderAlerts: any[];
@@ -557,8 +561,31 @@ export default function AccountPage() {
                   <span style={{ color: MUTED }}>{expandedDraft === d.id ? "▲" : "▼"}</span>
                 </div>
                 {expandedDraft === d.id && (
-                  <div style={{ padding: "0 18px 18px", whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.6, color: "#1C1B1A" }}>
-                    {d.draft_content}
+                  <div style={{ padding: "0 18px 18px" }}>
+                    <div style={{ fontSize: 13.5, lineHeight: 1.6, color: "#1C1B1A" }}>
+                      <DraftFillIn
+                        text={d.draft_content}
+                        onChange={(finalText) => setDraftFilled((prev) => ({ ...prev, [d.id]: finalText }))}
+                      />
+                    </div>
+                    <div style={{ display: "flex", gap: 12, marginTop: 14, alignItems: "center" }}>
+                      <button
+                        onClick={() => navigator.clipboard.writeText(draftFilled[d.id] ?? d.draft_content)}
+                        style={{
+                          background: "white",
+                          border: `1px solid ${LINE}`,
+                          padding: "8px 16px",
+                          borderRadius: 8,
+                          fontSize: 13,
+                          cursor: "pointer",
+                        }}
+                      >
+                        Скопіювати
+                      </button>
+                      <span style={{ color: MUTED, fontSize: 12 }}>
+                        Заповни підсвічені поля (Enter/стрілки — перехід далі), тоді копіюй
+                      </span>
+                    </div>
                   </div>
                 )}
               </div>

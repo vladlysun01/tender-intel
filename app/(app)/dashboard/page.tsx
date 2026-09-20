@@ -8,6 +8,7 @@ import PulseDots from "@/app/Loader";
 import DigestButton from "@/app/DigestButton";
 import { useNewItemHighlight } from "@/app/useNewItemHighlight";
 import { track } from "@/lib/track";
+import DraftFillIn from "@/app/DraftFillIn";
 
 type Tender = {
   id: string;
@@ -223,6 +224,9 @@ export default function DashboardPage() {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [draftLoading, setDraftLoading] = useState<string | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
+  // Фінальний текст з підставленими в поля значеннями (DraftFillIn) —
+  // саме його копіюємо, а не сирий шаблон з плейсхолдерами "[...]".
+  const [draftFilled, setDraftFilled] = useState<Record<string, string>>({});
 
   const [docAnalysis, setDocAnalysis] = useState<Record<string, any>>({});
   const [docAnalysisLoading, setDocAnalysisLoading] = useState<string | null>(null);
@@ -1089,16 +1093,18 @@ export default function DashboardPage() {
                             padding: 20,
                             fontSize: 14,
                             lineHeight: 1.7,
-                            whiteSpace: "pre-wrap",
                             maxHeight: 400,
                             overflowY: "auto",
                           }}
                         >
-                          {drafts[t.id]}
+                          <DraftFillIn
+                            text={drafts[t.id]}
+                            onChange={(finalText) => setDraftFilled((prev) => ({ ...prev, [t.id]: finalText }))}
+                          />
                         </div>
                         <div style={{ display: "flex", gap: 12, marginTop: 12, alignItems: "center" }}>
                           <button
-                            onClick={() => navigator.clipboard.writeText(drafts[t.id])}
+                            onClick={() => navigator.clipboard.writeText(draftFilled[t.id] ?? drafts[t.id])}
                             style={{
                               background: "white",
                               border: `1px solid ${LINE}`,
@@ -1111,7 +1117,7 @@ export default function DashboardPage() {
                             Скопіювати
                           </button>
                           <span style={{ color: MUTED, fontSize: 12 }}>
-                            ⚠️ Це чернетка для пришвидшення роботи, не готовий до подачі документ без перевірки
+                            ⚠️ Заповни підсвічені поля (Enter/стрілки — перехід далі) — тоді копіюй. Це чернетка для пришвидшення роботи, не готовий до подачі документ без перевірки
                           </span>
                         </div>
                       </div>
