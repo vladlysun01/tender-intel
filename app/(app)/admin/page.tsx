@@ -23,6 +23,11 @@ export default function AdminPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
+  // Знайдено 2026-09-21: помилка бекенду (500 — впала одна з RPC у
+  // /api/admin/stats) раніше тихо рендерилась як "усе по нулях", бо
+  // спецобробка була лише для 401/403 — виглядало як втрата даних, хоча
+  // дані на місці, просто запит не долетів. Тепер — явне повідомлення.
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [stats, setStats] = useState<any>(null);
   const [recentSignups, setRecentSignups] = useState<any[]>([]);
   const [aiUsage, setAiUsage] = useState<any>(null);
@@ -51,6 +56,13 @@ export default function AdminPage() {
 
     if (res.status === 403 || res.status === 401) {
       setDenied(true);
+      setLoading(false);
+      return;
+    }
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      setLoadError(errBody.error ?? `Помилка завантаження (${res.status})`);
       setLoading(false);
       return;
     }
@@ -120,6 +132,15 @@ export default function AdminPage() {
     return (
       <div className="page-pad" style={{ maxWidth: 1000, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
         Ця сторінка лише для адміністратора.
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="page-pad" style={{ maxWidth: 1000, margin: "0 auto", padding: "60px 32px" }}>
+        <div style={{ color: "#991B1B", fontSize: 15, marginBottom: 8 }}>Не вдалось завантажити статистику: {loadError}</div>
+        <div style={{ color: MUTED, fontSize: 13 }}>Дані в базі нікуди не зникли — це помилка запиту. Онови сторінку або спробуй пізніше.</div>
       </div>
     );
   }
