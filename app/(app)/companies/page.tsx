@@ -203,8 +203,28 @@ export default function CompaniesPage() {
           >
             <div />
             {selectedCompanies.map((c) => (
-              <div key={c.id} style={{ fontWeight: 600, fontSize: 16 }}>
-                {c.name}
+              <div key={c.id} style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
+                <div style={{ fontWeight: 600, fontSize: 16 }}>{c.name}</div>
+                {/* Прибрати з порівняння прямо тут — запит користувача
+                    2026-09-21: раніше єдиний спосіб зняти компанію був
+                    знайти її чекбокс у списку нижче, а якщо вона обрана
+                    на іншій сторінці пагінації — його взагалі не видно. */}
+                <button
+                  onClick={() => toggleSelect(c)}
+                  title="Прибрати з порівняння"
+                  style={{
+                    background: "none",
+                    border: "none",
+                    color: MUTED,
+                    fontSize: 16,
+                    lineHeight: 1,
+                    cursor: "pointer",
+                    padding: 2,
+                    flexShrink: 0,
+                  }}
+                >
+                  ✕
+                </button>
               </div>
             ))}
           </div>

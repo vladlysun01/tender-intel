@@ -63,6 +63,17 @@ function slugify(title: string): string {
   return `${base}-${Date.now().toString(36)}`; // суфікс проти колізій слагів
 }
 
+// Рахуємо масштаб (млрд/млн/тис.) самі — див. коментар біля виклику в
+// weeklyDigest(). Округлення до 1 знаку після коми, кома як роздільник
+// (укр. запис), завжди з " грн" в кінці.
+function formatUahScale(n: number): string {
+  const format = (v: number) => v.toFixed(1).replace(/\.0$/, "").replace(".", ",");
+  if (n >= 1_000_000_000) return `${format(n / 1_000_000_000)} млрд грн`;
+  if (n >= 1_000_000) return `${format(n / 1_000_000)} млн грн`;
+  if (n >= 1_000) return `${format(n / 1_000)} тис. грн`;
+  return `${Math.round(n).toLocaleString("uk-UA")} грн`;
+}
+
 // AI повертає жорстко структурований текст — простіше й надійніше за
 // прохання "виведи JSON" (Haiku регулярно ламає екранування лапок у
 // довгому кириличному тексті всередині JSON-рядків).
@@ -117,6 +128,36 @@ async function generateOne(kind: "news", generator: string, userPrompt: string, 
   return parsed.title;
 }
 
+// Захист від дублів (запит користувача 2026-09-21): risk_investigation і
+// bankrupt_winners тягнуть "топ-список" з поки що вузького пулу кандидатів
+// (тендерна історія має вік лише ~2-3 тижні) — без цієї перевірки той
+// самий набір компаній публікувався б знову й знову майже ідентичним
+// текстом. Порівнюємо ЄДРПОУ нового списку з тим, що зберігся в
+// data_snapshot ОСТАННЬОЇ статті цього ж генератора (незалежно від
+// статусу — навіть відхилена чернетка з тим самим списком означає "нічого
+// нового"); Jaccard-перетин ≥75% — пропускаємо генерацію.
+const DUPLICATE_OVERLAP_THRESHOLD = 0.75;
+
+async function isNearDuplicateOfLast(generator: string, edrpous: string[]): Promise<boolean> {
+  const { data: last } = await supabase
+    .from("articles")
+    .select("data_snapshot")
+    .eq("generator", generator)
+    .order("generated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const prevCompanies = (last?.data_snapshot as any)?.companies as { edrpou: string }[] | undefined;
+  if (!prevCompanies || prevCompanies.length === 0) return false;
+
+  const prevSet = new Set(prevCompanies.map((c) => c.edrpou));
+  const curSet = new Set(edrpous);
+  const intersectionSize = [...curSet].filter((e) => prevSet.has(e)).length;
+  const unionSize = new Set([...prevSet, ...curSet]).size;
+  const overlap = unionSize === 0 ? 0 : intersectionSize / unionSize;
+  return overlap >= DUPLICATE_OVERLAP_THRESHOLD;
+}
+
 async function weeklyDigest() {
   // Рахуємо вікно від НАЙСВІЖІШОЇ дати в базі, а не від "зараз" — Sync
   // Prozorro тимчасово вимкнено (2026-09-20, ліміт хвилин GitHub Actions),
@@ -125,12 +166,29 @@ async function weeklyDigest() {
   const { data: latest } = await supabase.from("tenders").select("date_published").order("date_published", { ascending: false }).limit(1).maybeSingle();
   const anchor = latest?.date_published ? new Date(latest.date_published) : new Date();
   const since = new Date(anchor.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  const { data: tenders, error } = await supabase
-    .from("tenders")
-    .select("title, category, estimated_value, currency, buyers(name, region)")
-    .gte("date_published", since)
-    .not("estimated_value", "is", null);
-  if (error || !tenders || tenders.length === 0) {
+
+  // PostgREST кепить будь-який запит на 1000 рядків незалежно від .limit()
+  // (та сама пастка, що вже ловили на sitemap.ts і карті аукціонів) —
+  // реальна пагінація, інакше totalValue/totalTenders тихо занижувались
+  // би для будь-якого тижня з 1000+ тендерів (знайдено 2026-09-21: AI
+  // побачив рівно 1000 рядків і сам "домалював" заголовок до неправдивого
+  // "1 трильйон" — річ не тільки в занижених даних, а й у тому, що кругле
+  // число 1000 виглядало як межа вибірки, а не факт).
+  const PAGE = 1000;
+  type TenderRow = { title: string; category: string | null; estimated_value: number | null; currency: string | null; buyers: any };
+  const tenders: TenderRow[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("tenders")
+      .select("title, category, estimated_value, currency, buyers(name, region)")
+      .gte("date_published", since)
+      .not("estimated_value", "is", null)
+      .range(from, from + PAGE - 1);
+    if (error || !data) break;
+    tenders.push(...(data as any));
+    if (data.length < PAGE) break;
+  }
+  if (tenders.length === 0) {
     console.log("[weekly_digest] замало даних за тиждень — пропускаю");
     return null;
   }
@@ -154,12 +212,23 @@ async function weeklyDigest() {
     uniqueBuyers,
   };
 
+  // Переклад числа в "млрд/млн" рахуємо САМІ й віддаємо AI готовою фразою
+  // — знайдено 2026-09-21: AI написав у заголовку "1 трильйон" замість
+  // реальних 5,7 млрд (175x помилка) навіть з чіткою вказівкою "лише ці
+  // дані" — переведення масштабу вручну самим текстовим AI виявилось
+  // ненадійним, тому саму арифметику робимо в коді, а AI лише копіює
+  // формулювання.
+  const formattedValue = formatUahScale(snapshot.totalValue);
+  const formattedBiggest = biggest.estimated_value != null ? formatUahScale(biggest.estimated_value) : "—";
+
   const prompt = `Дані про тендери на Prozorro за останній тиждень (${snapshot.period}):
 - Всього оголошено тендерів: ${snapshot.totalTenders}
-- Сумарна очікувана вартість: ${snapshot.totalValue.toLocaleString("uk-UA")} грн
+- Сумарна очікувана вартість: ${formattedValue} (ТОЧНО ${snapshot.totalValue.toLocaleString("uk-UA")} грн)
 - Кількість унікальних замовників: ${snapshot.uniqueBuyers}
-- Найбільший тендер: "${biggest.title}" — ${(biggest.estimated_value ?? 0).toLocaleString("uk-UA")} ${biggest.currency ?? "UAH"}, замовник: ${(biggest.buyers as any)?.name ?? "—"}
+- Найбільший тендер: "${biggest.title}" — ${formattedBiggest}, замовник: ${(biggest.buyers as any)?.name ?? "—"}
 - Найактивніша категорія: ${topCategory ? `${topCategory[0]} (${topCategory[1]} тендерів)` : "—"}
+
+ВАЖЛИВО: для обох сум (сумарна вартість і найбільший тендер) використовуй РІВНО формулювання, надане вище ("${formattedValue}" і "${formattedBiggest}") — не перераховуй масштаб (мільйони/мільярди) самостійно, просто скопіюй ці фрази.
 
 Напиши тижневий огляд тендерного ринку на основі ЛИШЕ цих даних.`;
 
@@ -170,6 +239,11 @@ async function riskInvestigation() {
   const { data, error } = await supabase.rpc("get_top_risk_companies", { p_min_wins: 5, p_limit: 8 });
   if (error || !data || data.length === 0) {
     console.log("[risk_investigation] замало даних — пропускаю");
+    return null;
+  }
+
+  if (await isNearDuplicateOfLast("risk_investigation", data.map((c: any) => c.edrpou))) {
+    console.log("[risk_investigation] топ-список майже не змінився з минулої статті — пропускаю, щоб не дублювати");
     return null;
   }
 
@@ -189,6 +263,11 @@ async function bankruptWinners() {
   const { data, error } = await supabase.rpc("get_bankrupt_winners", { p_limit: 8 });
   if (error || !data || data.length === 0) {
     console.log("[bankrupt_winners] замало даних — пропускаю");
+    return null;
+  }
+
+  if (await isNearDuplicateOfLast("bankrupt_winners", data.map((c: any) => c.edrpou))) {
+    console.log("[bankrupt_winners] топ-список майже не змінився з минулої статті — пропускаю, щоб не дублювати");
     return null;
   }
 
