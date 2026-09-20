@@ -23,8 +23,19 @@ import ws from "ws";
 // один раз під час "next build" (маршрут без динамічних параметрів →
 // статичний), і саме там createClient() без transport мовчки не
 // створювався, тому тендери просто не потрапляли у файл.
+// revalidate=3600 — без цього маршрут лишається чистим Static Route,
+// і Next.js кешує fetch-запити (включно з тими, що робить supabase-js
+// всередині) НАЗАВЖДИ між білдами, підхоплюючи їх з "Restored build
+// cache from previous deployment" — знайдено 2026-09-20: sitemap.xml на
+// проді мав лише 7 статичних сторінок замість ~23К тендерів, хоча той
+// самий запит локально повертав усі рядки. cache: "no-store" у fetch
+// нижче — друга лінія захисту на випадок, якщо revalidate тут не
+// підхопиться на конкретному білді.
+export const revalidate = 3600;
+
 const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
   realtime: { transport: ws as any },
+  global: { fetch: (url, options) => fetch(url, { ...options, cache: "no-store" }) },
 });
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
