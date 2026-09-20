@@ -18,10 +18,12 @@
     "check-alerts": "tsx scripts/check-alerts.ts",
     "check-sale-alerts": "tsx scripts/check-sale-alerts.ts",
     "send-weekly-digest": "tsx scripts/send-weekly-digest-items.ts",
-    "sync-edr": "tsx scripts/sync-edr.ts"
+    "sync-edr": "tsx scripts/sync-edr.ts",
+    "sync-debtors": "tsx scripts/sync-debtors.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
+    "csv-parse": "^7.0.2",
     "dotenv": "^16.4.0",
     "mammoth": "^1.12.1",
     "maplibre-gl": "^5.24.0",

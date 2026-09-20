@@ -1,0 +1,24 @@
+name: Debtors Registry Sync
+
+on:
+  schedule:
+    # Щонеділі 05:00 UTC — перед edr-sync.yml (06:00) і weekly-digest.yml
+    # (07:00 понеділка), щоб обидва встигли підхопити свіжі дані боргів.
+    # Джерело саме оновлюється "негайно після внесення змін", але частіше
+    # за раз на тиждень синкати 4+ ГБ файл сенсу немає.
+    - cron: '0 5 * * 0'
+  workflow_dispatch: {}
+
+jobs:
+  debtors-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm run sync-debtors
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

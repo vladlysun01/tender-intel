@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import CompanyRiskSignals from "@/app/CompanyRiskSignals";
 import CompanyEdrInfo from "@/app/CompanyEdrInfo";
+import CompanyDebtInfo from "@/app/CompanyDebtInfo";
 import {
   ResponsiveContainer,
   BarChart,
@@ -34,6 +35,7 @@ export default function CompanyDetail({ id: companyId }: { id: string }) {
   const [benchmark, setBenchmark] = useState<any>(null);
   const [risk, setRisk] = useState<any>(null);
   const [edr, setEdr] = useState<any>(null);
+  const [debts, setDebts] = useState<any[]>([]);
   const [bids, setBids] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -102,6 +104,11 @@ export default function CompanyDetail({ id: companyId }: { id: string }) {
         .eq("edrpou", companyData.edrpou)
         .maybeSingle()
         .then(({ data }) => setEdr(data));
+      supabase
+        .from("debtor_records")
+        .select("id, vp_ordernum, vd_cat, org_name")
+        .eq("edrpou", companyData.edrpou)
+        .then(({ data }) => setDebts(data ?? []));
     }
 
     const { data: dossierData } = await supabase.rpc("get_company_analytics", { p_company_id: companyId });
@@ -389,6 +396,7 @@ export default function CompanyDetail({ id: companyId }: { id: string }) {
           засновники, бенефіціари, банкрутство/припинення. Прямі факти з
           реєстру, окремо від статистичних "ризик-сигналів" нижче. */}
       {edr && <CompanyEdrInfo edr={edr} />}
+      <CompanyDebtInfo debts={debts} />
 
       {/* Тендерні ризик-сигнали — винесено в app/CompanyRiskSignals.tsx
           2026-09-20, бо той самий блок тепер живе ще й на сторінці

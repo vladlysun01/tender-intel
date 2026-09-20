@@ -157,7 +157,7 @@ async function checkCompanyWatches(instantSince: string): Promise<number> {
 
   const { data: watches, error: watchesError } = await supabase
     .from("company_watches")
-    .select("id, email, company_id, frequency, last_digest_sent_at, edr_alert_sent_at, companies(name, edrpou)")
+    .select("id, email, company_id, frequency, last_digest_sent_at, edr_alert_sent_at, debt_alert_sent_at, companies(name, edrpou)")
     .eq("is_active", true);
 
   if (watchesError) {
@@ -204,6 +204,34 @@ async function checkCompanyWatches(instantSince: string): Promise<number> {
           totalSent++;
         } catch (err) {
           console.error("  Помилка відправки ЄДР-сповіщення:", err);
+        }
+      }
+    }
+
+    // Реєстр боржників (debtor_records, scripts/sync-debtors.ts) — той
+    // самий принцип, що ЄДР вище: окремий негайний алерт, дедуплікація
+    // через debt_alert_sent_at. Нові борги можуть додаватись і ПІСЛЯ
+    // погашення старих, але для v1 — один раз за появу в реєстрі
+    // взагалі (як і банкрутство), без відстеження кожного нового
+    // провадження окремо.
+    if (edrpou && !watch.debt_alert_sent_at) {
+      const { data: debts, count } = await supabase
+        .from("debtor_records")
+        .select("vd_cat", { count: "exact" })
+        .eq("edrpou", edrpou)
+        .limit(1);
+      if (count && count > 0) {
+        console.log(`  Реєстр боржників: ${count} проваджень`);
+        try {
+          await sendEmail(
+            watch.email,
+            `TenderIntel: "${companyName}" — у Реєстрі боржників`,
+            `<h2>${companyName}</h2><p>Компанія, за якою ти стежиш, з'явилась у Єдиному реєстрі боржників (${count} виконавчих проваджень${debts?.[0]?.vd_cat ? `, напр.: ${debts[0].vd_cat}` : ""}).</p><p style="color:#888;font-size:12px;">Джерело: Єдиний реєстр боржників (data.gov.ua, Мін'юст).</p>`
+          );
+          await supabase.from("company_watches").update({ debt_alert_sent_at: new Date().toISOString() }).eq("id", watch.id);
+          totalSent++;
+        } catch (err) {
+          console.error("  Помилка відправки сповіщення про борги:", err);
         }
       }
     }

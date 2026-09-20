@@ -130,6 +130,18 @@ async function main() {
         if (edr.bankruptcy_info) edrWarningByCompanyId[c.id] = `У процедурі банкрутства/санації: ${edr.bankruptcy_info}`;
         else if (edr.is_terminated) edrWarningByCompanyId[c.id] = `Припинена/у процесі припинення${edr.termination_info ? ` (${edr.termination_info})` : ""}.`;
       }
+
+      // Реєстр боржників (debtor_records, scripts/sync-debtors.ts) — та
+      // сама ідея, третє незалежне джерело поруч з ЄДР.
+      const { data: debtCounts } = await supabase.from("debtor_records").select("edrpou").in("edrpou", edrpous);
+      const debtCountByEdrpou: Record<string, number> = {};
+      for (const d of debtCounts ?? []) debtCountByEdrpou[d.edrpou] = (debtCountByEdrpou[d.edrpou] ?? 0) + 1;
+      for (const c of companies ?? []) {
+        const n = debtCountByEdrpou[c.edrpou];
+        if (!n) continue;
+        const note = `У Реєстрі боржників (${n} виконавч${n === 1 ? "е провадження" : "их проваджень"}).`;
+        edrWarningByCompanyId[c.id] = edrWarningByCompanyId[c.id] ? `${edrWarningByCompanyId[c.id]} ${note}` : note;
+      }
     }
   }
 
