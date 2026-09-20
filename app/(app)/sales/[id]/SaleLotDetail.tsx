@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
+import DigestButton from "@/app/DigestButton";
 import { track } from "@/lib/track";
 
 const GREEN = "#1F7A4D";
@@ -699,6 +700,9 @@ export default function SaleLotDetail({ id }: { id: string }) {
       >
         {saved ? "★ У конвеєрі" : "☆ Додати в конвеєр"}
       </button>
+      <span style={{ marginLeft: 12, display: "inline-block" }}>
+        <DigestButton entityType="sale_lot" entityId={id} />
+      </span>
     </div>
   );
 }

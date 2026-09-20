@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { useCountUp } from "@/app/animHooks";
 import PulseDots from "@/app/Loader";
+import DigestButton from "@/app/DigestButton";
 import { track } from "@/lib/track";
 
 type Tender = {
@@ -654,6 +655,7 @@ export default function DashboardPage() {
                     >
                       Повна сторінка тендера (учасники, графік цін) →
                     </Link>
+                    <DigestButton entityType="tender" entityId={t.id} size="compact" />
                   </div>
 
                   {/* Стадії тендеру — компактна горизонтальна шкала */}

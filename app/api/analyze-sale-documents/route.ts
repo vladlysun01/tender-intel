@@ -11,7 +11,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSaleLotDocumentText } from "@/lib/document-text";
 import { checkAndRecordAiUsage, FREE_DAILY_LIMIT, updateAiUsageTokens } from "@/lib/aiUsageLimit";
-import { callClaude } from "@/lib/anthropic";
+import { callAiForTier } from "@/lib/ai-router";
 import { describeSaleLotStatus } from "@/lib/tender-status-label";
 
 const supabaseAdmin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
@@ -97,11 +97,11 @@ ${docText.combinedText}
 
     let rawText: string;
     try {
-      const result = await callClaude({ messages: [{ role: "user", content: prompt }], maxTokens: 3000 });
+      const result = await callAiForTier(usage.tier, { messages: [{ role: "user", content: prompt }], maxTokens: 3000 });
       rawText = result.text;
-      await updateAiUsageTokens(supabaseAdmin, usage.usageRowId, result.inputTokens, result.outputTokens);
+      await updateAiUsageTokens(supabaseAdmin, usage.usageRowId, result.inputTokens, result.outputTokens, result.provider);
     } catch (err: any) {
-      console.error("Anthropic API помилка (analyze-sale-documents):", err.message);
+      console.error("AI API помилка (analyze-sale-documents):", err.message);
       return NextResponse.json({ error: "Помилка аналізу через AI" }, { status: 502 });
     }
 

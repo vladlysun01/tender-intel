@@ -14,7 +14,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSaleLotDocumentText } from "@/lib/document-text";
 import { checkAndRecordAiUsage, FREE_DAILY_LIMIT, updateAiUsageTokens } from "@/lib/aiUsageLimit";
-import { callClaude } from "@/lib/anthropic";
+import { callAiForTier } from "@/lib/ai-router";
 
 const supabaseAdmin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
@@ -125,7 +125,7 @@ ${docText ? `Текст документів лота:\n${docText.combinedText}`
 
     let reply: string;
     try {
-      const result = await callClaude({
+      const result = await callAiForTier(usage.tier, {
         system: systemInstruction,
         messages: [
           ...recentHistory.map((m: any) => ({ role: m.role === "assistant" ? ("assistant" as const) : ("user" as const), content: m.content })),
@@ -134,9 +134,9 @@ ${docText ? `Текст документів лота:\n${docText.combinedText}`
         maxTokens: 1000,
       });
       reply = result.text || "Не вдалось згенерувати відповідь.";
-      await updateAiUsageTokens(supabaseAdmin, usage.usageRowId, result.inputTokens, result.outputTokens);
+      await updateAiUsageTokens(supabaseAdmin, usage.usageRowId, result.inputTokens, result.outputTokens, result.provider);
     } catch (err: any) {
-      console.error("Anthropic API помилка (sale-lot-chat):", err.message);
+      console.error("AI API помилка (sale-lot-chat):", err.message);
       return NextResponse.json({ error: "Помилка відповіді AI, спробуй ще раз" }, { status: 502 });
     }
 

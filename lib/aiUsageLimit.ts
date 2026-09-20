@@ -41,15 +41,20 @@ export const FREE_DAILY_LIMIT = 5;
 export const PRO_DAILY_LIMIT = 300;
 export const ENTERPRISE_DAILY_LIMIT = 600; // вище — Enterprise ділиться командою
 
+export type AiTier = "free" | "pro" | "enterprise";
+
 export type UsageCheckResult =
-  | { allowed: true; isPro: boolean; remaining: number | null; usageRowId: string | null }
-  | { allowed: false; isPro: boolean; remaining: 0 };
+  | { allowed: true; isPro: boolean; tier: AiTier; remaining: number | null; usageRowId: string | null }
+  | { allowed: false; isPro: boolean; tier: AiTier; remaining: 0 };
 
 /**
- * Дописує реальні токени Anthropic (usage.input_tokens/output_tokens з
- * callClaude) у вже вставлений checkAndRecordAiUsage рядок — окремим
+ * Дописує реальні токени (usage.input_tokens/output_tokens з callClaude
+ * АБО callGemini) у вже вставлений checkAndRecordAiUsage рядок — окремим
  * кроком, бо на момент запису рядка (до виклику AI, щоб рахувати проти
- * ліміту ще до втрати грошей на генерацію) токенів ще не існує.
+ * ліміту ще до втрати грошей на генерацію) токенів ще не існує. provider
+ * ('claude'|'gemini') — з 2026-09-20, коли free-тариф перейшов на Gemini
+ * (дешевше), а Pro/Enterprise лишились на Claude: без цього поля
+ * адмінка не змогла б порахувати вартість правильно (різні $/токен).
  * Fire-and-forget за задумом викликача: не варто валити відповідь
  * користувачу через збій запису статистики.
  */
@@ -58,11 +63,12 @@ export async function updateAiUsageTokens(
   supabaseAdmin: SupabaseClient<any, any, any>,
   usageRowId: string | null,
   inputTokens: number,
-  outputTokens: number
+  outputTokens: number,
+  provider: "claude" | "gemini"
 ): Promise<void> {
   if (!usageRowId) return;
   try {
-    await supabaseAdmin.from("ai_feature_usage").update({ input_tokens: inputTokens, output_tokens: outputTokens }).eq("id", usageRowId);
+    await supabaseAdmin.from("ai_feature_usage").update({ input_tokens: inputTokens, output_tokens: outputTokens, provider }).eq("id", usageRowId);
   } catch (err) {
     console.warn("updateAiUsageTokens: не вдалось записати токени, пропускаю:", err);
   }
@@ -126,7 +132,7 @@ export async function checkAndRecordAiUsage(
       // Таблиця ще не створена (міграція не виконана) чи інша транзиентна
       // помилка — не блокуємо платний функціонал через це.
       console.warn("checkAndRecordAiUsage: не вдалось перевірити ліміт, пропускаю (fail-open):", countError.message);
-      return { allowed: true, isPro: tier !== "free", remaining: null, usageRowId: null };
+      return { allowed: true, isPro: tier !== "free", tier, remaining: null, usageRowId: null };
     }
 
     if ((count ?? 0) >= limit) {
@@ -137,18 +143,19 @@ export async function checkAndRecordAiUsage(
         // повертаємо 429.
         console.warn(`checkAndRecordAiUsage: ${tier}-акаунт ${identifier} вибив стелю ${limit}/добу`);
       }
-      return { allowed: false, isPro: tier !== "free", remaining: 0 };
+      return { allowed: false, isPro: tier !== "free", tier, remaining: 0 };
     }
 
     const { data: inserted } = await supabaseAdmin.from("ai_feature_usage").insert({ identifier, feature, tier }).select("id").single();
     return {
       allowed: true,
       isPro: tier !== "free",
+      tier,
       remaining: tier === "free" ? limit - (count ?? 0) - 1 : null,
       usageRowId: inserted?.id ?? null,
     };
   } catch (err) {
     console.warn("checkAndRecordAiUsage: неочікувана помилка, пропускаю (fail-open):", err);
-    return { allowed: true, isPro: false, remaining: null, usageRowId: null };
+    return { allowed: true, isPro: false, tier: "free", remaining: null, usageRowId: null };
   }
 }

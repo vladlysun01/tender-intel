@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
+import DigestSection from "./DigestSection";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -25,6 +26,7 @@ function formatMoney(amount: number | null, currency: string | null) {
 export default function AccountPage() {
   const searchParams = useSearchParams();
   const [email, setEmail] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState("");
   const [companyNameSaved, setCompanyNameSaved] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
@@ -138,6 +140,7 @@ export default function AccountPage() {
       data: { user },
     } = await supabase.auth.getUser();
     setEmail(user?.email ?? null);
+    setUserId(user?.id ?? null);
 
     if (user) {
       const { data: profile } = await supabase
@@ -371,8 +374,8 @@ export default function AccountPage() {
       {aiUsageToday !== null && (
         <div style={{ fontSize: 13, color: hasPaidAccess ? GREEN : MUTED, marginBottom: 24 }}>
           {hasPaidAccess
-            ? `✓ AI-дії необмежені (${TIER_LABELS[subscription?.plan] ?? "Pro"})`
-            : `AI-дій сьогодні: ${aiUsageToday} з 5 безкоштовних${aiUsageToday >= 5 ? " — ліміт вичерпано" : ""}`}
+            ? `✓ AI-дії необмежені, модель Claude (${TIER_LABELS[subscription?.plan] ?? "Pro"})`
+            : `AI-дій сьогодні: ${aiUsageToday} з 5 безкоштовних (модель Gemini)${aiUsageToday >= 5 ? " — ліміт вичерпано" : ""}`}
         </div>
       )}
 
@@ -468,6 +471,15 @@ export default function AccountPage() {
           </div>
         )}
       </div>
+
+      {/* Тижневий дайджест — власноруч зібрані тендери/лоти/компанії з
+          нотатками (за проханням користувача 2026-09-19), окремо від
+          конвеєра заявок нижче. */}
+      {userId && (
+        <div style={{ marginBottom: 48 }}>
+          <DigestSection currentUserId={userId} />
+        </div>
+      )}
 
       {/* Мій конвеєр Продажів — раніше кабінет знав лише про тендери,
           хоча вся сесія паритету tenders↔sales будувалась саме заради

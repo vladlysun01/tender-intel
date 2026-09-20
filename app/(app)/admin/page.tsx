@@ -150,26 +150,31 @@ export default function AdminPage() {
         <StatTile label="листів надіслано всього" value={stats?.emails_sent_total ?? 0} />
       </div>
 
-      {/* Раніше не було жодної видимості в реальні витрати на Anthropic —
+      {/* Раніше не було жодної видимості в реальні витрати на AI —
           ai_feature_usage логувався лише для rate-limit, ніхто не бачив
           суму (запит користувача 2026-09-19: "щоб не було такого що
-          заплатив за Pro, а витратив токенів на Enterprise"). Орієнтовна
-          вартість — за поточною ціною Claude Haiku 4.5 (lib/anthropic.ts),
-          не факт з рахунку Anthropic. */}
+          заплатив за Pro, а витратив токенів на Enterprise"). З
+          2026-09-20 free-тариф на Gemini (дешевше), Pro/Enterprise на
+          Claude (lib/ai-router.ts) — тому розбивка по провайдеру, а не
+          одна сума. Орієнтовна вартість, не факт з рахунку. */}
       <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
-        AI-використання (Anthropic)
+        AI-використання (Claude / Gemini)
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 14, marginBottom: 12 }}>
         <StatTile label="AI-дій за 24г" value={aiUsage?.actions_today ?? 0} />
         <StatTile
-          label="токенів за 24г (вх./вих.)"
-          value={`${formatTokens(aiUsage?.input_tokens_today ?? 0)} / ${formatTokens(aiUsage?.output_tokens_today ?? 0)}`}
+          label="Claude токени за 24г (вх./вих.)"
+          value={`${formatTokens(aiUsage?.claude_input_tokens_today ?? 0)} / ${formatTokens(aiUsage?.claude_output_tokens_today ?? 0)}`}
+        />
+        <StatTile
+          label="Gemini токени за 24г (вх./вих.)"
+          value={`${formatTokens(aiUsage?.gemini_input_tokens_today ?? 0)} / ${formatTokens(aiUsage?.gemini_output_tokens_today ?? 0)}`}
         />
         <StatTile label="орієнтовно $ за 24г" value={`$${(aiUsage?.estimated_cost_today_usd ?? 0).toFixed(3)}`} />
         <StatTile label="орієнтовно $ всього" value={`$${(aiUsage?.estimated_cost_total_usd ?? 0).toFixed(2)}`} />
       </div>
       <div style={{ color: MUTED, fontSize: 12.5, marginBottom: 24 }}>
-        За ціною Claude Haiku 4.5: $1 / $5 за 1М вх./вих. токенів — орієнтир, не факт з рахунку Anthropic.
+        Claude Haiku 4.5: $1/$5, Gemini Flash: $0.30/$2.50 за 1М вх./вих. токенів — орієнтир, не факт з рахунку.
       </div>
       {aiUsageByClient.length > 0 && (
         <div style={{ marginBottom: 40, overflowX: "auto" }}>
@@ -178,7 +183,8 @@ export default function AdminPage() {
               <tr style={{ borderBottom: `1px solid ${LINE}`, textAlign: "left", color: MUTED }}>
                 <th style={{ padding: "8px 10px", fontWeight: 500 }}>Клієнт</th>
                 <th style={{ padding: "8px 10px", fontWeight: 500 }}>AI-дій</th>
-                <th style={{ padding: "8px 10px", fontWeight: 500 }}>Токени (вх./вих.)</th>
+                <th style={{ padding: "8px 10px", fontWeight: 500 }}>Claude (вх./вих.)</th>
+                <th style={{ padding: "8px 10px", fontWeight: 500 }}>Gemini (вх./вих.)</th>
                 <th style={{ padding: "8px 10px", fontWeight: 500 }}>≈$</th>
                 <th style={{ padding: "8px 10px", fontWeight: 500 }}>Востаннє</th>
               </tr>
@@ -189,7 +195,10 @@ export default function AdminPage() {
                   <td style={{ padding: "8px 10px" }}>{c.email ?? c.identifier}</td>
                   <td style={{ padding: "8px 10px" }}>{c.actions_count}</td>
                   <td style={{ padding: "8px 10px" }}>
-                    {formatTokens(c.input_tokens)} / {formatTokens(c.output_tokens)}
+                    {formatTokens(c.claude_input_tokens)} / {formatTokens(c.claude_output_tokens)}
+                  </td>
+                  <td style={{ padding: "8px 10px" }}>
+                    {formatTokens(c.gemini_input_tokens)} / {formatTokens(c.gemini_output_tokens)}
                   </td>
                   <td style={{ padding: "8px 10px" }}>${c.estimated_cost_usd.toFixed(3)}</td>
                   <td style={{ padding: "8px 10px", color: MUTED }}>{new Date(c.last_used_at).toLocaleString("uk-UA")}</td>

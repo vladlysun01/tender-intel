@@ -89,7 +89,12 @@ export default function PricingPage() {
             <li><Check />Радар переторгів, тренди цін (обидва джерела)</li>
             <li><Check />Калькулятор рентабельності й ROI оренди</li>
             <li><Check />Bid Pipeline (канбан-дошка)</li>
-            <li><Check />5 безкоштовних AI-дій на добу</li>
+            <li>
+              <Check />5 безкоштовних AI-дій на добу
+              <div style={{ color: MUTED, fontSize: 12.5, marginTop: -4, marginLeft: 24 }}>
+                на базовій AI-моделі — Pro й Enterprise працюють на новішій Claude
+              </div>
+            </li>
           </ul>
           <Link
             href="/login"
@@ -111,6 +116,7 @@ export default function PricingPage() {
             <li><Check /><b>Необмежені</b> AI-чернетки заявок</li>
             <li><Check /><b>Необмежений</b> AI-аналіз документів (тендери й лоти)</li>
             <li><Check /><b>Необмежений</b> чат з AI — по тендеру чи лоту</li>
+            <li><Check />Claude — новіша й точніша AI-модель, ніж на безкоштовному тарифі</li>
             <li><Check />Пріоритетна підтримка</li>
           </ul>
           <PricingCheckoutButton plan="pro" label="Перейти на Pro" />

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
+import DigestButton from "@/app/DigestButton";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -378,6 +379,9 @@ export default function CompaniesPage() {
                   ) : (
                     <div style={{ color: MUTED, fontSize: 14 }}>Даних недостатньо.</div>
                   )}
+                  <div style={{ marginTop: 20, paddingTop: 20, borderTop: `1px solid ${LINE}` }}>
+                    <DigestButton entityType="company" entityId={c.id} size="compact" />
+                  </div>
                 </div>
               )}
             </div>

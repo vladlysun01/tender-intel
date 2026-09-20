@@ -10,11 +10,8 @@
  * документ без юридичної перевірки — це чітко зазначено і в промпті,
  * і в самому UI.
  *
- * ТИМЧАСОВО на Google Gemini (безкоштовний тариф через AI Studio) —
- * на Anthropic API немає балансу. GEMINI_API_KEY у .env, безкоштовно
- * на aistudio.google.com/apikey, без картки.
- * Коли зʼявиться баланс на Anthropic — розкоментуй ANTHROPIC-блок
- * нижче і закоментуй Gemini-блок замість нього.
+ * Провайдер залежить від тарифу (lib/ai-router.ts, 2026-09-20): free —
+ * Gemini Flash (дешевше), Pro/Enterprise — Claude Haiku 4.5.
  *
  * ROADMAP-06: якщо запит прийшов із заголовком Authorization (токен сесії
  * з lib/supabaseClient на фронтенді), зберігаємо чернетку в ai_bid_drafts —
@@ -27,7 +24,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { fetchTenderDetails } from "@/lib/prozorro";
 import { checkAndRecordAiUsage, FREE_DAILY_LIMIT, updateAiUsageTokens } from "@/lib/aiUsageLimit";
-import { callClaude } from "@/lib/anthropic";
+import { callAiForTier } from "@/lib/ai-router";
 
 const supabaseAdmin = createClient(
   process.env.SUPABASE_URL!,
@@ -125,11 +122,11 @@ ${documents || "(перелік документів відсутній у да�
 
     let draftText: string;
     try {
-      const result = await callClaude({ messages: [{ role: "user", content: prompt }], maxTokens: 2000 });
+      const result = await callAiForTier(usage.tier, { messages: [{ role: "user", content: prompt }], maxTokens: 2000 });
       draftText = result.text || "Не вдалось згенерувати текст.";
-      await updateAiUsageTokens(supabaseAdmin, usage.usageRowId, result.inputTokens, result.outputTokens);
+      await updateAiUsageTokens(supabaseAdmin, usage.usageRowId, result.inputTokens, result.outputTokens, result.provider);
     } catch (err: any) {
-      console.error("Anthropic API помилка (generate-draft):", err.message);
+      console.error("AI API помилка (generate-draft):", err.message);
       return NextResponse.json({ error: "Помилка генерації через AI" }, { status: 502 });
     }
 
