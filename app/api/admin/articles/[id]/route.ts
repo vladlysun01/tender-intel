@@ -22,6 +22,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   const body = await req.json();
   const update: Record<string, any> = {};
+  const isApproveOrReject = body.action === "approve" || body.action === "reject";
 
   if (body.action === "approve") {
     update.status = "published";
@@ -40,13 +41,22 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ error: "Нема що оновлювати" }, { status: 400 });
   }
 
-  const { data, error } = await adminSupabaseAdmin
-    .from("articles")
-    .update(update)
-    .eq("id", id)
-    .select("slug, title, excerpt")
-    .maybeSingle();
+  let query = adminSupabaseAdmin.from("articles").update(update).eq("id", id);
+  // Ідемпотентність approve/reject — запит користувача 2026-09-21
+  // ("якщо нажму опублікувати знову, чи продублюється стаття?"): на сайті
+  // дублю й так не було б (той самий рядок), а от у Telegram-пост пішов
+  // би ВДРУГЕ. eq("status","draft") робить повторний PATCH на вже
+  // опубліковану/відхилену статтю no-op'ом (0 рядків) — і публікація в
+  // TG нижче природно не спрацює вдруге.
+  if (isApproveOrReject) query = query.eq("status", "draft");
+
+  const { data, error } = await query.select("slug, title, excerpt").maybeSingle();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  if (isApproveOrReject && !data) {
+    // Уже опублікована/відхилена раніше — нічого робити не треба, це не помилка.
+    return NextResponse.json({ ok: true, alreadyProcessed: true });
+  }
 
   // /news (ISR, revalidate=3600 — app/news/page.tsx) інакше показувало б
   // застарілий список аж до години після апруву (знайдено користувачем
