@@ -192,18 +192,39 @@ async function bankruptWinners() {
     return null;
   }
 
+  // Запит користувача 2026-09-21: підкріплювати датами — виграв тендер ДО
+  // чи ПІСЛЯ внесення справи про банкрутство в реєстр, а не просто
+  // "має банкрутство і має перемоги" без хронології (набагато цікавіше й
+  // точніше). OP_DATE у bankruptcy_info — формат "ДД.ММ.РРРР".
+  function parseUaDate(s: string | undefined | null): Date | null {
+    const m = s?.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+    if (!m) return null;
+    return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  }
+
   const list = data
     .map((c: any) => {
       const reason = (c.bankruptcy_info?.match(/<REASON>(.*?)<\/REASON>/)?.[1] ?? "").trim();
       const state = (c.bankruptcy_info?.match(/<SBJ_STATE>(.*?)<\/SBJ_STATE>/)?.[1] ?? "").trim();
-      return `- ${c.name} (ЄДРПОУ ${c.edrpou}): ${c.wins} перемог у тендерах Prozorro. Статус за ЄДР: ${state || "—"} (${reason || "—"})`;
+      const opDateStr = c.bankruptcy_info?.match(/<OP_DATE>(.*?)<\/OP_DATE>/)?.[1] ?? null;
+      const opDate = parseUaDate(opDateStr);
+      const winDates: string[] = c.win_dates ?? [];
+
+      let timing = "хронологію перемог відносно дати банкрутства встановити не вдалось";
+      if (opDate && winDates.length > 0) {
+        const before = winDates.filter((d) => new Date(d) < opDate).length;
+        const after = winDates.length - before;
+        timing = `з них ${before} перемог ДО внесення справи в реєстр (${opDateStr}) і ${after} ПІСЛЯ`;
+      }
+
+      return `- ${c.name} (ЄДРПОУ ${c.edrpou}): ${c.wins} перемог у тендерах Prozorro. Статус за ЄДР: ${state || "—"} (${reason || "—"}), дата внесення справи: ${opDateStr ?? "—"}. ${timing}.`;
     })
     .join("\n");
 
   const prompt = `Дані з нашої бази: компанії, щодо яких у ЄДР відкрита судова справа про банкрутство/санацію (офіційний реєстр, дані Мін'юсту), і які при цьому виграли реальні тендери на Prozorro:
 ${list}
 
-Напиши статтю на основі ЛИШЕ цих даних — про важливість перевіряти фінансовий стан постачальника навіть після перемоги в тендері, з цими конкретними прикладами.`;
+ВАЖЛИВО: для кожної компанії явно вкажи в тексті, скільки перемог було ДО і скільки ПІСЛЯ дати внесення справи про банкрутство в реєстр (якщо ця хронологія відома) — перемога вже ПІСЛЯ визнання банкрутом набагато промовистіша, ніж стара перемога до фінансових проблем, і це варто підкреслити окремо. Напиши статтю на основі ЛИШЕ цих даних.`;
 
   return generateOne("news", "bankrupt_winners", prompt, { companies: data });
 }
