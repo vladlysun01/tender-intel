@@ -259,6 +259,15 @@ export default function AdminPage() {
         >
           Лійка активації →
         </Link>
+        {/* Забув додати цей лінк при першому білді "статейника" — сторінка
+            /admin/articles існувала, але потрапити на неї можна було лише
+            напряму по URL чи з листа (знайдено користувачем 2026-09-21). */}
+        <Link
+          href="/admin/articles"
+          style={{ padding: "10px 18px", borderRadius: 8, background: GREEN, color: "#fff", fontSize: 14, fontWeight: 500 }}
+        >
+          Статейник (чернетки на апрув) →
+        </Link>
         <button
           onClick={startTestPayment}
           disabled={testPayLoading}

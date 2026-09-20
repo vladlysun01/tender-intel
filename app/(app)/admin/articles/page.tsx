@@ -49,6 +49,7 @@ export default function AdminArticlesPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [articles, setArticles] = useState<Article[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -75,6 +76,12 @@ export default function AdminArticlesPage() {
       setLoading(false);
       return;
     }
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      setLoadError(errBody.error ?? `Помилка завантаження (${res.status})`);
+      setLoading(false);
+      return;
+    }
     const body = await res.json();
     setArticles(body.articles ?? []);
     setLoading(false);
@@ -94,6 +101,12 @@ export default function AdminArticlesPage() {
 
   if (loading) return <div style={{ maxWidth: 900, margin: "0 auto", padding: "60px 32px", color: MUTED }}>Завантаження...</div>;
   if (denied) return <div style={{ maxWidth: 900, margin: "0 auto", padding: "60px 32px", color: MUTED }}>Ця сторінка лише для адміністратора.</div>;
+  if (loadError)
+    return (
+      <div style={{ maxWidth: 900, margin: "0 auto", padding: "60px 32px" }}>
+        <div style={{ color: RED, fontSize: 15 }}>Не вдалось завантажити чернетки: {loadError}</div>
+      </div>
+    );
 
   const shown = filter === "draft" ? articles.filter((a) => a.status === "draft") : articles;
 
