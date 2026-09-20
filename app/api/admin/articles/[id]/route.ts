@@ -9,6 +9,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { requireAdmin, adminSupabaseAdmin } from "@/lib/admin";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -36,7 +37,19 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ error: "Нема що оновлювати" }, { status: 400 });
   }
 
-  const { error } = await adminSupabaseAdmin.from("articles").update(update).eq("id", id);
+  const { data, error } = await adminSupabaseAdmin.from("articles").update(update).eq("id", id).select("slug").maybeSingle();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  // /news (ISR, revalidate=3600 — app/news/page.tsx) інакше показувало б
+  // застарілий список аж до години після апруву (знайдено користувачем
+  // 2026-09-21: "натиснув опублікувати але статі не бачу" — сама стаття
+  // вже була в базі й доступна за прямим посиланням, просто список ще не
+  // перегенерувався). Скидаємо кеш одразу на approve/reject.
+  if (update.status && data?.slug) {
+    revalidatePath("/news");
+    revalidatePath(`/news/${data.slug}`);
+    revalidatePath("/sitemap.xml");
+  }
+
   return NextResponse.json({ ok: true });
 }
