@@ -183,7 +183,25 @@ async function fetchTenderDetails(tenderId: string) {
 // total_bids/total_wins тут НЕ чіпаємо — рахує тригер recalc_company_stats()
 // напряму з tender_bids (завжди коректно, навіть при повторній обробці
 // того самого тендеру backfill'ом).
-async function upsertCompany(edrpou: string, name: string, address?: string, region?: string) {
+//
+// companyCache/buyerCache (edrpou -> id) — знайдено емпірично 2026-09-21,
+// чому кожен cron-прогін займав 30-80 хв: та сама компанія/замовник
+// зустрічається в БАГАТЬОХ тендерах поспіль (один замовник публікує сотні
+// тендерів), а без кешу скрипт робив SELECT+upsert НАЖИВО на КОЖЕН тендер
+// заново, навіть щойно перевіривши той самий ЄДРПОУ секунду тому — зайві
+// послідовні мережеві round-trip'и, помножені на ~2000 тендерів за прогін.
+// Кеш живе лише в межах ОДНОГО прогону (Map у пам'яті процесу) — не
+// змінює, ЩО записується в базу, лише прибирає повторні читання. За
+// компанією (не замовником) last_seen_at усе одно оновлюємо щоразу, коли
+// компанія вже в кеші — рядок дешевий, а точність "коли востаннє бачили"
+// важливіша для кеша, ніж економія одного UPDATE.
+async function upsertCompany(edrpou: string, name: string, address: string | undefined, region: string | undefined, cache: Map<string, string>) {
+  const cached = cache.get(edrpou);
+  if (cached) {
+    await supabase.from("companies").update({ last_seen_at: new Date().toISOString() }).eq("id", cached);
+    return cached;
+  }
+
   const { data: existing } = await supabase
     .from("companies")
     .select("id")
@@ -192,6 +210,7 @@ async function upsertCompany(edrpou: string, name: string, address?: string, reg
 
   if (existing) {
     await supabase.from("companies").update({ last_seen_at: new Date().toISOString() }).eq("id", existing.id);
+    cache.set(edrpou, existing.id);
     return existing.id;
   }
 
@@ -202,6 +221,7 @@ async function upsertCompany(edrpou: string, name: string, address?: string, reg
     .single();
 
   if (error) throw error;
+  cache.set(edrpou, inserted.id);
   return inserted.id;
 }
 
@@ -232,11 +252,19 @@ function classifyBuyerType(name: string, kind?: string | null): string | null {
 async function upsertBuyer(
   edrpou: string,
   name: string,
-  region?: string,
-  contactPoint?: { name?: string; email?: string; telephone?: string },
-  kind?: string,
-  address?: { streetAddress?: string; locality?: string; postalCode?: string }
+  region: string | undefined,
+  contactPoint: { name?: string; email?: string; telephone?: string } | undefined,
+  kind: string | undefined,
+  address: { streetAddress?: string; locality?: string; postalCode?: string } | undefined,
+  cache: Map<string, string>
 ) {
+  // Кеш-хіт — той самий замовник уже опрацьований цього прогону, пропускаємо
+  // повторний SELECT+UPDATE (той самий заклад публікує сотні тендерів
+  // поспіль; будь-яка реальна зміна контактів/типу підхопиться наступним
+  // прогоном, коли кеш почнеться заново).
+  const cached = cache.get(edrpou);
+  if (cached) return cached;
+
   const buyerType = classifyBuyerType(name, kind);
   const patch = {
     contact_name: contactPoint?.name ?? undefined,
@@ -261,6 +289,7 @@ async function upsertBuyer(
     if (Object.keys(definedPatch).length > 0) {
       await supabase.from("buyers").update(definedPatch).eq("id", existing.id);
     }
+    cache.set(edrpou, existing.id);
     return existing.id;
   }
 
@@ -271,10 +300,11 @@ async function upsertBuyer(
     .single();
 
   if (error) throw error;
+  cache.set(edrpou, inserted.id);
   return inserted.id;
 }
 
-async function processTender(raw: any) {
+async function processTender(raw: any, buyerCache: Map<string, string>, companyCache: Map<string, string>) {
   const procuringEntity = raw.procuringEntity;
   const buyerId = await upsertBuyer(
     procuringEntity?.identifier?.id ?? "unknown",
@@ -282,7 +312,8 @@ async function processTender(raw: any) {
     procuringEntity?.address?.region,
     procuringEntity?.contactPoint,
     procuringEntity?.kind,
-    procuringEntity?.address
+    procuringEntity?.address,
+    buyerCache
   );
 
   await supabase.from("tenders").upsert({
@@ -310,7 +341,8 @@ async function processTender(raw: any) {
       supplier.identifier?.id ?? "unknown",
       supplier.name ?? "Невідома компанія",
       supplier.address?.streetAddress,
-      supplier.address?.region
+      supplier.address?.region,
+      companyCache
     );
 
     const isWinner = award.status === "active";
@@ -394,6 +426,11 @@ async function main() {
       : "Старт синхронізації Prozorro..."
   );
 
+  // Кеш замовників/компаній на весь прогін (не між прогонами) — див.
+  // коментар біля upsertCompany/upsertBuyer, 2026-09-21.
+  const buyerCache = new Map<string, string>();
+  const companyCache = new Map<string, string>();
+
   let offset: string | null;
   if (process.env.SYNC_FROM_NOW === "true") {
     // Offset у Prozorro API — це unix-час на початку рядка. Ставимо "зараз",
@@ -453,7 +490,7 @@ async function main() {
         // далі, а не валимо весь багатогодинний backfill через один запис.
         for (let attempt = 1; attempt <= 3; attempt++) {
           try {
-            await processTender(details);
+            await processTender(details, buyerCache, companyCache);
             totalProcessed++;
             if (totalProcessed % 500 === 0) console.log(`...оброблено ${totalProcessed} тендерів`);
             // Перевіряємо вільне місце кожні 1000 записів під час backfill —
@@ -495,6 +532,8 @@ async function runHistoricalSample() {
 
   const now = new Date();
   let grandTotal = 0;
+  const buyerCache = new Map<string, string>();
+  const companyCache = new Map<string, string>();
 
   for (let m = 1; m <= HISTORICAL_MONTHS; m++) {
     const target = new Date(now.getFullYear(), now.getMonth() - m, 15); // середина місяця, m місяців тому
@@ -514,7 +553,7 @@ async function runHistoricalSample() {
         if (details) {
           for (let attempt = 1; attempt <= 3; attempt++) {
             try {
-              await processTender(details);
+              await processTender(details, buyerCache, companyCache);
               monthProcessed++;
               grandTotal++;
               break;
