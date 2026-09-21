@@ -59,7 +59,7 @@ export async function postArticleToTelegram(params: { title: string; content: st
   const text = [
     `📰 <b>${escapeHtml(params.title)}</b>`,
     articleContentToTelegramHtml(params.content),
-    `<a href="${params.url}">📎 Джерело: TenderIntel</a>`,
+    `<a href="${params.url}">📎 Джерело: Tender Intel</a>`,
   ].join("\n\n");
 
   const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
