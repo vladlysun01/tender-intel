@@ -77,7 +77,13 @@ export async function GET(req: NextRequest) {
       totalWins: company.total_wins,
       totalBids: company.total_bids,
       flags,
-      dossierUrl: `${SITE_URL}/companies/${company.id}`,
+      // Через /login?redirect=... а не напряму на /companies/[id] — запит
+      // користувача 2026-09-21: трафік із розширення (гарячий, вже
+      // зацікавлений відвідувач) веде на реєстрацію, а вже ПІСЛЯ неї
+      // (Google чи підтвердження email) людину повертає саме на це
+      // досьє, а не на загальний дашборд. /login сам мовчки пропускає
+      // вперед, якщо людина вже залогінена.
+      dossierUrl: `${SITE_URL}/login?mode=signup&redirect=${encodeURIComponent(`/companies/${company.id}`)}`,
     },
     { headers: CORS_HEADERS }
   );

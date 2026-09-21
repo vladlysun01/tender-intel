@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import Logo from "../Logo";
 
@@ -22,20 +22,62 @@ const inputStyle: React.CSSProperties = {
   boxSizing: "border-box",
 };
 
+// Куди повертати людину після входу/реєстрації — запит користувача
+// 2026-09-21: перехід із бейджа Chrome-розширення (сторінка компанії на
+// prozorro.gov.ua) мав вести на реєстрацію, а ПІСЛЯ неї — одразу на те
+// саме досьє, яке людина шукала, а не на загальний дашборд.
+// Санітизуємо: приймаємо лише відносний шлях (починається з "/", не з
+// "//") — інакше через ?redirect= можна було б підсунути редірект на
+// чужий сайт (open redirect).
+function sanitizeRedirect(raw: string | null): string {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/dashboard";
+  return raw;
+}
+
+// useSearchParams() вимагає Suspense-межу (інакше next build падає з
+// "should be wrapped in a suspense boundary") — сама форма винесена в
+// LoginForm, а default-експорт лише огортає її.
 export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
   const router = useRouter();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const searchParams = useSearchParams();
+  const redirectTo = sanitizeRedirect(searchParams.get("redirect"));
+  const [mode, setMode] = useState<"signin" | "signup">(searchParams.get("mode") === "signup" ? "signup" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+
+  useEffect(() => {
+    // Вже залогінений (напр. відкрив цю ж посилання вдруге) — одразу на
+    // ціль, без показу форми входу.
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) router.replace(redirectTo);
+      else setCheckingSession(false);
+    });
+    // Ловимо момент, коли сесія з'являється (Google OAuth-редірект або
+    // повернення з листа підтвердження email) — той самий редірект.
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN") router.replace(redirectTo);
+    });
+    return () => sub.subscription.unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function handleGoogle() {
     setError(null);
     await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/dashboard` },
+      options: { redirectTo: `${window.location.origin}${redirectTo}` },
     });
     // supabase сам робить редірект на Google — далі виконання цього коду не триває
   }
@@ -48,13 +90,20 @@ export default function LoginPage() {
 
     try {
       if (mode === "signup") {
-        const { error } = await supabase.auth.signUp({ email, password });
+        const { error } = await supabase.auth.signUp({
+          email,
+          password,
+          // Лист підтвердження поверне саме на цю сторінку з тим самим
+          // ?redirect= — onAuthStateChange вище підхопить нову сесію й
+          // перекине далі автоматично.
+          options: { emailRedirectTo: `${window.location.origin}/login?redirect=${encodeURIComponent(redirectTo)}` },
+        });
         if (error) throw error;
         setInfo("Перевір пошту — надіслали лист для підтвердження реєстрації.");
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        router.push("/dashboard");
+        router.push(redirectTo);
       }
     } catch (err: any) {
       setError(err.message ?? "Щось пішло не так");
@@ -62,6 +111,8 @@ export default function LoginPage() {
       setLoading(false);
     }
   }
+
+  if (checkingSession) return null;
 
   return (
     <div
