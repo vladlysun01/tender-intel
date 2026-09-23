@@ -1,0 +1,291 @@
+"use client";
+
+/**
+ * app/AppShell.tsx
+ *
+ * Фаза 1 перебудови дашборду (roadmap, 2026-09-24): замість плаского
+ * Nav.tsx на 12+ пунктів в один рядок — дві вкладки зверху (Тендери/
+ * Продажі, підсвічені кольором за активністю) + контекстна бокова панель
+ * зліва, набір інструментів якої змінюється залежно від вкладки. Той
+ * самий принцип, що вже існує в структурі роутів (/sales/* дзеркалить
+ * /*) — категоризація нижче не вигадана, а зібрана з того, що вже є.
+ *
+ * Замінює Nav.tsx у app/(app)/layout.tsx — цей компонент сам рендерить
+ * і шапку, і сайдбар, і `children` (бере на себе весь shell, не лише
+ * навбар, як робив старий Nav).
+ */
+
+import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import Link from "next/link";
+import { supabase } from "@/lib/supabaseClient";
+import Logo from "./Logo";
+
+const GREEN = "#1F7A4D";
+const GREEN_SOFT = "#EAF3EE";
+const MUTED = "#87877F";
+const LINE = "#E4E3DF";
+const INK = "#1C1B1A";
+
+type SidebarLink = { href: string; label: string };
+type SidebarGroup = { label: string; links: SidebarLink[] };
+
+const TENDER_GROUPS: SidebarGroup[] = [
+  { label: "Пошук", links: [
+    { href: "/dashboard", label: "Дашборд" },
+    { href: "/pipeline", label: "Мій конвеєр" },
+  ]},
+  { label: "Аналітика", links: [
+    { href: "/radar", label: "Радар переторгів" },
+    { href: "/trends", label: "Тренди цін" },
+    { href: "/plans", label: "Плани закупівель" },
+    { href: "/companies", label: "Компанії" },
+  ]},
+  { label: "Інструменти", links: [
+    { href: "/calculator", label: "Калькулятор" },
+  ]},
+];
+
+const SALES_GROUPS: SidebarGroup[] = [
+  { label: "Пошук", links: [
+    { href: "/sales", label: "Список лотів" },
+    { href: "/sales/map", label: "3D-карта" },
+    { href: "/sales/pipeline", label: "Мій конвеєр" },
+  ]},
+  { label: "Аналітика", links: [
+    { href: "/sales/radar", label: "Радар переторгів" },
+    { href: "/sales/trends", label: "Тренди цін" },
+    { href: "/sales/companies", label: "Досьє продавця" },
+  ]},
+  { label: "Інструменти", links: [
+    { href: "/sales/calculator", label: "Калькулятор" },
+  ]},
+];
+
+// Сторінки поза "Тендери"/"Продажі" — не належать жодній з двох вкладок,
+// лишаються в компактному верхньому кластері праворуч, а не плодять
+// третю вкладку чи засмічують сайдбар.
+const TOP_UTILITY: SidebarLink[] = [
+  { href: "/pricing", label: "Тарифи" },
+  { href: "/team", label: "Команда" },
+];
+
+const ADMIN_EMAILS = (process.env.NEXT_PUBLIC_ADMIN_EMAILS ?? "")
+  .split(",")
+  .map((e) => e.trim().toLowerCase())
+  .filter(Boolean);
+
+export default function AppShell({ userEmail, children }: { userEmail: string | null; children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountRef = useRef<HTMLDivElement>(null);
+
+  const isSales = pathname?.startsWith("/sales") ?? false;
+  const groups = isSales ? SALES_GROUPS : TENDER_GROUPS;
+  const isAdmin = !!userEmail && ADMIN_EMAILS.includes(userEmail.toLowerCase());
+
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    function onClickOutside(e: MouseEvent) {
+      if (accountRef.current && !accountRef.current.contains(e.target as Node)) setAccountOpen(false);
+    }
+    document.addEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, []);
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    router.replace("/login");
+  }
+
+  return (
+    <div style={{ minHeight: "100vh" }}>
+      <style>{`
+        .shell-body { display: flex; }
+        .shell-sidebar { display: block; }
+        .shell-sidebar-toggle { display: none; }
+        .shell-tab-label { display: inline; }
+        @media (max-width: 860px) {
+          .shell-sidebar { display: none; }
+          .shell-sidebar.open {
+            display: block; position: fixed; top: 60px; left: 0; bottom: 0; z-index: 60;
+            background: #fff; overflow-y: auto; box-shadow: 0 12px 32px -8px rgba(28,27,26,0.25);
+          }
+          .shell-sidebar-toggle { display: flex; }
+          .shell-overlay { display: block; }
+        }
+        @media (min-width: 861px) { .shell-overlay { display: none; } }
+      `}</style>
+
+      {/* Топбар — лого + дві вкладки (підсвічені за активністю) + компактний
+          кластер праворуч (тарифи/команда/акаунт), а не 12 рівноправних
+          пунктів в один рядок, як було раніше (Nav.tsx). */}
+      <header
+        style={{
+          position: "sticky",
+          top: 0,
+          zIndex: 50,
+          background: "rgba(255,255,255,0.94)",
+          backdropFilter: "blur(12px)",
+          borderBottom: `1px solid ${LINE}`,
+          padding: "10px 20px",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 20, maxWidth: 1400, margin: "0 auto" }}>
+          <button
+            className="shell-sidebar-toggle"
+            onClick={() => setSidebarOpen((v) => !v)}
+            aria-label="Меню інструментів"
+            style={{
+              background: "none", border: `1px solid ${LINE}`, borderRadius: 8,
+              width: 36, height: 36, alignItems: "center", justifyContent: "center", cursor: "pointer", fontSize: 16, flexShrink: 0,
+            }}
+          >
+            {sidebarOpen ? "✕" : "☰"}
+          </button>
+
+          <a href="/" style={{ display: "flex", alignItems: "center", textDecoration: "none", flexShrink: 0 }}>
+            <Logo size="compact" />
+          </a>
+
+          <nav style={{ display: "flex", gap: 6 }}>
+            {[{ href: "/dashboard", label: "Тендери", active: !isSales }, { href: "/sales", label: "Продажі", active: isSales }].map((t) => (
+              <Link
+                key={t.href}
+                href={t.href}
+                style={{
+                  fontSize: 14,
+                  fontWeight: 600,
+                  textDecoration: "none",
+                  padding: "8px 16px",
+                  borderRadius: 100,
+                  color: t.active ? GREEN : MUTED,
+                  background: t.active ? GREEN_SOFT : "transparent",
+                  transition: "all .15s",
+                }}
+              >
+                {t.label}
+              </Link>
+            ))}
+          </nav>
+
+          <div style={{ flex: 1 }} />
+
+          {/* Компактний кластер: тарифи/команда завжди на видноті, решта —
+              за випадним меню акаунту, щоб не плодити знову довгий рядок. */}
+          <div style={{ display: "flex", alignItems: "center", gap: 4 }} className="shell-tab-label">
+            {TOP_UTILITY.map((l) => (
+              <Link
+                key={l.href}
+                href={l.href}
+                style={{ fontSize: 13.5, fontWeight: 500, color: pathname === l.href ? GREEN : MUTED, textDecoration: "none", padding: "8px 12px" }}
+              >
+                {l.label}
+              </Link>
+            ))}
+          </div>
+
+          {userEmail && (
+            <div ref={accountRef} style={{ position: "relative" }}>
+              <button
+                onClick={() => setAccountOpen((v) => !v)}
+                style={{
+                  display: "flex", alignItems: "center", gap: 8, background: "none",
+                  border: `1px solid ${LINE}`, borderRadius: 100, padding: "6px 12px", cursor: "pointer",
+                }}
+              >
+                <span
+                  style={{
+                    width: 24, height: 24, borderRadius: "50%", background: GREEN, color: "#fff",
+                    display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, flexShrink: 0,
+                  }}
+                >
+                  {userEmail[0]?.toUpperCase()}
+                </span>
+                <span style={{ fontSize: 13, color: MUTED }}>▾</span>
+              </button>
+
+              {accountOpen && (
+                <div
+                  style={{
+                    position: "absolute", right: 0, top: "calc(100% + 8px)", background: "#fff",
+                    border: `1px solid ${LINE}`, borderRadius: 10, boxShadow: "0 12px 28px -8px rgba(28,27,26,0.2)",
+                    minWidth: 190, overflow: "hidden", zIndex: 70,
+                  }}
+                >
+                  <div style={{ padding: "10px 14px", fontSize: 12.5, color: MUTED, borderBottom: `1px solid ${LINE}` }}>{userEmail}</div>
+                  <Link href="/account" onClick={() => setAccountOpen(false)} style={{ display: "block", padding: "10px 14px", fontSize: 13.5, color: INK, textDecoration: "none" }}>
+                    Кабінет
+                  </Link>
+                  {isAdmin && (
+                    <Link href="/admin" onClick={() => setAccountOpen(false)} style={{ display: "block", padding: "10px 14px", fontSize: 13.5, color: INK, textDecoration: "none" }}>
+                      Адмінка
+                    </Link>
+                  )}
+                  <button
+                    onClick={handleLogout}
+                    style={{
+                      display: "block", width: "100%", textAlign: "left", padding: "10px 14px", fontSize: 13.5,
+                      color: MUTED, background: "none", border: "none", borderTop: `1px solid ${LINE}`, cursor: "pointer", fontFamily: "'Inter', sans-serif",
+                    }}
+                  >
+                    Вийти
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </header>
+
+      {sidebarOpen && <div className="shell-overlay" onClick={() => setSidebarOpen(false)} style={{ position: "fixed", inset: 0, top: 60, background: "rgba(0,0,0,0.3)", zIndex: 55 }} />}
+
+      <div className="shell-body">
+        {/* Контекстна бокова панель — набір груп змінюється залежно від
+            активної вкладки (isSales), запит користувача 2026-09-24:
+            "перехожу на вкладку продажів і в мене змінюються інструменти". */}
+        <aside
+          className={`shell-sidebar ${sidebarOpen ? "open" : ""}`}
+          style={{ width: 220, flexShrink: 0, padding: "24px 14px", borderRight: `1px solid ${LINE}` }}
+        >
+          {groups.map((group) => (
+            <div key={group.label} style={{ marginBottom: 22 }}>
+              <div style={{ fontSize: 11, letterSpacing: 1.2, textTransform: "uppercase", color: MUTED, fontWeight: 600, padding: "0 10px", marginBottom: 8 }}>
+                {group.label}
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                {group.links.map((l) => {
+                  const active = pathname === l.href;
+                  return (
+                    <Link
+                      key={l.href}
+                      href={l.href}
+                      style={{
+                        fontSize: 13.5,
+                        fontWeight: active ? 600 : 500,
+                        color: active ? GREEN : INK,
+                        background: active ? GREEN_SOFT : "transparent",
+                        textDecoration: "none",
+                        padding: "8px 10px",
+                        borderRadius: 8,
+                      }}
+                    >
+                      {l.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </aside>
+
+        <main style={{ flex: 1, minWidth: 0 }}>{children}</main>
+      </div>
+    </div>
+  );
+}

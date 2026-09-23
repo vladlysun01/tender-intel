@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabaseClient";
-import Nav from "../Nav";
+import AppShell from "../AppShell";
 
 const MUTED = "#87877F";
 
@@ -40,10 +40,5 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (!session) return null; // редірект на /login уже в дорозі
 
-  return (
-    <>
-      <Nav userEmail={session.user.email ?? null} />
-      {children}
-    </>
-  );
+  return <AppShell userEmail={session.user.email ?? null}>{children}</AppShell>;
 }
