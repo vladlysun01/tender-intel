@@ -89,7 +89,7 @@ function formatDate(iso: string | null) {
   return new Date(iso).toLocaleDateString("uk-UA", { day: "numeric", month: "short" });
 }
 
-async function matchTenders(c: Criterion): Promise<{ items: MatchTender[]; count: number }> {
+async function matchTenders(c: Criterion, limit = 4): Promise<{ items: MatchTender[]; count: number }> {
   let query = supabase
     .from("tenders")
     .select("id, title, estimated_value, currency, date_published, buyers!inner(name, region, buyer_type)", {
@@ -97,7 +97,7 @@ async function matchTenders(c: Criterion): Promise<{ items: MatchTender[]; count
     })
     .not("status", "in", "(complete,cancelled,unsuccessful)")
     .order("date_published", { ascending: false, nullsFirst: false })
-    .limit(4);
+    .limit(limit);
 
   if (c.cpv_prefix) query = query.like("cpv_code", `${c.cpv_prefix}%`);
   if (c.region) query = query.eq("buyers.region", c.region);
@@ -155,10 +155,33 @@ function matchRadar(c: Criterion, pool: RadarRow[], cpvByTenderId: Map<string, s
     .slice(0, 3);
 }
 
+// Скільки тендерів довантажувати при розгортанні "Нові тендери (N)" —
+// достатньо для будь-якого реалістичного критерію, не намагаємось
+// підвантажити всі 43 (чи більше) без пагінації.
+const EXPANDED_LIMIT = 50;
+
 export default function SmartBlocks() {
   const [loading, setLoading] = useState(true);
   const [criteria, setCriteria] = useState<Criterion[]>([]);
   const [blocks, setBlocks] = useState<BlockResult[]>([]);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [expandedTenders, setExpandedTenders] = useState<Record<string, MatchTender[]>>({});
+  const [expandLoading, setExpandLoading] = useState<Record<string, boolean>>({});
+
+  async function toggleExpand(c: Criterion) {
+    const id = c.id;
+    if (expandedIds[id]) {
+      setExpandedIds((prev) => ({ ...prev, [id]: false }));
+      return;
+    }
+    if (!expandedTenders[id]) {
+      setExpandLoading((prev) => ({ ...prev, [id]: true }));
+      const { items } = await matchTenders(c, EXPANDED_LIMIT);
+      setExpandedTenders((prev) => ({ ...prev, [id]: items }));
+      setExpandLoading((prev) => ({ ...prev, [id]: false }));
+    }
+    setExpandedIds((prev) => ({ ...prev, [id]: true }));
+  }
 
   useEffect(() => {
     load();
@@ -309,25 +332,51 @@ export default function SmartBlocks() {
                 <div style={{ color: MUTED, fontSize: 13, padding: "8px 0" }}>Поки нічого нового за цим критерієм.</div>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                  {b.tendersCount > 0 && (
-                    <div>
-                      <div style={{ fontSize: 11, color: MUTED, textTransform: "uppercase", marginBottom: 6 }}>
-                        Нові тендери ({b.tendersCount})
-                      </div>
-                      {b.tenders.map((t) => (
-                        <Link
-                          key={t.id}
-                          href={`/tenders/${t.id}`}
-                          style={{ display: "block", textDecoration: "none", color: "inherit", padding: "6px 0" }}
+                  {b.tendersCount > 0 && (() => {
+                    const isOpen = !!expandedIds[b.criterion.id];
+                    const isLoadingMore = !!expandLoading[b.criterion.id];
+                    const canExpand = b.tendersCount > b.tenders.length;
+                    const shown = isOpen ? expandedTenders[b.criterion.id] ?? b.tenders : b.tenders;
+
+                    return (
+                      <div>
+                        <div
+                          onClick={canExpand || isOpen ? () => toggleExpand(b.criterion) : undefined}
+                          style={{
+                            fontSize: 11,
+                            color: MUTED,
+                            textTransform: "uppercase",
+                            marginBottom: 6,
+                            cursor: canExpand || isOpen ? "pointer" : "default",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 6,
+                          }}
                         >
-                          <div style={{ fontSize: 13.5, fontWeight: 500, marginBottom: 2 }}>{t.title}</div>
-                          <div style={{ fontSize: 12, color: MUTED }}>
-                            {formatMoney(t.estimated_value, t.currency)} · {t.buyers?.name ?? "—"}
-                          </div>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
+                          Нові тендери ({b.tendersCount})
+                          {(canExpand || isOpen) && (
+                            <span style={{ color: GREEN, fontWeight: 600 }}>
+                              {isLoadingMore ? "завантажую..." : isOpen ? "згорнути ▲" : "показати всі →"}
+                            </span>
+                          )}
+                        </div>
+                        <div style={isOpen ? { maxHeight: 360, overflowY: "auto" } : undefined}>
+                          {shown.map((t) => (
+                            <Link
+                              key={t.id}
+                              href={`/tenders/${t.id}`}
+                              style={{ display: "block", textDecoration: "none", color: "inherit", padding: "6px 0" }}
+                            >
+                              <div style={{ fontSize: 13.5, fontWeight: 500, marginBottom: 2 }}>{t.title}</div>
+                              <div style={{ fontSize: 12, color: MUTED }}>
+                                {formatMoney(t.estimated_value, t.currency)} · {t.buyers?.name ?? "—"}
+                              </div>
+                            </Link>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {b.radar.length > 0 && (
                     <div style={{ background: AMBER_BG, borderRadius: 10, padding: "10px 14px" }}>
