@@ -9,6 +9,7 @@ import DigestButton from "@/app/DigestButton";
 import { useNewItemHighlight } from "@/app/useNewItemHighlight";
 import { track } from "@/lib/track";
 import DraftFillIn from "@/app/DraftFillIn";
+import SmartBlocks from "./SmartBlocks";
 
 type Tender = {
   id: string;
@@ -448,6 +449,8 @@ export default function DashboardPage() {
           <div style={{ color: MUTED, fontSize: 15, paddingBottom: 8 }}>тендерів у базі</div>
         </div>
       </div>
+
+      <SmartBlocks />
 
       {/* Фільтри — перемикачі (Обрані/Тільки дійсні) одразу біля категорії/
           регіону, компактною групою на початку рядка, а не в кінці за

@@ -1,0 +1,388 @@
+"use client";
+
+/**
+ * app/(app)/dashboard/SmartBlocks.tsx
+ *
+ * "Розумні блоки" — фаза 2 дашборду 2.0 (roadmap, 2026-09-24), друга
+ * половина. Споживає search_criteria (SearchCriteriaSection в акаунті):
+ * для кожного збереженого критерію показує нові тендери, переторги
+ * (радар) і плани закупівель, що йому відповідають — без ручного пошуку
+ * щоразу. Саме той приклад з "бананами" з обговорення: переторг чи план
+ * за критерієм має сам зʼявитись тут, а не чекати, поки користувач
+ * піде шукати його на /radar чи /plans.
+ *
+ * Радар фільтрується на клієнті (не окремою RPC-міграцією): фетчимо
+ * пул кандидатів одним викликом get_recompete_radar, дотягуємо cpv_code
+ * їх last_tender_id одним IN-запитом і зіставляємо з критеріями —
+ * дешевше й безпечніше за зміну сигнатури вже робочої RPC.
+ */
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { supabase } from "@/lib/supabaseClient";
+import { CPV_DIVISIONS } from "@/lib/cpvDivisions";
+
+const GREEN = "#1F7A4D";
+const MUTED = "#87877F";
+const LINE = "#E4E3DF";
+const GRAY_BG = "#F3F3F1";
+const AMBER = "#92400E";
+const AMBER_BG = "#FFFBEB";
+
+type Criterion = {
+  id: string;
+  team_id: string | null;
+  label: string;
+  cpv_prefix: string | null;
+  region: string | null;
+  buyer_type: string | null;
+  min_value: number | null;
+  max_value: number | null;
+  deadline_days: number | null;
+  keywords: string | null;
+};
+
+type MatchTender = {
+  id: string;
+  title: string;
+  estimated_value: number | null;
+  currency: string | null;
+  date_published: string | null;
+  buyers: { name: string; region: string | null } | null;
+};
+
+type MatchPlan = {
+  id: string;
+  title: string;
+  budget: number | null;
+  currency: string | null;
+  planned_date: string | null;
+  buyers: { name: string; region: string | null } | null;
+};
+
+type RadarRow = {
+  buyer_id: string;
+  buyer_name: string;
+  region: string | null;
+  category: string;
+  overdue_ratio: number;
+  days_since_last: number;
+  last_tender_id: string | null;
+};
+
+type BlockResult = {
+  criterion: Criterion;
+  tenders: MatchTender[];
+  tendersCount: number;
+  plans: MatchPlan[];
+  plansCount: number;
+  radar: RadarRow[];
+};
+
+function formatMoney(amount: number | null, currency: string | null) {
+  if (!amount) return "—";
+  return new Intl.NumberFormat("uk-UA").format(amount) + " " + (currency ?? "UAH");
+}
+
+function formatDate(iso: string | null) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleDateString("uk-UA", { day: "numeric", month: "short" });
+}
+
+async function matchTenders(c: Criterion): Promise<{ items: MatchTender[]; count: number }> {
+  let query = supabase
+    .from("tenders")
+    .select("id, title, estimated_value, currency, date_published, buyers!inner(name, region, buyer_type)", {
+      count: "exact",
+    })
+    .not("status", "in", "(complete,cancelled,unsuccessful)")
+    .order("date_published", { ascending: false, nullsFirst: false })
+    .limit(4);
+
+  if (c.cpv_prefix) query = query.like("cpv_code", `${c.cpv_prefix}%`);
+  if (c.region) query = query.eq("buyers.region", c.region);
+  if (c.buyer_type) query = query.eq("buyers.buyer_type", c.buyer_type);
+  if (c.min_value) query = query.gte("estimated_value", c.min_value);
+  if (c.max_value) query = query.lte("estimated_value", c.max_value);
+  if (c.keywords) query = query.ilike("title", `%${c.keywords}%`);
+  if (c.deadline_days) {
+    const cutoff = new Date(Date.now() + c.deadline_days * 86400000).toISOString();
+    query = query.lte("deadline", cutoff).gte("deadline", new Date().toISOString());
+  }
+
+  const { data, count, error } = await query;
+  if (error) {
+    console.error("Смарт-блок: помилка запиту тендерів", error);
+    return { items: [], count: 0 };
+  }
+  return { items: (data as any) ?? [], count: count ?? 0 };
+}
+
+async function matchPlans(c: Criterion): Promise<{ items: MatchPlan[]; count: number }> {
+  const todayISO = new Date().toISOString().slice(0, 10);
+  let query = supabase
+    .from("procurement_plans")
+    .select("id, title, budget, currency, planned_date, buyers!inner(name, region)", { count: "exact" })
+    .or(`planned_date.gte.${todayISO},planned_date.is.null`)
+    .order("planned_date", { ascending: true, nullsFirst: false })
+    .limit(3);
+
+  if (c.cpv_prefix) query = query.like("cpv_code", `${c.cpv_prefix}%`);
+  if (c.region) query = query.eq("buyers.region", c.region);
+  if (c.min_value) query = query.gte("budget", c.min_value);
+  if (c.max_value) query = query.lte("budget", c.max_value);
+  if (c.keywords) query = query.ilike("title", `%${c.keywords}%`);
+
+  const { data, count, error } = await query;
+  if (error) {
+    console.error("Смарт-блок: помилка запиту планів", error);
+    return { items: [], count: 0 };
+  }
+  return { items: (data as any) ?? [], count: count ?? 0 };
+}
+
+function matchRadar(c: Criterion, pool: RadarRow[], cpvByTenderId: Map<string, string | null>): RadarRow[] {
+  return pool
+    .filter((r) => {
+      if (r.overdue_ratio < 0.8) return false; // ще не "скоро" — не варто турбувати
+      if (c.region && r.region !== c.region) return false;
+      if (c.cpv_prefix) {
+        const cpv = r.last_tender_id ? cpvByTenderId.get(r.last_tender_id) : null;
+        if (!cpv || !cpv.startsWith(c.cpv_prefix)) return false;
+      }
+      return true;
+    })
+    .slice(0, 3);
+}
+
+export default function SmartBlocks() {
+  const [loading, setLoading] = useState(true);
+  const [criteria, setCriteria] = useState<Criterion[]>([]);
+  const [blocks, setBlocks] = useState<BlockResult[]>([]);
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function load() {
+    setLoading(true);
+
+    const { data: criteriaData } = await supabase
+      .from("search_criteria")
+      .select("id, team_id, label, cpv_prefix, region, buyer_type, min_value, max_value, deadline_days, keywords")
+      .order("created_at", { ascending: false });
+
+    const list = (criteriaData as Criterion[]) ?? [];
+    setCriteria(list);
+
+    if (list.length === 0) {
+      setLoading(false);
+      return;
+    }
+
+    // Радар — один спільний пул для всіх критеріїв, а не окремий виклик на
+    // кожен (десятки критеріїв у команди не мали б множити навантаження).
+    const { data: radarData } = await supabase.rpc("get_recompete_radar", { p_limit: 500, p_offset: 0 });
+    const radarPool: RadarRow[] = (radarData as any) ?? [];
+
+    const tenderIds = Array.from(new Set(radarPool.map((r) => r.last_tender_id).filter(Boolean))) as string[];
+    const cpvByTenderId = new Map<string, string | null>();
+    if (tenderIds.length > 0) {
+      const { data: cpvRows } = await supabase.from("tenders").select("id, cpv_code").in("id", tenderIds);
+      (cpvRows ?? []).forEach((row: any) => cpvByTenderId.set(row.id, row.cpv_code));
+    }
+
+    const results = await Promise.all(
+      list.map(async (c) => {
+        const [tenders, plans] = await Promise.all([matchTenders(c), matchPlans(c)]);
+        return {
+          criterion: c,
+          tenders: tenders.items,
+          tendersCount: tenders.count,
+          plans: plans.items,
+          plansCount: plans.count,
+          radar: matchRadar(c, radarPool, cpvByTenderId),
+        };
+      })
+    );
+
+    setBlocks(results);
+    setLoading(false);
+  }
+
+  if (loading) {
+    return (
+      <div style={{ color: MUTED, fontSize: 14, padding: "24px 0", marginBottom: 8 }}>
+        Підбираю тендери за твоїми критеріями...
+      </div>
+    );
+  }
+
+  if (criteria.length === 0) {
+    return (
+      <div
+        style={{
+          background: GRAY_BG,
+          borderRadius: 16,
+          padding: "28px 32px",
+          marginBottom: 40,
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 24,
+          flexWrap: "wrap",
+        }}
+      >
+        <div>
+          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 8 }}>
+            Ще не налаштовано
+          </div>
+          <div style={{ fontSize: 16, fontWeight: 500, marginBottom: 4 }}>Дашборд поки не знає, що тобі шукати</div>
+          <div style={{ color: MUTED, fontSize: 14 }}>
+            Додай критерій пошуку (категорія, регіон, сума) — і нові тендери, переторги та плани за твоєю сферою
+            зʼявлятимуться тут самі, без ручного пошуку.
+          </div>
+        </div>
+        <Link
+          href="/account"
+          style={{
+            background: GREEN,
+            color: "white",
+            border: "none",
+            borderRadius: 8,
+            padding: "12px 22px",
+            fontSize: 14,
+            fontWeight: 500,
+            textDecoration: "none",
+            whiteSpace: "nowrap",
+          }}
+        >
+          + Додати критерій
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ marginBottom: 40 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 16 }}>
+        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500 }}>
+          За твоїми критеріями
+        </div>
+        <Link href="/account" style={{ color: MUTED, fontSize: 12.5, textDecoration: "none" }}>
+          Керувати критеріями →
+        </Link>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16 }}>
+        {blocks.map((b) => {
+          const cpvLabel = b.criterion.cpv_prefix
+            ? CPV_DIVISIONS.find((d) => d.code === b.criterion.cpv_prefix)?.label
+            : null;
+          const isEmpty = b.tendersCount === 0 && b.radar.length === 0 && b.plansCount === 0;
+
+          return (
+            <div key={b.criterion.id} style={{ border: `1px solid ${LINE}`, borderRadius: 14, padding: "20px 22px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                <div style={{ fontWeight: 500, fontSize: 15 }}>{b.criterion.label}</div>
+                {b.criterion.team_id && (
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 700,
+                      letterSpacing: 0.4,
+                      textTransform: "uppercase",
+                      color: GREEN,
+                      background: "#EAF3EE",
+                      padding: "2px 7px",
+                      borderRadius: 100,
+                    }}
+                  >
+                    команда
+                  </span>
+                )}
+              </div>
+              {cpvLabel && <div style={{ color: MUTED, fontSize: 12, marginBottom: 14 }}>{cpvLabel}</div>}
+
+              {isEmpty ? (
+                <div style={{ color: MUTED, fontSize: 13, padding: "8px 0" }}>Поки нічого нового за цим критерієм.</div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  {b.tendersCount > 0 && (
+                    <div>
+                      <div style={{ fontSize: 11, color: MUTED, textTransform: "uppercase", marginBottom: 6 }}>
+                        Нові тендери ({b.tendersCount})
+                      </div>
+                      {b.tenders.map((t) => (
+                        <Link
+                          key={t.id}
+                          href={`/tenders/${t.id}`}
+                          style={{ display: "block", textDecoration: "none", color: "inherit", padding: "6px 0" }}
+                        >
+                          <div style={{ fontSize: 13.5, fontWeight: 500, marginBottom: 2 }}>{t.title}</div>
+                          <div style={{ fontSize: 12, color: MUTED }}>
+                            {formatMoney(t.estimated_value, t.currency)} · {t.buyers?.name ?? "—"}
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+
+                  {b.radar.length > 0 && (
+                    <div style={{ background: AMBER_BG, borderRadius: 10, padding: "10px 14px" }}>
+                      <div style={{ fontSize: 11, color: AMBER, textTransform: "uppercase", fontWeight: 600, marginBottom: 6 }}>
+                        ⏰ Очікується переторг
+                      </div>
+                      {b.radar.map((r) => {
+                        const row = (
+                          <div key={r.buyer_id} style={{ padding: "4px 0" }}>
+                            <div style={{ fontSize: 13, fontWeight: 500 }}>{r.buyer_name}</div>
+                            <div style={{ fontSize: 12, color: "#78350F" }}>
+                              {r.category} · очікувалось ~{r.days_since_last} дн. тому
+                            </div>
+                          </div>
+                        );
+                        return r.last_tender_id ? (
+                          <Link
+                            key={r.buyer_id}
+                            href={`/tenders/${r.last_tender_id}`}
+                            style={{ display: "block", textDecoration: "none", color: "inherit" }}
+                          >
+                            {row}
+                          </Link>
+                        ) : (
+                          row
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {b.plansCount > 0 && (
+                    <div>
+                      <div style={{ fontSize: 11, color: MUTED, textTransform: "uppercase", marginBottom: 6 }}>
+                        У планах закупівель ({b.plansCount})
+                      </div>
+                      {b.plans.map((p) => (
+                        <Link
+                          key={p.id}
+                          href="/plans"
+                          style={{ display: "block", textDecoration: "none", color: "inherit", padding: "6px 0" }}
+                        >
+                          <div style={{ fontSize: 13.5, fontWeight: 500, marginBottom: 2 }}>{p.title}</div>
+                          <div style={{ fontSize: 12, color: MUTED }}>
+                            {formatMoney(p.budget, p.currency)} · заплановано {formatDate(p.planned_date)}
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
