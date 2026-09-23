@@ -15,6 +15,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { CPV_DIVISIONS, BUYER_TYPES } from "@/lib/cpvDivisions";
+import { REGIONS } from "@/lib/regions";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -185,7 +186,14 @@ export default function SearchCriteriaSection({ currentUserId }: { currentUserId
                 </option>
               ))}
             </select>
-            <input placeholder="Регіон" value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} style={inputStyle} />
+            <select value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} style={inputStyle}>
+              <option value="">Усі регіони</option>
+              {REGIONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
             <select value={form.buyer_type} onChange={(e) => setForm({ ...form, buyer_type: e.target.value })} style={inputStyle}>
               <option value="">Будь-який замовник</option>
               {BUYER_TYPES.map((b) => (
