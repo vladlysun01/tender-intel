@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import DigestSection from "./DigestSection";
+import SearchCriteriaSection from "./SearchCriteriaSection";
 import DraftFillIn from "@/app/DraftFillIn";
 
 const GREEN = "#1F7A4D";
@@ -475,6 +476,11 @@ export default function AccountPage() {
           </div>
         )}
       </div>
+
+      {/* Критерії пошуку — фаза 2 дашборду 2.0 (2026-09-24): живить
+          розумні блоки на дашборді, окремо від email_subscriptions
+          (стара анонімна розсилка, не потребує акаунту). */}
+      {userId && <SearchCriteriaSection currentUserId={userId} />}
 
       {/* Тижневий дайджест — власноруч зібрані тендери/лоти/компанії з
           нотатками (за проханням користувача 2026-09-19), окремо від
