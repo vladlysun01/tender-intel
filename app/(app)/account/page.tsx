@@ -48,7 +48,6 @@ export default function AccountPage() {
   const [subscription, setSubscription] = useState<any>(null);
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [savedTenders, setSavedTenders] = useState<any[]>([]);
-  const [savedLots, setSavedLots] = useState<any[]>([]);
   const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
   const [drafts, setDrafts] = useState<any[]>([]);
   const [expandedDraft, setExpandedDraft] = useState<string | null>(null);
@@ -196,12 +195,6 @@ export default function AccountPage() {
         .eq("identifier", user.id)
         .gte("used_at", since);
       setAiUsageToday(usageCount ?? 0);
-
-      const { data: lots } = await supabase
-        .from("saved_lots")
-        .select("id, lot_id, status, created_at, sale_lots(id, title, value_amount, currency, status, selling_method)")
-        .order("created_at", { ascending: false });
-      setSavedLots(lots ?? []);
 
       // Для бухгалтерії/звітності ФОП — хоча б список списань з датою й
       // сумою, поки нема повноцінних PDF-рахунків (окрема більша задача).
@@ -449,11 +442,12 @@ export default function AccountPage() {
       )}
       </div>
 
-      {/* Збережені тендери + Мій конвеєр продажів — пліч-о-пліч (запит
-          користувача 2026-09-24: щільні блоки на екрані, а не довгий
-          вертикальний список секцій одна під одною). */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 20, marginBottom: 20 }}>
-      <div id="saved-tenders" style={cardStyle}>
+      {/* "Мій конвеєр Продажів" (flat-список saved_lots) прибрано звідси
+          2026-09-25 — плутав користувача, стоячи поруч із новим повноцінним
+          Kanban-конвеєром угорі (котрий лише тендерний). Повноцінний
+          конвеєр Продажів і далі живе на /sales/pipeline (посилання в
+          боковій панелі Продажів). */}
+      <div id="saved-tenders" style={{ ...cardStyle, marginBottom: 20 }}>
         <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
           ★ Збережені тендери {savedTenders.length > 0 ? `(${savedTenders.length})` : ""}
         </div>
@@ -496,50 +490,6 @@ export default function AccountPage() {
             })}
           </div>
         )}
-      </div>
-
-      {/* Мій конвеєр Продажів — раніше кабінет знав лише про тендери,
-          хоча вся сесія паритету tenders↔sales будувалась саме заради
-          того, щоб Продажі були рівноправним джерелом (2026-09-19). */}
-      <div id="saved-lots" style={cardStyle}>
-        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
-          📋 Мій конвеєр Продажів {savedLots.length > 0 ? `(${savedLots.length})` : ""}
-        </div>
-        {savedLots.length === 0 ? (
-          <div style={{ color: MUTED, fontSize: 14 }}>
-            Немає лотів у конвеєрі. Натисни ★ біля будь-якого лота на{" "}
-            <Link href="/sales" style={{ color: GREEN }}>сторінці Продажів</Link>, щоб додати.
-          </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            {savedLots.map((s: any) => {
-              const l = s.sale_lots;
-              if (!l) return null;
-              return (
-                <div
-                  key={s.id}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 16,
-                    padding: "14px 0",
-                    borderBottom: `1px solid ${LINE}`,
-                  }}
-                >
-                  <Link href={`/sales/${l.id}`} style={{ color: "#1C1B1A", textDecoration: "none", flex: 1 }}>
-                    <div style={{ fontWeight: 500, fontSize: 15 }}>{l.title}</div>
-                    <div style={{ color: MUTED, fontSize: 13 }}>
-                      {formatMoney(l.value_amount, l.currency)}
-                      {s.status ? ` · ${s.status}` : ""}
-                    </div>
-                  </Link>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
       </div>
 
       {/* AI-чернетки + Мої сповіщення — теж пліч-о-пліч, той самий принцип */}
