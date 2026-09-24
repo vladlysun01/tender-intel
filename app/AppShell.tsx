@@ -253,6 +253,28 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
           className={`shell-sidebar ${sidebarOpen ? "open" : ""}`}
           style={{ width: 220, flexShrink: 0, padding: "24px 14px", borderRight: `1px solid ${LINE}` }}
         >
+          {/* Мій кабінет — спільний для обох вкладок (Тендери/Продажі), тому
+              поза groups і завжди перший пункт над ними (запит користувача
+              2026-09-24: тепер це головний вхід у розумні блоки ЛК, а не
+              лише пункт у випадному меню акаунту нагорі). */}
+          <div style={{ marginBottom: 22 }}>
+            <Link
+              href="/account"
+              style={{
+                display: "block",
+                fontSize: 13.5,
+                fontWeight: pathname === "/account" ? 600 : 500,
+                color: pathname === "/account" ? GREEN : INK,
+                background: pathname === "/account" ? GREEN_SOFT : "transparent",
+                textDecoration: "none",
+                padding: "8px 10px",
+                borderRadius: 8,
+              }}
+            >
+              👤 Мій кабінет
+            </Link>
+          </div>
+
           {groups.map((group) => (
             <div key={group.label} style={{ marginBottom: 22 }}>
               <div style={{ fontSize: 11, letterSpacing: 1.2, textTransform: "uppercase", color: MUTED, fontWeight: 600, padding: "0 10px", marginBottom: 8 }}>

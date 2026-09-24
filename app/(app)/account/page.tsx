@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
@@ -23,6 +23,58 @@ const TIER_LABELS: Record<string, string> = {
 function formatMoney(amount: number | null, currency: string | null) {
   if (!amount) return "—";
   return new Intl.NumberFormat("uk-UA").format(amount) + " " + (currency ?? "UAH");
+}
+
+// Спільний "конверт" для блоків ЛК 2.0 — однакова рамка/радіус/відступ
+// на всіх картках, щоб сторінка читалась як щільний набір плиток
+// (референс користувача 2026-09-24), а не як розрізнені секції.
+const cardStyle: React.CSSProperties = {
+  border: `1px solid ${LINE}`,
+  borderRadius: 14,
+  padding: "24px 26px",
+  transition: "background .5s ease",
+};
+
+function highlightStyle(active: boolean): React.CSSProperties {
+  return active ? { background: "#EFF9F3", borderColor: GREEN } : {};
+}
+
+// Плитка-показник зверху — клікабельна, скролить і підсвічує свій блок:
+// саме та "взаємодія блоків із користувачем" з запиту, а не просто цифри.
+function StatTile({
+  label,
+  value,
+  sub,
+  onClick,
+}: {
+  label: string;
+  value: ReactNode;
+  sub?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      style={{
+        textAlign: "left",
+        background: "white",
+        border: `1px solid ${LINE}`,
+        borderRadius: 12,
+        padding: "16px 18px",
+        cursor: "pointer",
+        fontFamily: "'Inter', sans-serif",
+        display: "flex",
+        flexDirection: "column",
+        gap: 4,
+      }}
+    >
+      <div style={{ fontSize: 11, letterSpacing: 1, textTransform: "uppercase", color: MUTED, fontWeight: 600 }}>
+        {label}
+      </div>
+      <div style={{ fontSize: 26, fontWeight: 100, lineHeight: 1.1 }}>{value}</div>
+      {sub && <div style={{ fontSize: 11.5, color: MUTED }}>{sub}</div>}
+    </button>
+  );
 }
 
 export default function AccountPage() {
@@ -54,10 +106,17 @@ export default function AccountPage() {
   const [removingAlert, setRemovingAlert] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Email/назва компанії/тариф — довідкова інформація, не те, заради чого
-  // клієнт заходить у кабінет щодня. Ховаємо за розгортанням, щоб перше, що
-  // видно на екрані, було корисне: збережені тендери й AI-чернетки.
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  // Блоки ЛК 2.0 (запит користувача 2026-09-24, референс — щільний
+  // дашборд-стиль на кшталт адмінок Vizora): усе видно одразу без
+  // розгортань, а плитки зверху клікабельні й скролять/підсвічують
+  // відповідний блок нижче — блоки "реагують" на дію користувача.
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [criteriaCount, setCriteriaCount] = useState(0);
+  function jumpTo(id: string) {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setHighlightId(id);
+    setTimeout(() => setHighlightId((cur) => (cur === id ? null : cur)), 1600);
+  }
   const [checkoutLoading, setCheckoutLoading] = useState<"pro" | "enterprise" | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
@@ -366,23 +425,42 @@ export default function AccountPage() {
     : [];
 
   return (
-    <div className="page-pad" style={{ maxWidth: 900, margin: "0 auto", padding: "60px 32px" }}>
+    <div className="page-pad" style={{ maxWidth: 1240, margin: "0 auto", padding: "60px 32px" }}>
       <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         TenderIntel · особистий кабінет
       </div>
-      <h1 style={{ fontSize: 32, fontWeight: 500, marginBottom: 12 }}>Мій кабінет</h1>
+      <h1 style={{ fontSize: 32, fontWeight: 500, marginBottom: 24 }}>Мій кабінет</h1>
 
-      {/* Лічильник AI-дій — раніше ніде не було видно, ЧОМУ раптом
-          перестав працювати AI-чат/аналіз на безкоштовному тарифі
-          (2026-09-19, аудит /account). Найпряміший тригер апгрейду,
-          тому одразу під заголовком, а не десь глибоко в налаштуваннях. */}
-      {aiUsageToday !== null && (
-        <div style={{ fontSize: 13, color: hasPaidAccess ? GREEN : MUTED, marginBottom: 24 }}>
-          {hasPaidAccess
-            ? `✓ AI-дії необмежені, модель Claude (${TIER_LABELS[subscription?.plan] ?? "Pro"})`
-            : `AI-дій сьогодні: ${aiUsageToday} з 5 безкоштовних (модель Gemini)${aiUsageToday >= 5 ? " — ліміт вичерпано" : ""}`}
-        </div>
-      )}
+      {/* Плитки-показники — усе, що є в кабінеті, одним поглядом; клік
+          скролить і на 1.6с підсвічує відповідний блок нижче (запит
+          користувача 2026-09-24: "блоки мають взаємодіяти одне з одним
+          і з користувачем відразу", а не просто лежати одна під одною). */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+          gap: 10,
+          marginBottom: 28,
+        }}
+      >
+        <StatTile
+          label="Тариф"
+          value={TIER_LABELS[subscription?.plan] ?? "Basic"}
+          sub={hasPaidAccess ? "активна" : "безкоштовний"}
+          onClick={() => jumpTo("plan")}
+        />
+        <StatTile
+          label="AI-дії"
+          value={hasPaidAccess ? "∞" : `${aiUsageToday ?? 0}/5`}
+          sub={hasPaidAccess ? "без обмежень" : "сьогодні"}
+          onClick={() => jumpTo("plan")}
+        />
+        <StatTile label="Критерії пошуку" value={criteriaCount} sub="живлять дашборд" onClick={() => jumpTo("criteria")} />
+        <StatTile label="Збережені тендери" value={savedTenders.length} onClick={() => jumpTo("saved-tenders")} />
+        <StatTile label="У конвеєрі продажів" value={savedLots.length} onClick={() => jumpTo("saved-lots")} />
+        <StatTile label="AI-чернетки" value={drafts.length} onClick={() => jumpTo("drafts")} />
+        <StatTile label="Сповіщення" value={allAlerts.length} onClick={() => jumpTo("alerts")} />
+      </div>
 
       {paymentChecking && (
         <div
@@ -431,8 +509,28 @@ export default function AccountPage() {
         </div>
       )}
 
-      {/* Збережені тендери */}
-      <div style={{ marginBottom: 48 }}>
+      {/* Критерії пошуку — фаза 2 дашборду 2.0 (2026-09-24): живить
+          розумні блоки на дашборді, окремо від email_subscriptions
+          (стара анонімна розсилка, не потребує акаунту). Повна ширина —
+          найважливіший і найскладніший блок, "двигун" решти. */}
+      <div id="criteria" style={{ ...cardStyle, ...highlightStyle(highlightId === "criteria"), marginBottom: 20 }}>
+        {userId && <SearchCriteriaSection currentUserId={userId} onCountChange={setCriteriaCount} />}
+      </div>
+
+      {/* Тижневий дайджест — власноруч зібрані тендери/лоти/компанії з
+          нотатками (за проханням користувача 2026-09-19), окремо від
+          конвеєра заявок нижче. */}
+      {userId && (
+        <div id="digest" style={{ ...cardStyle, ...highlightStyle(highlightId === "digest"), marginBottom: 20 }}>
+          <DigestSection currentUserId={userId} />
+        </div>
+      )}
+
+      {/* Збережені тендери + Мій конвеєр продажів — пліч-о-пліч (запит
+          користувача 2026-09-24: щільні блоки на екрані, а не довгий
+          вертикальний список секцій одна під одною). */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(400px, 1fr))", gap: 20, marginBottom: 20 }}>
+      <div id="saved-tenders" style={{ ...cardStyle, ...highlightStyle(highlightId === "saved-tenders") }}>
         <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
           ★ Збережені тендери {savedTenders.length > 0 ? `(${savedTenders.length})` : ""}
         </div>
@@ -477,24 +575,10 @@ export default function AccountPage() {
         )}
       </div>
 
-      {/* Критерії пошуку — фаза 2 дашборду 2.0 (2026-09-24): живить
-          розумні блоки на дашборді, окремо від email_subscriptions
-          (стара анонімна розсилка, не потребує акаунту). */}
-      {userId && <SearchCriteriaSection currentUserId={userId} />}
-
-      {/* Тижневий дайджест — власноруч зібрані тендери/лоти/компанії з
-          нотатками (за проханням користувача 2026-09-19), окремо від
-          конвеєра заявок нижче. */}
-      {userId && (
-        <div style={{ marginBottom: 48 }}>
-          <DigestSection currentUserId={userId} />
-        </div>
-      )}
-
       {/* Мій конвеєр Продажів — раніше кабінет знав лише про тендери,
           хоча вся сесія паритету tenders↔sales будувалась саме заради
           того, щоб Продажі були рівноправним джерелом (2026-09-19). */}
-      <div style={{ marginBottom: 48 }}>
+      <div id="saved-lots" style={{ ...cardStyle, ...highlightStyle(highlightId === "saved-lots") }}>
         <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
           📋 Мій конвеєр Продажів {savedLots.length > 0 ? `(${savedLots.length})` : ""}
         </div>
@@ -533,9 +617,11 @@ export default function AccountPage() {
           </div>
         )}
       </div>
+      </div>
 
-      {/* AI-чернетки */}
-      <div style={{ marginBottom: 48 }}>
+      {/* AI-чернетки + Мої сповіщення — теж пліч-о-пліч, той самий принцип */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(400px, 1fr))", gap: 20, marginBottom: 20 }}>
+      <div id="drafts" style={{ ...cardStyle, ...highlightStyle(highlightId === "drafts") }}>
         <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
           Мої AI-чернетки {drafts.length > 0 ? `(${drafts.length})` : ""}
         </div>
@@ -603,7 +689,7 @@ export default function AccountPage() {
       {/* Мої сповіщення — зведено з чотирьох таблиць (тендерні фільтри,
           фільтри Продажів, стеження за продавцем/учасником, стеження за
           компанією), раніше ніде не було видно й нема де прибрати. */}
-      <div style={{ marginBottom: 48 }}>
+      <div id="alerts" style={{ ...cardStyle, ...highlightStyle(highlightId === "alerts") }}>
         <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
           🔔 Мої сповіщення {allAlerts.length > 0 ? `(${allAlerts.length})` : ""}
         </div>
@@ -649,30 +735,18 @@ export default function AccountPage() {
           </div>
         )}
       </div>
+      </div>
 
-      {/* Профіль і тариф — довідкова інформація, згорнута за замовчуванням */}
-      <div style={{ borderTop: `1px solid ${LINE}`, paddingTop: 20 }}>
-        <button
-          onClick={() => setSettingsOpen((v) => !v)}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            background: "none",
-            border: "none",
-            cursor: "pointer",
-            padding: 0,
-            fontSize: 13,
-            fontWeight: 500,
-            color: MUTED,
-            fontFamily: "'Inter', sans-serif",
-          }}
-        >
-          Профіль і тариф ({email}) {settingsOpen ? "▲" : "▼"}
-        </button>
+      {/* Профіль і тариф — тепер завжди видно (запит користувача
+          2026-09-24: "все чітко на екрані", а не заховано за розгортанням;
+          це ще й головна точка апсейлу, тримати її на видноті вигідно). */}
+      <div id="plan" style={{ ...cardStyle, ...highlightStyle(highlightId === "plan") }}>
+        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+          Профіль і тариф
+        </div>
 
-        {settingsOpen && (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 20, marginTop: 20 }}>
+        {(
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 20 }}>
             <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px" }}>
               <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
                 Профіль
@@ -873,7 +947,7 @@ export default function AccountPage() {
         {/* Історія платежів — для бухгалтерії/звітності ФОП хоча б дата,
             сума й статус кожного списання; повноцінні PDF-рахунки —
             окрема більша задача, поки нема. */}
-        {settingsOpen && paymentHistory.length > 0 && (
+        {paymentHistory.length > 0 && (
           <div style={{ marginTop: 20 }}>
             <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
               Історія платежів
