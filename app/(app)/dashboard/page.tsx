@@ -537,9 +537,8 @@ export default function DashboardPage() {
 
       <SmartBlocks />
 
-      {/* Список тендерів — id="feed" для якорного посилання зі SmartBlocks
-          ("↓ Переглянути звичайну стрічку нових тендерів"). */}
-      <div id="feed" />
+      {/* Список тендерів — суцільне продовження стрічки після маркера-
+          розділювача зі SmartBlocks (2026-09-25), без окремого якоря. */}
       {errorMsg && (
         <div style={{ background: "#FEF2F2", border: "1px solid #FCA5A5", color: "#991B1B", padding: "16px 20px", borderRadius: 8, marginBottom: 24, fontSize: 14 }}>
           Помилка запиту: {errorMsg}

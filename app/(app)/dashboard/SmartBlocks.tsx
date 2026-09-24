@@ -405,17 +405,12 @@ export default function SmartBlocks() {
         })}
       </div>
 
-      <div style={{ marginTop: 28, textAlign: "center" }}>
-        <a
-          href="#feed"
-          onClick={(e) => {
-            e.preventDefault();
-            document.getElementById("feed")?.scrollIntoView({ behavior: "smooth", block: "start" });
-          }}
-          style={{ display: "inline-flex", alignItems: "center", gap: 6, color: GREEN, fontSize: 13.5, fontWeight: 500, textDecoration: "none" }}
-        >
-          ↓ Переглянути звичайну стрічку нових тендерів
-        </a>
+      {/* Маленька помітка-розділювач замість окремого блоку/посилання
+          (фідбек користувача 2026-09-25): критерії просто закінчуються
+          тут, і нижче одразу йде звичайна стрічка нових тендерів —
+          той самий список, без переходу чи окремого заголовка. */}
+      <div style={{ textAlign: "center", color: MUTED, fontSize: 12, letterSpacing: 0.5, margin: "28px 0 4px" }}>
+        · · · далі — звичайна стрічка нових тендерів · · ·
       </div>
     </div>
   );
