@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { createClient } from "@supabase/supabase-js";
 import ws from "ws";
+import { CPV_DIVISIONS } from "@/lib/cpvDivisions";
 
 // /dashboard, /companies (список) тощо не включені — вони за логіном
 // (редіректять на /login без сесії) і не несуть цінності для пошукової
@@ -45,6 +46,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticPages: MetadataRoute.Sitemap = [
     { url: `${base}/`, lastModified: now, changeFrequency: "daily", priority: 1 },
     { url: `${base}/pricing`, lastModified: now, changeFrequency: "monthly", priority: 0.9 },
+    { url: `${base}/category`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
     { url: `${base}/news`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
     { url: `${base}/login`, lastModified: now, changeFrequency: "monthly", priority: 0.5 },
     { url: `${base}/contacts`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
@@ -94,5 +96,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.7,
   }));
 
-  return [...staticPages, ...articlePages, ...tenderPages];
+  // Category-сторінки (programmatic SEO, 2026-09-25) — лише ті дивізії,
+  // де реально є дані (та сама перевірка, що ховає порожні картки на
+  // /category), щоб не подавати Google тонкий/порожній контент.
+  const { data: counts } = await supabase.rpc("get_cpv_division_counts");
+  const nonEmptyDivisions = new Set((counts ?? []).filter((r: any) => Number(r.total_count) > 0).map((r: any) => r.division));
+  const categoryPages: MetadataRoute.Sitemap = CPV_DIVISIONS.filter((d) => nonEmptyDivisions.has(d.code)).map((d) => ({
+    url: `${base}/category/${d.code}`,
+    lastModified: now,
+    changeFrequency: "daily",
+    priority: 0.65,
+  }));
+
+  return [...staticPages, ...articlePages, ...categoryPages, ...tenderPages];
 }
