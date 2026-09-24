@@ -317,6 +317,13 @@ async function main() {
     if (SYNC_MAX_LOTS) await sleep(120);
   }
 
+  // Зведення продавців (sale_seller_stats, 2026-09-25) — "Досьє продавця"
+  // рахує це наживо кожен запит було б знову тайм-аутом (11с GROUP BY на
+  // 128К+ рядках, впиралось у statement timeout PostgREST). Оновлюємо тут,
+  // а не на кожен візит сторінки.
+  const { error: refreshError } = await supabase.rpc("refresh_sale_seller_stats");
+  if (refreshError) console.error("Не вдалось оновити sale_seller_stats:", refreshError);
+
   console.log(`Синхронізацію Prozorro.Продажі завершено. Оброблено: ${totalProcessed}`);
 }
 
