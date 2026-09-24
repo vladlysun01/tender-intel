@@ -77,6 +77,11 @@ function daysSince(iso: string | null): number | null {
   return Math.floor((Date.now() - new Date(iso).getTime()) / (1000 * 60 * 60 * 24));
 }
 
+function formatDeadlineDate(iso: string | null): string | null {
+  if (!iso) return null;
+  return new Date(iso).toLocaleDateString("uk-UA", { day: "numeric", month: "short" });
+}
+
 // Колір бейджа прибутку за здоровʼям маржі — той самий принцип
 // світлофора, що вже є в fit-score/win-score бейджах на сайті.
 function profitColors(marginPct: number | null) {
@@ -272,10 +277,10 @@ export default function PipelineSection() {
                   if (item) moveToStatus(item, col.key);
                 }}
                 style={{
-                  flex: "0 0 250px",
+                  flex: "0 0 320px",
                   background: dragOverColumn === col.key ? "#E8F3EC" : GRAY_BG,
                   borderRadius: 14,
-                  padding: "10px 8px",
+                  padding: "14px 12px",
                   minHeight: 160,
                   transition: "background .15s",
                 }}
@@ -307,30 +312,36 @@ export default function PipelineSection() {
                         style={{
                           background: "#fff",
                           border: `1px solid ${isDead ? "#E8B4B4" : isExpanded ? GREEN : LINE}`,
-                          borderRadius: 10,
-                          padding: "10px 12px",
+                          borderRadius: 12,
+                          padding: "16px 18px",
                           cursor: "grab",
                           transition: "box-shadow .3s ease, border-color .2s ease",
                           boxShadow: isCelebrating ? "0 0 0 4px rgba(31,122,77,0.25)" : "none",
                         }}
                       >
                         {isDead && (
-                          <div style={{ fontSize: 10.5, color: RED, fontWeight: 600, marginBottom: 4 }}>
+                          <div style={{ fontSize: 11, color: RED, fontWeight: 600, marginBottom: 6 }}>
                             ⚠️ Тендер {t.status === "cancelled" ? "скасовано" : "не відбувся"}
                           </div>
                         )}
                         <div
                           onClick={() => setExpandedItem(item)}
-                          style={{ fontSize: 13, fontWeight: 500, color: "#1C1B1A", marginBottom: 6, lineHeight: 1.35, cursor: "pointer" }}
+                          style={{ fontSize: 14.5, fontWeight: 500, color: "#1C1B1A", marginBottom: 8, lineHeight: 1.4, cursor: "pointer" }}
                         >
-                          {t.title.length > 90 ? t.title.slice(0, 90) + "…" : t.title}
+                          {t.title.length > 160 ? t.title.slice(0, 160) + "…" : t.title}
                         </div>
-                        <div style={{ fontSize: 11.5, color: MUTED, marginBottom: 6 }}>
-                          {t.buyers?.name ? (t.buyers.name.length > 40 ? t.buyers.name.slice(0, 40) + "…" : t.buyers.name) : "—"}
+                        <div style={{ fontSize: 12.5, color: MUTED, marginBottom: 3 }}>
+                          {t.buyers?.name ? (t.buyers.name.length > 60 ? t.buyers.name.slice(0, 60) + "…" : t.buyers.name) : "—"}
                         </div>
-                        <div style={{ fontSize: 11.5, color: GREEN, fontWeight: 600, marginBottom: 6 }}>{formatMoney(t.estimated_value, t.currency)}</div>
+                        {t.buyers?.region && <div style={{ fontSize: 12, color: MUTED, marginBottom: 8 }}>{t.buyers.region}</div>}
+                        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 10 }}>
+                          <div style={{ fontSize: 15, color: GREEN, fontWeight: 600 }}>{formatMoney(t.estimated_value, t.currency)}</div>
+                          {t.deadline && (
+                            <div style={{ fontSize: 11.5, color: overdue ? RED : MUTED }}>до {formatDeadlineDate(t.deadline)}</div>
+                          )}
+                        </div>
 
-                        <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                           {item.calculated_profit != null && (
                             <span
                               style={{

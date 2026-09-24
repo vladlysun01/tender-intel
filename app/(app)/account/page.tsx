@@ -367,7 +367,7 @@ export default function AccountPage() {
     : [];
 
   return (
-    <div className="page-pad" style={{ maxWidth: 1240, margin: "0 auto", padding: "60px 32px" }}>
+    <div className="page-pad" style={{ maxWidth: 1400, margin: "0 auto", padding: "60px 24px" }}>
       <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         TenderIntel · особистий кабінет
       </div>
