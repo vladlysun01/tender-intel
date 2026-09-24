@@ -7,9 +7,13 @@
  * половина. Споживає search_criteria (SearchCriteriaSection в акаунті):
  * для кожного збереженого критерію показує нові тендери, переторги
  * (радар) і плани закупівель, що йому відповідають — без ручного пошуку
- * щоразу. Саме той приклад з "бананами" з обговорення: переторг чи план
- * за критерієм має сам зʼявитись тут, а не чекати, поки користувач
- * піде шукати його на /radar чи /plans.
+ * щоразу.
+ *
+ * 2026-09-25 (фідбек користувача): блок переїхав НИЖЧЕ фільтрів
+ * категорії/регіону (був вище — зайва конкуренція уваги з великою
+ * цифрою лічильника тендерів), рядки тендерів тепер виглядають так само,
+ * як у звичайній стрічці нижче (той самий grid `1fr 160px 140px`, а не
+ * стиснута картка), і додано якорне посилання вниз до звичайної стрічки.
  *
  * Радар фільтрується на клієнті (не окремою RPC-міграцією): фетчимо
  * пул кандидатів одним викликом get_recompete_radar, дотягуємо cpv_code
@@ -28,6 +32,17 @@ const LINE = "#E4E3DF";
 const GRAY_BG = "#F3F3F1";
 const AMBER = "#92400E";
 const AMBER_BG = "#FFFBEB";
+
+// Той самий скорочений набір, що вже є в основній стрічці нижче — тут
+// потрібні лише активні статуси, бо matchTenders() і так фільтрує на них.
+const STATUS_LABELS: Record<string, string> = {
+  active: "Активний",
+  "active.enquiries": "Прийом запитань",
+  "active.tendering": "Прийом заявок",
+  "active.auction": "Аукціон",
+  "active.qualification": "Кваліфікація",
+  "active.awarded": "Визначено переможця",
+};
 
 type Criterion = {
   id: string;
@@ -48,6 +63,7 @@ type MatchTender = {
   estimated_value: number | null;
   currency: string | null;
   date_published: string | null;
+  status: string | null;
   buyers: { name: string; region: string | null } | null;
 };
 
@@ -92,7 +108,7 @@ function formatDate(iso: string | null) {
 async function matchTenders(c: Criterion, limit = 4): Promise<{ items: MatchTender[]; count: number }> {
   let query = supabase
     .from("tenders")
-    .select("id, title, estimated_value, currency, date_published, buyers!inner(name, region, buyer_type)", {
+    .select("id, title, estimated_value, currency, date_published, status, buyers!inner(name, region, buyer_type)", {
       count: "exact",
     })
     .not("status", "in", "(complete,cancelled,unsuccessful)")
@@ -144,7 +160,7 @@ async function matchPlans(c: Criterion): Promise<{ items: MatchPlan[]; count: nu
 function matchRadar(c: Criterion, pool: RadarRow[], cpvByTenderId: Map<string, string | null>): RadarRow[] {
   return pool
     .filter((r) => {
-      if (r.overdue_ratio < 0.8) return false; // ще не "скоро" — не варто турбувати
+      if (r.overdue_ratio < 0.8) return false;
       if (c.region && r.region !== c.region) return false;
       if (c.cpv_prefix) {
         const cpv = r.last_tender_id ? cpvByTenderId.get(r.last_tender_id) : null;
@@ -155,10 +171,34 @@ function matchRadar(c: Criterion, pool: RadarRow[], cpvByTenderId: Map<string, s
     .slice(0, 3);
 }
 
-// Скільки тендерів довантажувати при розгортанні "Нові тендери (N)" —
-// достатньо для будь-якого реалістичного критерію, не намагаємось
-// підвантажити всі 43 (чи більше) без пагінації.
 const EXPANDED_LIMIT = 50;
+
+// Той самий рядок, що й у звичайній стрічці нижче (grid без зірочки-обраного —
+// тут вона зайва, бо рядок і так уже "обраний за критерієм").
+function TenderRow({ t }: { t: MatchTender }) {
+  return (
+    <Link
+      href={`/tenders/${t.id}`}
+      style={{ display: "block", textDecoration: "none", color: "inherit", borderBottom: `1px solid ${LINE}` }}
+    >
+      <div
+        className="row-collapse"
+        style={{ display: "grid", gridTemplateColumns: "1fr 160px 150px", gap: 20, padding: "16px 0", alignItems: "center" }}
+      >
+        <div>
+          <div style={{ fontWeight: 500, fontSize: 15, marginBottom: 4, color: "#1C1B1A" }}>{t.title}</div>
+          <div style={{ color: MUTED, fontSize: 13 }}>{t.buyers?.name ?? "Невідомий замовник"} · {t.buyers?.region ?? "—"}</div>
+        </div>
+        <div style={{ fontWeight: 500, color: "#1C1B1A" }}>{formatMoney(t.estimated_value, t.currency)}</div>
+        <div>
+          <span style={{ fontSize: 12, padding: "4px 10px", borderRadius: 100, background: GRAY_BG, color: "#1C1B1A", fontWeight: 500 }}>
+            {STATUS_LABELS[t.status ?? ""] ?? t.status ?? "—"}
+          </span>
+        </div>
+      </div>
+    </Link>
+  );
+}
 
 export default function SmartBlocks() {
   const [loading, setLoading] = useState(true);
@@ -204,8 +244,6 @@ export default function SmartBlocks() {
       return;
     }
 
-    // Радар — один спільний пул для всіх критеріїв, а не окремий виклик на
-    // кожен (десятки критеріїв у команди не мали б множити навантаження).
     const { data: radarData } = await supabase.rpc("get_recompete_radar", { p_limit: 500, p_offset: 0 });
     const radarPool: RadarRow[] = (radarData as any) ?? [];
 
@@ -235,11 +273,7 @@ export default function SmartBlocks() {
   }
 
   if (loading) {
-    return (
-      <div style={{ color: MUTED, fontSize: 14, padding: "24px 0", marginBottom: 8 }}>
-        Підбираю тендери за твоїми критеріями...
-      </div>
-    );
+    return <div style={{ color: MUTED, fontSize: 14, padding: "24px 0", marginBottom: 8 }}>Підбираю тендери за твоїми критеріями...</div>;
   }
 
   if (criteria.length === 0) {
@@ -269,17 +303,7 @@ export default function SmartBlocks() {
         </div>
         <Link
           href="/account"
-          style={{
-            background: GREEN,
-            color: "white",
-            border: "none",
-            borderRadius: 8,
-            padding: "12px 22px",
-            fontSize: 14,
-            fontWeight: 500,
-            textDecoration: "none",
-            whiteSpace: "nowrap",
-          }}
+          style={{ background: GREEN, color: "white", border: "none", borderRadius: 8, padding: "12px 22px", fontSize: 14, fontWeight: 500, textDecoration: "none", whiteSpace: "nowrap" }}
         >
           + Додати критерій
         </Link>
@@ -288,116 +312,72 @@ export default function SmartBlocks() {
   }
 
   return (
-    <div style={{ marginBottom: 40 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 16 }}>
-        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500 }}>
-          За твоїми критеріями
-        </div>
+    <div style={{ marginBottom: 44 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 20 }}>
+        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500 }}>За твоїми критеріями</div>
         <Link href="/account" style={{ color: MUTED, fontSize: 12.5, textDecoration: "none" }}>
           Керувати критеріями →
         </Link>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 36 }}>
         {blocks.map((b) => {
-          const cpvLabel = b.criterion.cpv_prefix
-            ? CPV_DIVISIONS.find((d) => d.code === b.criterion.cpv_prefix)?.label
-            : null;
+          const cpvLabel = b.criterion.cpv_prefix ? CPV_DIVISIONS.find((d) => d.code === b.criterion.cpv_prefix)?.label : null;
           const isEmpty = b.tendersCount === 0 && b.radar.length === 0 && b.plansCount === 0;
+          const isOpen = !!expandedIds[b.criterion.id];
+          const isLoadingMore = !!expandLoading[b.criterion.id];
+          const canExpand = b.tendersCount > b.tenders.length;
+          const shown = isOpen ? expandedTenders[b.criterion.id] ?? b.tenders : b.tenders;
 
           return (
-            <div key={b.criterion.id} style={{ border: `1px solid ${LINE}`, borderRadius: 14, padding: "20px 22px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                <div style={{ fontWeight: 500, fontSize: 15 }}>{b.criterion.label}</div>
+            <div key={b.criterion.id}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 2 }}>
+                <div style={{ fontWeight: 500, fontSize: 16 }}>{b.criterion.label}</div>
                 {b.criterion.team_id && (
                   <span
-                    style={{
-                      fontSize: 10,
-                      fontWeight: 700,
-                      letterSpacing: 0.4,
-                      textTransform: "uppercase",
-                      color: GREEN,
-                      background: "#EAF3EE",
-                      padding: "2px 7px",
-                      borderRadius: 100,
-                    }}
+                    style={{ fontSize: 10, fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase", color: GREEN, background: "#EAF3EE", padding: "2px 7px", borderRadius: 100 }}
                   >
                     команда
                   </span>
                 )}
               </div>
-              {cpvLabel && <div style={{ color: MUTED, fontSize: 12, marginBottom: 14 }}>{cpvLabel}</div>}
+              {cpvLabel && <div style={{ color: MUTED, fontSize: 13, marginBottom: 14 }}>{cpvLabel}</div>}
 
               {isEmpty ? (
-                <div style={{ color: MUTED, fontSize: 13, padding: "8px 0" }}>Поки нічого нового за цим критерієм.</div>
+                <div style={{ color: MUTED, fontSize: 13.5, padding: "8px 0 20px", borderBottom: `1px solid ${LINE}` }}>Поки нічого нового за цим критерієм.</div>
               ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                  {b.tendersCount > 0 && (() => {
-                    const isOpen = !!expandedIds[b.criterion.id];
-                    const isLoadingMore = !!expandLoading[b.criterion.id];
-                    const canExpand = b.tendersCount > b.tenders.length;
-                    const shown = isOpen ? expandedTenders[b.criterion.id] ?? b.tenders : b.tenders;
-
-                    return (
-                      <div>
-                        <div
-                          onClick={canExpand || isOpen ? () => toggleExpand(b.criterion) : undefined}
-                          style={{
-                            fontSize: 11,
-                            color: MUTED,
-                            textTransform: "uppercase",
-                            marginBottom: 6,
-                            cursor: canExpand || isOpen ? "pointer" : "default",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 6,
-                          }}
-                        >
-                          Нові тендери ({b.tendersCount})
-                          {(canExpand || isOpen) && (
-                            <span style={{ color: GREEN, fontWeight: 600 }}>
-                              {isLoadingMore ? "завантажую..." : isOpen ? "згорнути ▲" : "показати всі →"}
-                            </span>
-                          )}
-                        </div>
-                        <div style={isOpen ? { maxHeight: 360, overflowY: "auto" } : undefined}>
-                          {shown.map((t) => (
-                            <Link
-                              key={t.id}
-                              href={`/tenders/${t.id}`}
-                              style={{ display: "block", textDecoration: "none", color: "inherit", padding: "6px 0" }}
-                            >
-                              <div style={{ fontSize: 13.5, fontWeight: 500, marginBottom: 2 }}>{t.title}</div>
-                              <div style={{ fontSize: 12, color: MUTED }}>
-                                {formatMoney(t.estimated_value, t.currency)} · {t.buyers?.name ?? "—"}
-                              </div>
-                            </Link>
-                          ))}
-                        </div>
+                <div>
+                  {b.tendersCount > 0 && (
+                    <div style={{ marginBottom: b.radar.length > 0 || b.plansCount > 0 ? 20 : 0 }}>
+                      <div
+                        onClick={canExpand || isOpen ? () => toggleExpand(b.criterion) : undefined}
+                        style={{ fontSize: 11.5, color: MUTED, textTransform: "uppercase", marginBottom: 4, cursor: canExpand || isOpen ? "pointer" : "default", display: "flex", alignItems: "center", gap: 8 }}
+                      >
+                        Нові тендери ({b.tendersCount})
+                        {(canExpand || isOpen) && (
+                          <span style={{ color: GREEN, fontWeight: 600 }}>{isLoadingMore ? "завантажую..." : isOpen ? "згорнути ▲" : "показати всі →"}</span>
+                        )}
                       </div>
-                    );
-                  })()}
+                      <div style={isOpen ? { maxHeight: 520, overflowY: "auto" } : undefined}>
+                        {shown.map((t) => (
+                          <TenderRow key={t.id} t={t} />
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {b.radar.length > 0 && (
-                    <div style={{ background: AMBER_BG, borderRadius: 10, padding: "10px 14px" }}>
-                      <div style={{ fontSize: 11, color: AMBER, textTransform: "uppercase", fontWeight: 600, marginBottom: 6 }}>
-                        ⏰ Очікується переторг
-                      </div>
+                    <div style={{ background: AMBER_BG, borderRadius: 10, padding: "12px 16px", marginBottom: b.plansCount > 0 ? 12 : 0 }}>
+                      <div style={{ fontSize: 11, color: AMBER, textTransform: "uppercase", fontWeight: 600, marginBottom: 6 }}>⏰ Очікується переторг</div>
                       {b.radar.map((r) => {
                         const row = (
                           <div key={r.buyer_id} style={{ padding: "4px 0" }}>
                             <div style={{ fontSize: 13, fontWeight: 500 }}>{r.buyer_name}</div>
-                            <div style={{ fontSize: 12, color: "#78350F" }}>
-                              {r.category} · очікувалось ~{r.days_since_last} дн. тому
-                            </div>
+                            <div style={{ fontSize: 12, color: "#78350F" }}>{r.category} · очікувалось ~{r.days_since_last} дн. тому</div>
                           </div>
                         );
                         return r.last_tender_id ? (
-                          <Link
-                            key={r.buyer_id}
-                            href={`/tenders/${r.last_tender_id}`}
-                            style={{ display: "block", textDecoration: "none", color: "inherit" }}
-                          >
+                          <Link key={r.buyer_id} href={`/tenders/${r.last_tender_id}`} style={{ display: "block", textDecoration: "none", color: "inherit" }}>
                             {row}
                           </Link>
                         ) : (
@@ -409,19 +389,11 @@ export default function SmartBlocks() {
 
                   {b.plansCount > 0 && (
                     <div>
-                      <div style={{ fontSize: 11, color: MUTED, textTransform: "uppercase", marginBottom: 6 }}>
-                        У планах закупівель ({b.plansCount})
-                      </div>
+                      <div style={{ fontSize: 11.5, color: MUTED, textTransform: "uppercase", marginBottom: 6 }}>У планах закупівель ({b.plansCount})</div>
                       {b.plans.map((p) => (
-                        <Link
-                          key={p.id}
-                          href="/plans"
-                          style={{ display: "block", textDecoration: "none", color: "inherit", padding: "6px 0" }}
-                        >
+                        <Link key={p.id} href="/plans" style={{ display: "block", textDecoration: "none", color: "inherit", padding: "6px 0" }}>
                           <div style={{ fontSize: 13.5, fontWeight: 500, marginBottom: 2 }}>{p.title}</div>
-                          <div style={{ fontSize: 12, color: MUTED }}>
-                            {formatMoney(p.budget, p.currency)} · заплановано {formatDate(p.planned_date)}
-                          </div>
+                          <div style={{ fontSize: 12, color: MUTED }}>{formatMoney(p.budget, p.currency)} · заплановано {formatDate(p.planned_date)}</div>
                         </Link>
                       ))}
                     </div>
@@ -431,6 +403,19 @@ export default function SmartBlocks() {
             </div>
           );
         })}
+      </div>
+
+      <div style={{ marginTop: 28, textAlign: "center" }}>
+        <a
+          href="#feed"
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById("feed")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+          style={{ display: "inline-flex", alignItems: "center", gap: 6, color: GREEN, fontSize: 13.5, fontWeight: 500, textDecoration: "none" }}
+        >
+          ↓ Переглянути звичайну стрічку нових тендерів
+        </a>
       </div>
     </div>
   );
