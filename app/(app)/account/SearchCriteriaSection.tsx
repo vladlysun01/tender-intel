@@ -48,13 +48,7 @@ const emptyForm = {
   shareWithTeam: false,
 };
 
-export default function SearchCriteriaSection({
-  currentUserId,
-  onCountChange,
-}: {
-  currentUserId: string;
-  onCountChange?: (count: number) => void;
-}) {
+export default function SearchCriteriaSection({ currentUserId }: { currentUserId: string }) {
   const [items, setItems] = useState<Criterion[]>([]);
   const [team, setTeam] = useState<{ id: string; name: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -85,7 +79,6 @@ export default function SearchCriteriaSection({
       .select("id, team_id, label, cpv_prefix, region, buyer_type, min_value, max_value, deadline_days, keywords")
       .order("created_at", { ascending: false });
     setItems(data ?? []);
-    onCountChange?.((data ?? []).length);
     setLoading(false);
   }
 
