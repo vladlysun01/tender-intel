@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import { track } from "@/lib/track";
 import Logo from "../Logo";
 
 const GREEN = "#1F7A4D";
@@ -66,8 +67,14 @@ function LoginForm() {
     });
     // Ловимо момент, коли сесія з'являється (Google OAuth-редірект або
     // повернення з листа підтвердження email) — той самий редірект.
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_IN") router.replace(redirectTo);
+    // Тут же й трекінг "login_success" — одна точка ловить УСІ способи
+    // входу (Google, пароль, підтвердження email), device підмішується
+    // в lib/track.ts автоматично для кожної події.
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_IN") {
+        track("login_success", { method: session?.user?.app_metadata?.provider ?? "unknown" });
+        router.replace(redirectTo);
+      }
     });
     return () => sub.subscription.unsubscribe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
