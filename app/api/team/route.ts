@@ -9,6 +9,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { canCreateTeam, seatLimitForPlan } from "@/lib/teamLimits";
+import { isAdminEmail } from "@/lib/admin";
 
 const supabaseAdmin = createClient(
   process.env.SUPABASE_URL!,
@@ -17,8 +18,10 @@ const supabaseAdmin = createClient(
 
 // Той самий критерій "активний платний доступ", що й /account (isActive
 // або в грейс-періоді після скасування) — не дублюємо логіку тарифу
-// окремим SQL, просто повторюємо ту саму умову.
-async function getActivePlan(userId: string): Promise<string | null> {
+// окремим SQL, просто повторюємо ту саму умову. Адмін — завжди 'enterprise'
+// без реальної підписки, щоб не заводити собі платіж заради тестування.
+async function getActivePlan(userId: string, email?: string | null): Promise<string | null> {
+  if (isAdminEmail(email)) return "enterprise";
   const { data: sub } = await supabaseAdmin
     .from("subscriptions")
     .select("plan, status, current_period_end")
@@ -81,7 +84,7 @@ export async function GET(req: NextRequest) {
 
   // Ліміт місць — за тарифом ВЛАСНИКА команди (не поточного користувача,
   // якщо той не власник), щоб і звичайний учасник бачив реальну стелю.
-  const ownerPlan = await getActivePlan(team.owner_id);
+  const ownerPlan = await getActivePlan(team.owner_id, emailById[team.owner_id]);
   const seatLimit = seatLimitForPlan(ownerPlan);
   const seatsUsed = (members ?? []).length + pendingInvites.length;
 
@@ -110,7 +113,7 @@ export async function POST(req: NextRequest) {
 
   // Фаза 3 дашборду 2.0 (2026-09-24): раніше команду міг створити будь-хто
   // на безкоштовному тарифі — реальна прогалина, знайдена користувачем.
-  const plan = await getActivePlan(user.id);
+  const plan = await getActivePlan(user.id, user.email);
   if (!canCreateTeam(plan)) {
     return NextResponse.json(
       { error: "Команда доступна на тарифах Pro та Enterprise — оформи підписку на /pricing." },

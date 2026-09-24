@@ -11,13 +11,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { seatLimitForPlan } from "@/lib/teamLimits";
+import { isAdminEmail } from "@/lib/admin";
 
 const supabaseAdmin = createClient(
   process.env.SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
-async function getActivePlan(userId: string): Promise<string | null> {
+async function getActivePlan(userId: string, email?: string | null): Promise<string | null> {
+  if (isAdminEmail(email)) return "enterprise";
   const { data: sub } = await supabaseAdmin
     .from("subscriptions")
     .select("plan, status, current_period_end")
@@ -61,7 +63,7 @@ export async function POST(req: NextRequest) {
   // обмежень" не мала жодної реальної стелі в коді — рахуємо місце і серед
   // учасників, і серед уже надісланих запрошень (щоб не можна було обійти
   // ліміт черговими pending-запрошеннями понад стелю).
-  const plan = await getActivePlan(user.id);
+  const plan = await getActivePlan(user.id, user.email);
   const seatLimit = seatLimitForPlan(plan);
   const [{ count: memberCount }, { count: pendingCount }] = await Promise.all([
     supabaseAdmin.from("team_members").select("id", { count: "exact", head: true }).eq("team_id", team.id),

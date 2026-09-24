@@ -22,6 +22,14 @@ function adminEmails(): string[] {
     .filter(Boolean);
 }
 
+// Винесено окремо (не лише всередині requireAdmin) — потрібно й там, де
+// адмін не блокує доступ, а лише знімає бізнес-ліміти для власного
+// тестування (напр. ліміт місць команди в team/invite routes), без
+// потреби заводити собі реальну платну підписку для кожного тесту.
+export function isAdminEmail(email: string | null | undefined): boolean {
+  return !!email && adminEmails().includes(email.toLowerCase());
+}
+
 export type AdminAuthResult = { ok: true; email: string } | { ok: false; response: NextResponse };
 
 export async function requireAdmin(req: NextRequest): Promise<AdminAuthResult> {
