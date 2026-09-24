@@ -185,6 +185,12 @@ function LoginForm() {
             style={inputStyle}
           />
 
+          {mode === "signin" && (
+            <a href="/reset-password" style={{ color: MUTED, fontSize: 12.5, textDecoration: "none", alignSelf: "flex-end" }}>
+              Забули пароль?
+            </a>
+          )}
+
           {error && <div style={{ color: "#B44", fontSize: 13 }}>{error}</div>}
           {info && <div style={{ color: GREEN, fontSize: 13 }}>{info}</div>}
 
