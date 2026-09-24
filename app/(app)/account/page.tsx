@@ -529,7 +529,7 @@ export default function AccountPage() {
       {/* Збережені тендери + Мій конвеєр продажів — пліч-о-пліч (запит
           користувача 2026-09-24: щільні блоки на екрані, а не довгий
           вертикальний список секцій одна під одною). */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(400px, 1fr))", gap: 20, marginBottom: 20 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 20, marginBottom: 20 }}>
       <div id="saved-tenders" style={{ ...cardStyle, ...highlightStyle(highlightId === "saved-tenders") }}>
         <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
           ★ Збережені тендери {savedTenders.length > 0 ? `(${savedTenders.length})` : ""}
@@ -620,7 +620,7 @@ export default function AccountPage() {
       </div>
 
       {/* AI-чернетки + Мої сповіщення — теж пліч-о-пліч, той самий принцип */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(400px, 1fr))", gap: 20, marginBottom: 20 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 20, marginBottom: 20 }}>
       <div id="drafts" style={{ ...cardStyle, ...highlightStyle(highlightId === "drafts") }}>
         <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
           Мої AI-чернетки {drafts.length > 0 ? `(${drafts.length})` : ""}
