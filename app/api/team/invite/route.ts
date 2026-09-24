@@ -10,11 +10,26 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { seatLimitForPlan } from "@/lib/teamLimits";
 
 const supabaseAdmin = createClient(
   process.env.SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
+
+async function getActivePlan(userId: string): Promise<string | null> {
+  const { data: sub } = await supabaseAdmin
+    .from("subscriptions")
+    .select("plan, status, current_period_end")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!sub) return null;
+  const isActive = sub.status === "active";
+  const isCancelledGrace = sub.status === "cancelled" && sub.current_period_end && new Date(sub.current_period_end) > new Date();
+  return isActive || isCancelledGrace ? sub.plan : null;
+}
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY!;
 const FROM_EMAIL = process.env.OUTREACH_FROM_EMAIL ?? "onboarding@resend.dev";
@@ -41,6 +56,29 @@ export async function POST(req: NextRequest) {
 
   const { data: team } = await supabaseAdmin.from("teams").select("id, name").eq("owner_id", user.id).maybeSingle();
   if (!team) return NextResponse.json({ error: "Ти не власник жодної команди" }, { status: 403 });
+
+  // Фаза 3 дашборду 2.0 (2026-09-24): раніше Enterprise "команда без
+  // обмежень" не мала жодної реальної стелі в коді — рахуємо місце і серед
+  // учасників, і серед уже надісланих запрошень (щоб не можна було обійти
+  // ліміт черговими pending-запрошеннями понад стелю).
+  const plan = await getActivePlan(user.id);
+  const seatLimit = seatLimitForPlan(plan);
+  const [{ count: memberCount }, { count: pendingCount }] = await Promise.all([
+    supabaseAdmin.from("team_members").select("id", { count: "exact", head: true }).eq("team_id", team.id),
+    supabaseAdmin.from("team_invites").select("id", { count: "exact", head: true }).eq("team_id", team.id).eq("status", "pending"),
+  ]);
+  const seatsUsed = (memberCount ?? 0) + (pendingCount ?? 0);
+  if (seatsUsed >= seatLimit) {
+    return NextResponse.json(
+      {
+        error:
+          plan === "enterprise"
+            ? `Досягнуто ліміту команди (${seatLimit} місць). Напиши нам, якщо команді потрібно більше.`
+            : `Досягнуто ліміту тарифу (${seatLimit} місць). Перейди на Enterprise для більшої команди.`,
+      },
+      { status: 403 }
+    );
+  }
 
   const { data: invite, error } = await supabaseAdmin
     .from("team_invites")
