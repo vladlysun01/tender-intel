@@ -48,6 +48,30 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+// JSON-LD Organization + WebSite — SEO-аудит 2026-09-24 ("для кращого
+// рендеру"): до цього не було жодної структурованої розмітки взагалі,
+// тож Google не мав звідки взяти офіційну назву/логотип для sitelinks
+// чи knowledge-панелі. WebSearchAction — стандартна розмітка "search box"
+// (веде на /dashboard?search=..., але фактичний пошук там клієнтський,
+// query-параметр можна додати пізніше, якщо Google реально почне юзати).
+const ORG_JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      name: "TenderIntel",
+      url: SITE_URL,
+      logo: `${SITE_URL}/icon`,
+    },
+    {
+      "@type": "WebSite",
+      name: "TenderIntel",
+      url: SITE_URL,
+      inLanguage: "uk-UA",
+    },
+  ],
+};
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="uk">
@@ -56,6 +80,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500;9..144,600&family=Inter:wght@100;200;300;400;500;600;700&family=Italiana&display=swap"
           rel="stylesheet"
         />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ORG_JSON_LD) }} />
       </head>
       <body
         style={{

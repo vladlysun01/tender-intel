@@ -791,6 +791,59 @@ export default function LandingPage() {
               )}
             </div>
           </Reveal>
+
+          {/* SDK + Chrome-розширення — фаза 4 дашборду 2.0 (roadmap,
+              2026-09-24): "додати на лендінг інформацію про сдк та про
+              розширення для хрому". SDK-репозиторій публічний і реальний
+              (github.com/vladlysun01/tender-intel-sdk); розширення в
+              коді готове, але ще НЕ подане в Chrome Web Store — тому тут
+              опис і GitHub-код без посилання "встановити", щоб не
+              обіцяти мертве посилання. */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24, marginTop: 56 }}>
+            <Reveal>
+              <div
+                className="card-lift"
+                style={{ border: `1px solid ${LINE}`, borderRadius: 20, padding: 32, height: "100%", boxSizing: "border-box", background: WHITE, boxShadow: LIGHT_CARD_SHADOW }}
+              >
+                <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 19, marginBottom: 10 }}>
+                  Відкритий SDK
+                </div>
+                <div style={{ color: MUTED, fontSize: 14.5, lineHeight: 1.65, marginBottom: 16 }}>
+                  Готові приклади коду для Node.js і Python — підключити API до власного скрипта чи сервісу за
+                  хвилини, а не читати документацію з нуля.
+                </div>
+                <a
+                  href="https://github.com/vladlysun01/tender-intel-sdk"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: GREEN, fontWeight: 600, fontSize: 14, textDecoration: "none" }}
+                >
+                  github.com/vladlysun01/tender-intel-sdk →
+                </a>
+              </div>
+            </Reveal>
+
+            <Reveal delay={60}>
+              <div
+                className="card-lift"
+                style={{ border: `1px solid ${LINE}`, borderRadius: 20, padding: 32, height: "100%", boxSizing: "border-box", background: WHITE, boxShadow: LIGHT_CARD_SHADOW }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                  <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 19 }}>
+                    Розширення для Chrome
+                  </div>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase", color: GREEN, background: GRAY_100, padding: "2px 8px", borderRadius: 100 }}>
+                    незабаром
+                  </span>
+                </div>
+                <div style={{ color: MUTED, fontSize: 14.5, lineHeight: 1.65 }}>
+                  Просто гортаєш prozorro.gov.ua — а поруч з учасником чи замовником сама зʼявляється мітка ризику
+                  (банкрутство, розірвані договори, "закритий" тендер), і банер, якщо категорія збігається з твоєю
+                  сферою. Ніякого перемикання вкладок.
+                </div>
+              </div>
+            </Reveal>
+          </div>
         </div>
       </section>
 

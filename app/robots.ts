@@ -23,6 +23,11 @@ export default function robots(): MetadataRoute.Robots {
           "/dashboard", "/companies$", "/radar", "/trends", "/plans", "/calculator", "/account", "/admin", "/api/",
           "/sales$", "/sales/map", "/sales/pipeline", "/pipeline",
           "/sales/companies$", "/sales/radar", "/sales/trends", "/sales/calculator",
+          // /team пропущено в попередньому SEO-аудиті (2026-09-24) — та сама
+          // логіка "$": сама сторінка команди за логіном без унікального
+          // публічного контенту, а /team/join?token=... лишається
+          // індексованим (не завадить, реального трафіку туди й не буде).
+          "/team$",
         ],
       },
     ],
