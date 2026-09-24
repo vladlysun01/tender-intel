@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabaseClient";
 import DigestSection from "./DigestSection";
 import SearchCriteriaSection from "./SearchCriteriaSection";
 import ReferralSection from "./ReferralSection";
+import PipelineSection from "./PipelineSection";
 import DraftFillIn from "@/app/DraftFillIn";
 
 const GREEN = "#1F7A4D";
@@ -425,6 +426,13 @@ export default function AccountPage() {
           ✓ Оплату підтверджено, тариф {TIER_LABELS[subscription?.plan] ?? ""} активний.
         </div>
       )}
+
+      {/* "Мій конвеєр" переїхав сюди з /pipeline (2026-09-25, запит
+          користувача) — найважливіша фіча, тому вгорі, на всю ширину,
+          над рештою блоків. */}
+      <div id="pipeline" style={{ ...cardStyle, marginBottom: 20 }}>
+        <PipelineSection />
+      </div>
 
       {/* Критерії пошуку + Тижневий дайджест — пліч-о-пліч як компактні
           картки (запит користувача 2026-09-24: "критерії займають дуже

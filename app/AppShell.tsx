@@ -33,7 +33,6 @@ type SidebarGroup = { label: string; links: SidebarLink[] };
 const TENDER_GROUPS: SidebarGroup[] = [
   { label: "Пошук", links: [
     { href: "/dashboard", label: "Дашборд" },
-    { href: "/pipeline", label: "Мій конвеєр" },
   ]},
   { label: "Аналітика", links: [
     { href: "/radar", label: "Радар переторгів" },
@@ -50,6 +49,10 @@ const SALES_GROUPS: SidebarGroup[] = [
   { label: "Пошук", links: [
     { href: "/sales", label: "Список лотів" },
     { href: "/sales/map", label: "3D-карта" },
+    // "Мій конвеєр" тут навмисно ЛИШИВСЯ (на відміну від тендерного) —
+    // 2026-09-25 переїхав у ЛК лише тендерний конвеєр, продажний ще не
+    // має повноцінної заміни там, тож видаляти єдиний вхід у нього було
+    // б реальним регресом, а не переїздом.
     { href: "/sales/pipeline", label: "Мій конвеєр" },
   ]},
   { label: "Аналітика", links: [

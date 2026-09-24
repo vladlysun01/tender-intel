@@ -1,7 +1,8 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { supabase } from "@/lib/supabaseClient";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -35,6 +36,12 @@ function newCostItem(): CostItem {
 // одне число. Сума полів рахується сама.
 function CalculatorContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  // Прийшли з картки конвеєра (TenderDetailPanel, 2026-09-25) — результат
+  // зберігається назад саме на цей рядок saved_tenders, картка одразу
+  // отримує бейдж "💰 можливий прибуток".
+  const pipelineItemId = searchParams.get("pipelineItemId");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
   const [bidAmount, setBidAmount] = useState("");
   const [prefilledFrom, setPrefilledFrom] = useState<string | null>(null);
@@ -73,6 +80,21 @@ function CalculatorContent() {
 
   const netProfit = profitBeforeTax - tax;
   const marginPct = bid > 0 ? (netProfit / bid) * 100 : 0;
+
+  async function saveToPipeline() {
+    if (!pipelineItemId) return;
+    setSaveStatus("saving");
+    const { error } = await supabase
+      .from("saved_tenders")
+      .update({ calculated_profit: netProfit, calculated_margin_pct: marginPct, calculated_at: new Date().toISOString() })
+      .eq("id", pipelineItemId);
+    if (error) {
+      setSaveStatus("error");
+      return;
+    }
+    setSaveStatus("saved");
+    setTimeout(() => router.push("/account#pipeline"), 900);
+  }
 
   function updateCostItem(id: string, field: "label" | "amount", value: string) {
     setCostItems((prev) => prev.map((item) => (item.id === id ? { ...item, [field]: value } : item)));
@@ -221,6 +243,30 @@ function CalculatorContent() {
           <div>Резерв на штрафи: −{fmt(penaltyRisk)} ₴</div>
           <div>Податок ({taxBasis === "revenue" ? "з обороту" : "з прибутку"}): −{fmt(tax)} ₴</div>
         </div>
+
+        {pipelineItemId && (
+          <div style={{ borderTop: `1px solid ${LINE}`, marginTop: 20, paddingTop: 20, display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+            <button
+              onClick={saveToPipeline}
+              disabled={saveStatus === "saving" || bid === 0}
+              style={{
+                background: saveStatus === "saved" ? GREEN : "#1C1B1A",
+                color: "white",
+                border: "none",
+                padding: "12px 22px",
+                borderRadius: 8,
+                fontWeight: 500,
+                fontSize: 14,
+                cursor: saveStatus === "saving" || bid === 0 ? "default" : "pointer",
+                opacity: bid === 0 ? 0.5 : 1,
+              }}
+            >
+              {saveStatus === "saving" ? "Зберігаю..." : saveStatus === "saved" ? "✓ Збережено, повертаю в кабінет..." : "💾 Зберегти в конвеєр"}
+            </button>
+            {saveStatus === "error" && <span style={{ color: "#991B1B", fontSize: 13 }}>Не вдалось зберегти, спробуй ще раз.</span>}
+            <span style={{ color: MUTED, fontSize: 12.5 }}>Картка тендера в конвеєрі покаже цей прибуток одразу після збереження.</span>
+          </div>
+        )}
       </div>
     </div>
   );
