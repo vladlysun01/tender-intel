@@ -6,9 +6,16 @@
  * сума, ID тендера) — з'ясовано емпірично зі скріна користувача, тому
  * старий підхід "шукати CPV-текст поруч" на списку не спрацьовує в
  * принципі. Натомість Prozorro показує ID тендера в кожній картці
- * (напр. "UA-2026-09-23-014038-a") — той самий формат, що й tenders.id
- * у нашій базі ("прозорро tender id, беремо як є"). Пакетний лукап за
- * списком ID замість окремого запиту на кожен рядок.
+ * (напр. "UA-2026-09-23-014038-a"). Пакетний лукап за списком ID замість
+ * окремого запиту на кожен рядок.
+ *
+ * ВАЖЛИВО (баг знайдено й виправлено одразу, того самого дня): tenders.id
+ * у нашій базі — це ВНУТРІШНІЙ 32-символьний hex-ідентифікатор Prozorro
+ * (`data.id` з їхнього API), а НЕ той людський "UA-2026-09-23-014038-a",
+ * що бачить користувач на сайті. Людський варіант лежить в окремій
+ * колонці tender_number ("лінк на prozorro.gov.ua/tender/<tender_number>")
+ * — саме за нею тут і шукаємо, повертаючи tender_number назад як ключ
+ * відповідності (розширення зіставляє за ним, не за внутрішнім id).
  *
  * GET /api/extension/categories?ids=UA-2026-...,UA-2026-...
  */
@@ -45,7 +52,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ items: [] }, { headers: CORS_HEADERS });
   }
 
-  const { data } = await supabase.from("tenders").select("id, cpv_code").in("id", ids);
+  const { data } = await supabase.from("tenders").select("tender_number, cpv_code").in("tender_number", ids);
 
-  return NextResponse.json({ items: data ?? [] }, { headers: CORS_HEADERS });
+  // Ключ відповіді — саме "id", щоб не міняти контракт на боці
+  // розширення: значення в ньому — tender_number (людський формат), не
+  // внутрішній UUID-подібний tenders.id.
+  const items = (data ?? []).map((row) => ({ id: row.tender_number, cpv_code: row.cpv_code }));
+
+  return NextResponse.json({ items }, { headers: CORS_HEADERS });
 }
