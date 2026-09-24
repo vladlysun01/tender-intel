@@ -324,6 +324,10 @@ async function main() {
   const { error: refreshError } = await supabase.rpc("refresh_sale_seller_stats");
   if (refreshError) console.error("Не вдалось оновити sale_seller_stats:", refreshError);
 
+  // Те саме для трендів цін по категоріях (2026-09-25) — та сама причина.
+  const { error: trendRefreshError } = await supabase.rpc("refresh_sale_method_trend_stats");
+  if (trendRefreshError) console.error("Не вдалось оновити sale_method_trend_stats:", trendRefreshError);
+
   console.log(`Синхронізацію Prozorro.Продажі завершено. Оброблено: ${totalProcessed}`);
 }
 
