@@ -21,6 +21,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import { verifyCallbackSignature, buildAckResponse, type CallbackPayload } from "@/lib/wayforpay";
+import { maybeRewardReferral } from "@/lib/referrals";
 
 const supabaseAdmin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
@@ -154,6 +155,15 @@ export async function POST(req: NextRequest) {
     if (sub.plan === "enterprise") {
       const { data: userData } = await supabaseAdmin.auth.admin.getUserById(sub.user_id);
       await issueEnterpriseApiKeyIfNeeded(sub.user_id, userData?.user?.email ?? null);
+    }
+
+    // Реферальна нагорода — лише на ПЕРШУ успішну оплату (перевірка
+    // всередині maybeRewardReferral), не на кожен регулярний платіж.
+    try {
+      await maybeRewardReferral(supabaseAdmin, sub.user_id);
+    } catch (err) {
+      // Нагорода не критична для самого факту оплати — не провалюємо вебхук.
+      console.error("wayforpay webhook: реферальна нагорода не видана:", err);
     }
   } else if (["Declined", "Expired", "RefundInProcessing", "Refunded"].includes(payload.transactionStatus)) {
     await supabaseAdmin

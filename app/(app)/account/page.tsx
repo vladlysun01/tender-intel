@@ -6,6 +6,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import DigestSection from "./DigestSection";
 import SearchCriteriaSection from "./SearchCriteriaSection";
+import ReferralSection from "./ReferralSection";
 import DraftFillIn from "@/app/DraftFillIn";
 
 const GREEN = "#1F7A4D";
@@ -649,6 +650,12 @@ export default function AccountPage() {
           </div>
         )}
       </div>
+      </div>
+
+      {/* Реферальна програма (2026-09-24) — окрема картка перед тарифом,
+          той самий "апсейл на видноті" принцип. */}
+      <div id="referrals" style={{ ...cardStyle, marginBottom: 20 }}>
+        <ReferralSection />
       </div>
 
       {/* Профіль і тариф — тепер завжди видно (запит користувача

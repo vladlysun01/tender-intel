@@ -192,6 +192,15 @@ export default function LandingPage() {
     }
   }
 
+  // Реферальна програма: захоплюємо ?ref=CODE у cookie на 30 днів —
+  // window.location.search напряму (не useSearchParams()), щоб не
+  // тягнути Suspense-обгортку на весь лендінг заради одного параметра.
+  // Читається пізніше в /login при вході (onAuthStateChange SIGNED_IN).
+  useEffect(() => {
+    const ref = new URLSearchParams(window.location.search).get("ref");
+    if (ref) document.cookie = `ti_ref=${encodeURIComponent(ref)}; path=/; max-age=${60 * 60 * 24 * 30}`;
+  }, []);
+
   useEffect(() => {
     supabase
       .from("tenders")

@@ -35,6 +35,21 @@ function sanitizeRedirect(raw: string | null): string {
   return raw;
 }
 
+// Реферальна програма: код прийшов з лендінгу (?ref=CODE → cookie ti_ref,
+// app/page.tsx) — фіксуємо атрибуцію тут, у єдиній точці "SIGNED_IN",
+// куди стікаються всі способи входу (Google, email). Fire-and-forget:
+// атрибуція не має блокувати сам редірект у застосунок.
+function attributeReferralIfAny(accessToken: string) {
+  const match = document.cookie.match(/(?:^|; )ti_ref=([^;]+)/);
+  if (!match) return;
+  const refCode = decodeURIComponent(match[1]);
+  fetch("/api/referrals/attribute", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ refCode }),
+  }).catch(() => {});
+}
+
 // useSearchParams() вимагає Suspense-межу (інакше next build падає з
 // "should be wrapped in a suspense boundary") — сама форма винесена в
 // LoginForm, а default-експорт лише огортає її.
@@ -73,6 +88,7 @@ function LoginForm() {
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_IN") {
         track("login_success", { method: session?.user?.app_metadata?.provider ?? "unknown" });
+        if (session?.access_token) attributeReferralIfAny(session.access_token);
         router.replace(redirectTo);
       }
     });
