@@ -3,21 +3,30 @@
  *
  * Приймає update'и від @tender_intel_newsBot (2026-09-25, лівер 9) —
  * повністю самодостатній флоу ВСЕРЕДИНІ Telegram, без прив'язки до
- * акаунту сайту: /start → inline-клавіатура категорій (CPV_DIVISIONS,
- * той самий довідник, що на /category) → клавіатура регіонів (REGIONS)
- * → рядок у email_subscriptions (email=null, telegram_chat_id=chat.id).
- * Без збереження проміжного стану "на чому зупинився" — крок 2
- * (регіон) кодує вибір кроку 1 (категорія) прямо у своєму callback_data,
- * тому нема потреби в окремій таблиці "чернетка підписки".
+ * акаунту сайту: категорія (CPV_DIVISIONS, довідник з /category) →
+ * регіон (REGIONS) → мінімальна сума → рядок у email_subscriptions
+ * (email=null, telegram_chat_id=chat.id).
+ *
+ * Без окремого стейту "на чому зупинився" — кожен наступний крок кодує
+ * ВЕСЬ попередній вибір прямо у своєму callback_data (включно з id
+ * рядка підписки — "new" для нової, або її uuid при редагуванні тим
+ * самим флоу), тому нема потреби в таблиці "чернетка підписки".
+ *
+ * Редагування/видалення (запит користувача 2026-09-25) — /filters
+ * шле по ОКРЕМОМУ повідомленню на кожен активний фільтр із двома
+ * кнопками (✏️ Редагувати проганяє той самий флоу вибору з id уже
+ * існуючого рядка — UPDATE замість INSERT в кінці; 🗑 Видалити —
+ * одразу). Кожен UPDATE/DELETE фільтрує ще й telegram_chat_id —
+ * навіть якщо хтось підмінить callback_data, чужий рядок не займе.
  *
  * Дедуплікація/розсилка сама — вже робочий cron check-alerts.ts,
  * розширений цієї ж ночі надсилати і в Telegram, коли є telegram_chat_id.
  *
- * Персистентне меню (запит користувача, той самий день) — три кнопки
- * під полем вводу (➕ Новий фільтр / 📋 Мої фільтри / 🔕 Відписатись),
- * тап шле текст кнопки як звичайне повідомлення, оброблюється нарівні
- * з /start, /filters, /stop. Плюс setMyCommands (зареєстровано напряму
- * через Telegram API, не з коду) — дає "/" автодоповнення і кнопку ☰.
+ * Персистентне меню — три кнопки під полем вводу (➕ Новий фільтр /
+ * 📋 Мої фільтри / 🔕 Відписатись), тап шле текст кнопки як звичайне
+ * повідомлення, оброблюється нарівні з /start, /filters, /stop. Плюс
+ * setMyCommands (зареєстровано напряму через Telegram API, не з коду)
+ * — дає "/" автодоповнення і кнопку ☰.
  */
 
 import { createClient } from "@supabase/supabase-js";
@@ -29,43 +38,60 @@ const supabase = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SE
 
 const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET;
 
-// Персистентна клавіатура (запит користувача 2026-09-25: "щоб не
-// доводилось писати вручну старт... кнопки по всім функціям") — лежить
-// під полем вводу постійно, тап шле відповідний текст як звичайне
-// повідомлення (оброблюється нижче так само, як /start, /filters, /stop).
-// Окремо від setMyCommands (реєструється один раз напряму через API,
-// не з коду) — та команда дає ще й "/" автодоповнення і кнопку ☰.
 const BTN_NEW = "➕ Новий фільтр";
 const BTN_FILTERS = "📋 Мої фільтри";
 const BTN_STOP = "🔕 Відписатись";
 
 const MAIN_MENU: TgReplyMarkup = { keyboard: [[BTN_NEW], [BTN_FILTERS, BTN_STOP]], resize_keyboard: true };
 
-function categoryKeyboard(): InlineKeyboard {
-  return [
-    [{ text: "🔔 Усі категорії", callback_data: "cat:all" }],
-    ...CPV_DIVISIONS.map((d) => [{ text: d.label, callback_data: `cat:${d.code}` }]),
-  ];
+// "new" — рядка ще нема, наступний крок робить INSERT; будь-яке інше
+// значення — uuid рядка, що редагується (UPDATE в кінці замість INSERT).
+const NEW = "new";
+
+const MIN_VALUE_OPTIONS: { label: string; amount: number }[] = [
+  { label: "Без обмежень", amount: 0 },
+  { label: "від 20 000 ₴", amount: 20000 },
+  { label: "від 100 000 ₴", amount: 100000 },
+  { label: "від 500 000 ₴", amount: 500000 },
+  { label: "від 1 000 000 ₴", amount: 1000000 },
+];
+
+function fmtMoney(n: number): string {
+  return new Intl.NumberFormat("uk-UA").format(n) + " ₴";
 }
 
-function regionKeyboard(catCode: string): InlineKeyboard {
-  return [
-    [{ text: "🌍 Вся Україна", callback_data: `reg:${catCode}:all` }],
-    ...REGIONS.map((r, idx) => [{ text: r, callback_data: `reg:${catCode}:${idx}` }]),
-  ];
-}
-
-function catLabel(code: string): string {
-  if (code === "all") return "усі категорії";
+function catLabel(code: string | null): string {
+  if (!code || code === "all") return "усі категорії";
   return CPV_DIVISIONS.find((d) => d.code === code)?.label ?? code;
+}
+
+function categoryKeyboard(id: string): InlineKeyboard {
+  return [
+    [{ text: "🔔 Усі категорії", callback_data: `cat:${id}:all` }],
+    ...CPV_DIVISIONS.map((d) => [{ text: d.label, callback_data: `cat:${id}:${d.code}` }]),
+  ];
+}
+
+function regionKeyboard(id: string, catCode: string): InlineKeyboard {
+  return [
+    [{ text: "🌍 Вся Україна", callback_data: `reg:${id}:${catCode}:all` }],
+    ...REGIONS.map((r, idx) => [{ text: r, callback_data: `reg:${id}:${catCode}:${idx}` }]),
+  ];
+}
+
+function minValueKeyboard(id: string, catCode: string, regionArg: string): InlineKeyboard {
+  return MIN_VALUE_OPTIONS.map((o) => [{ text: o.label, callback_data: `minval:${id}:${catCode}:${regionArg}:${o.amount}` }]);
+}
+
+function regionLabel(regionArg: string): string {
+  if (regionArg === "all") return "вся Україна";
+  return REGIONS[Number(regionArg)] ?? "вся Україна";
 }
 
 async function handleStart(chatId: number, greet: boolean) {
   // Персистентне меню шлеться ОКРЕМИМ повідомленням — reply_markup у
   // Telegram приймає або inline-клавіатуру, або persistent-клавіатуру,
-  // не обидві одразу на одному повідомленні. Перше — тільки при
-  // справжньому /start чи першому дотику (не при "➕ Новий фільтр" від
-  // уже підписаного, щоб не дублювати привітання щоразу).
+  // не обидві одразу на одному повідомленні.
   if (greet) {
     await tgSendMessage(
       chatId,
@@ -73,7 +99,7 @@ async function handleStart(chatId: number, greet: boolean) {
       MAIN_MENU
     );
   }
-  await tgSendMessage(chatId, "Обери категорію:", { inline_keyboard: categoryKeyboard() });
+  await tgSendMessage(chatId, "Обери категорію:", { inline_keyboard: categoryKeyboard(NEW) });
 }
 
 async function handleStop(chatId: number) {
@@ -86,9 +112,7 @@ async function handleStop(chatId: number) {
   const count = data?.length ?? 0;
   await tgSendMessage(
     chatId,
-    count > 0
-      ? `🔕 Відписано від ${count} ${count === 1 ? "фільтра" : "фільтрів"}.`
-      : "У тебе й так немає активних підписок.",
+    count > 0 ? `🔕 Відписано від ${count} ${count === 1 ? "фільтра" : "фільтрів"}.` : "У тебе й так немає активних підписок.",
     MAIN_MENU
   );
 }
@@ -96,47 +120,80 @@ async function handleStop(chatId: number) {
 async function handleFilters(chatId: number) {
   const { data } = await supabase
     .from("email_subscriptions")
-    .select("cpv_prefix, region")
+    .select("id, cpv_prefix, region, min_value")
     .eq("telegram_chat_id", chatId)
-    .eq("is_active", true);
+    .eq("is_active", true)
+    .order("created_at", { ascending: true });
 
   if (!data || data.length === 0) {
     await tgSendMessage(chatId, "Немає активних фільтрів.", MAIN_MENU);
     return;
   }
 
-  const lines = data.map((s) => `• ${s.cpv_prefix ? catLabel(s.cpv_prefix) : "усі категорії"} · ${s.region ?? "вся Україна"}`);
-  await tgSendMessage(chatId, `<b>Твої активні фільтри (${data.length}):</b>\n${lines.join("\n")}`, MAIN_MENU);
+  await tgSendMessage(chatId, `<b>Твої активні фільтри (${data.length}):</b>`, MAIN_MENU);
+  for (const s of data) {
+    const text = `${escapeTgHtml(catLabel(s.cpv_prefix))} · ${escapeTgHtml(s.region ?? "вся Україна")}${
+      s.min_value ? ` · від ${escapeTgHtml(fmtMoney(s.min_value))}` : ""
+    }`;
+    await tgSendMessage(chatId, text, {
+      inline_keyboard: [
+        [
+          { text: "✏️ Редагувати", callback_data: `editstart:${s.id}` },
+          { text: "🗑 Видалити", callback_data: `del:${s.id}` },
+        ],
+      ],
+    });
+  }
 }
 
-async function handleCategoryPick(chatId: number, messageId: number, catCode: string) {
-  await tgEditMessageText(chatId, messageId, `Категорія: <b>${escapeTgHtml(catLabel(catCode))}</b>\n\nТепер обери регіон:`, regionKeyboard(catCode));
+async function handleEditStart(chatId: number, messageId: number, id: string) {
+  await tgEditMessageText(chatId, messageId, "Редагування фільтра — обери категорію:", categoryKeyboard(id));
 }
 
-async function handleRegionPick(chatId: number, messageId: number, catCode: string, regionArg: string) {
+async function handleDelete(chatId: number, messageId: number, id: string) {
+  const { error } = await supabase.from("email_subscriptions").delete().eq("id", id).eq("telegram_chat_id", chatId);
+  await tgEditMessageText(chatId, messageId, error ? "⚠️ Не вдалось видалити, спробуй ще раз." : "🗑 Фільтр видалено.");
+}
+
+async function handleCategoryPick(chatId: number, messageId: number, id: string, catCode: string) {
+  await tgEditMessageText(chatId, messageId, `Категорія: <b>${escapeTgHtml(catLabel(catCode))}</b>\n\nТепер обери регіон:`, regionKeyboard(id, catCode));
+}
+
+async function handleRegionPick(chatId: number, messageId: number, id: string, catCode: string, regionArg: string) {
+  await tgEditMessageText(
+    chatId,
+    messageId,
+    `Категорія: <b>${escapeTgHtml(catLabel(catCode))}</b>\nРегіон: <b>${escapeTgHtml(regionLabel(regionArg))}</b>\n\nМінімальна сума тендера?`,
+    minValueKeyboard(id, catCode, regionArg)
+  );
+}
+
+async function handleMinValuePick(chatId: number, messageId: number, id: string, catCode: string, regionArg: string, amountStr: string) {
   const cpv_prefix = catCode === "all" ? null : catCode;
-  const regionIdx = regionArg === "all" ? null : Number(regionArg);
-  const region = regionIdx != null ? REGIONS[regionIdx] ?? null : null;
+  const region = regionArg === "all" ? null : REGIONS[Number(regionArg)] ?? null;
+  const min_value = Number(amountStr) > 0 ? Number(amountStr) : null;
 
-  const { error } = await supabase.from("email_subscriptions").insert({
-    telegram_chat_id: chatId,
-    cpv_prefix,
-    region,
-    frequency: "instant",
-    is_active: true,
-  });
+  // Ownership-фільтр (.eq("telegram_chat_id", chatId)) на UPDATE — навіть
+  // якщо хтось підмінить callback_data чужим id, апдейтне лише СВІЙ рядок
+  // (0 змінених рядків — не помилка на рівні PostgREST, просто нема ефекту).
+  const { error } =
+    id === NEW
+      ? await supabase.from("email_subscriptions").insert({ telegram_chat_id: chatId, cpv_prefix, region, min_value, frequency: "instant", is_active: true })
+      : await supabase.from("email_subscriptions").update({ cpv_prefix, region, min_value }).eq("id", id).eq("telegram_chat_id", chatId);
 
   if (error) {
     console.error("Не вдалось зберегти telegram-підписку:", error);
-    await tgEditMessageText(chatId, messageId, "⚠️ Не вдалось зберегти фільтр, спробуй ще раз через /start.");
+    await tgEditMessageText(chatId, messageId, "⚠️ Не вдалось зберегти фільтр, спробуй ще раз.");
     return;
   }
 
   await tgEditMessageText(
     chatId,
     messageId,
-    `✅ Готово! Надсилатиму нові тендери:\n<b>${escapeTgHtml(catLabel(catCode))}</b> · ${escapeTgHtml(region ?? "вся Україна")}\n\n/filters — переглянути всі фільтри\n/stop — відписатись\n/start — додати ще один фільтр`,
-    [[{ text: "➕ Додати ще один фільтр", callback_data: "restart" }]]
+    `✅ Готово! Надсилатиму нові тендери:\n<b>${escapeTgHtml(catLabel(catCode))}</b> · ${escapeTgHtml(regionLabel(regionArg))}${
+      min_value ? ` · від ${escapeTgHtml(fmtMoney(min_value))}` : ""
+    }`,
+    [[{ text: "➕ Додати ще один фільтр", callback_data: "newfilter" }]]
   );
 }
 
@@ -165,14 +222,21 @@ export async function POST(req: Request) {
       const messageId = cq.message.message_id;
       const data: string = cq.data ?? "";
 
-      if (data === "restart") {
-        await handleStart(chatId, false); // персистентне меню вже показане раніше, не дублюємо
+      if (data === "newfilter") {
+        await tgSendMessage(chatId, "Обери категорію:", { inline_keyboard: categoryKeyboard(NEW) });
+      } else if (data.startsWith("editstart:")) {
+        await handleEditStart(chatId, messageId, data.slice("editstart:".length));
+      } else if (data.startsWith("del:")) {
+        await handleDelete(chatId, messageId, data.slice(4));
       } else if (data.startsWith("cat:")) {
-        const catCode = data.slice(4);
-        await handleCategoryPick(chatId, messageId, catCode);
+        const [, id, catCode] = data.split(":");
+        await handleCategoryPick(chatId, messageId, id, catCode);
       } else if (data.startsWith("reg:")) {
-        const [, catCode, regionArg] = data.split(":");
-        await handleRegionPick(chatId, messageId, catCode, regionArg);
+        const [, id, catCode, regionArg] = data.split(":");
+        await handleRegionPick(chatId, messageId, id, catCode, regionArg);
+      } else if (data.startsWith("minval:")) {
+        const [, id, catCode, regionArg, amount] = data.split(":");
+        await handleMinValuePick(chatId, messageId, id, catCode, regionArg, amount);
       }
 
       await tgAnswerCallbackQuery(cq.id);
