@@ -178,7 +178,12 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
             вкладкою, а обходить її). alignItems:"stretch" замість
             "center" — щоб alignSelf:"stretch" на активній вкладці міг
             розтягнути її на всю висоту рядка без магічних пікселів. */}
-        <div style={{ display: "flex", alignItems: "stretch", gap: 20, maxWidth: 1400, margin: "0 auto", borderBottom: `1px solid ${LINE}`, paddingBottom: 10 }}>
+        {/* БЕЗ maxWidth (2026-09-25, живий скріншот користувача) —
+            "Продажі" мав опинятись біля правого краю ЕКРАНА, поруч із
+            Тарифи/Команда/аватаром, а централізована колонка 1400px
+            лишала порожні поля з обох боків на широких екранах і тягла
+            "Продажі" ближче до центру, не до правого краю. */}
+        <div style={{ display: "flex", alignItems: "stretch", gap: 20, borderBottom: `1px solid ${LINE}`, paddingBottom: 10 }}>
           <button
             className="shell-sidebar-toggle"
             onClick={() => setSidebarOpen((v) => !v)}
