@@ -950,10 +950,30 @@ export default function SalesMapPage() {
           <div style={{ fontSize: 11, color: MUTED, textTransform: "uppercase", letterSpacing: 0.5 }}>
             Тип лота
           </div>
+          {/* Раніше — гола сіра стрілочка без фону/рамки, губилась поруч з
+              рештою UI карти (запит користувача, 2026-09-26: "зроби кнопку
+              щоб сховати більшою або виднішою"). Тепер — повноцінна кнопка
+              з рамкою й фоном, той самий розмір/стиль, що toggle сайдбару
+              в AppShell.tsx, для впізнаваності. */}
           <button
             onClick={() => setLegendCollapsed((v) => !v)}
             title={legendCollapsed ? "Розгорнути" : "Згорнути"}
-            style={{ marginLeft: "auto", background: "none", border: "none", color: MUTED, cursor: "pointer", fontSize: 13, lineHeight: 1, padding: 2 }}
+            style={{
+              marginLeft: "auto",
+              background: "#fff",
+              border: `1px solid ${LINE}`,
+              borderRadius: 8,
+              width: 28,
+              height: 28,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#1C1B1A",
+              cursor: "pointer",
+              fontSize: 14,
+              lineHeight: 1,
+              flexShrink: 0,
+            }}
           >
             {legendCollapsed ? "▾" : "▴"}
           </button>
