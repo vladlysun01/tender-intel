@@ -31,6 +31,21 @@ function newCostItem(): CostItem {
   return { id: Math.random().toString(36).slice(2), label: "", amount: "" };
 }
 
+type Scenario = {
+  id: string;
+  label: string;
+  bid_amount: number;
+  cost_items: CostItem[];
+  logistics_pct: number;
+  bank_fee_pct: number;
+  penalty_risk_pct: number;
+  tax_basis: "revenue" | "profit";
+  tax_pct: number;
+  net_profit: number;
+  margin_pct: number;
+  created_at: string;
+};
+
 // ROADMAP: "чернетка витрат" — швидко накидати статті собівартості (матеріали,
 // зарплата, транспорт...), а не рахувати суму в голові перед тим, як ввести
 // одне число. Сума полів рахується сама.
@@ -56,6 +71,28 @@ function CalculatorContent() {
   // у рази) — перемикається нижче.
   const [taxBasis, setTaxBasis] = useState<"revenue" | "profit">("revenue");
   const [taxPct, setTaxPct] = useState("5");
+
+  // "Нотатки" калькулятора (2026-09-25, запит користувача): прикинув маржу,
+  // зберіг під назвою — маленька картка з підсумком лежить тут же, можна
+  // прикидувати кілька варіантів підряд і не рахувати заново.
+  const [scenarios, setScenarios] = useState<Scenario[]>([]);
+  const [scenariosLoading, setScenariosLoading] = useState(true);
+  const [scenarioLabel, setScenarioLabel] = useState("");
+  const [scenarioSaveStatus, setScenarioSaveStatus] = useState<"idle" | "saving" | "error">("idle");
+
+  async function loadScenarios() {
+    setScenariosLoading(true);
+    const { data } = await supabase
+      .from("calculator_scenarios")
+      .select("*")
+      .order("created_at", { ascending: false });
+    setScenarios((data ?? []) as Scenario[]);
+    setScenariosLoading(false);
+  }
+
+  useEffect(() => {
+    loadScenarios();
+  }, []);
 
   useEffect(() => {
     const bid = searchParams.get("bid");
@@ -94,6 +131,54 @@ function CalculatorContent() {
     }
     setSaveStatus("saved");
     setTimeout(() => router.push("/account#pipeline"), 900);
+  }
+
+  async function saveScenario() {
+    if (!scenarioLabel.trim() || bid === 0) return;
+    setScenarioSaveStatus("saving");
+    const { data: userData } = await supabase.auth.getUser();
+    const userId = userData.user?.id;
+    if (!userId) {
+      setScenarioSaveStatus("error");
+      return;
+    }
+    const { error } = await supabase.from("calculator_scenarios").insert({
+      user_id: userId,
+      label: scenarioLabel.trim(),
+      bid_amount: bid,
+      cost_items: costItems,
+      logistics_pct: Number(logisticsPct) || 0,
+      bank_fee_pct: Number(bankFeePct) || 0,
+      penalty_risk_pct: Number(penaltyRiskPct) || 0,
+      tax_basis: taxBasis,
+      tax_pct: Number(taxPct) || 0,
+      net_profit: netProfit,
+      margin_pct: marginPct,
+    });
+    if (error) {
+      setScenarioSaveStatus("error");
+      return;
+    }
+    setScenarioLabel("");
+    setScenarioSaveStatus("idle");
+    loadScenarios();
+  }
+
+  function loadScenario(s: Scenario) {
+    setBidAmount(String(s.bid_amount));
+    setCostItems(s.cost_items && s.cost_items.length > 0 ? s.cost_items : [newCostItem()]);
+    setLogisticsPct(String(s.logistics_pct));
+    setBankFeePct(String(s.bank_fee_pct));
+    setPenaltyRiskPct(String(s.penalty_risk_pct));
+    setTaxBasis(s.tax_basis);
+    setTaxPct(String(s.tax_pct));
+    setPrefilledFrom(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function deleteScenario(id: string) {
+    setScenarios((prev) => prev.filter((s) => s.id !== id));
+    await supabase.from("calculator_scenarios").delete().eq("id", id);
   }
 
   function updateCostItem(id: string, field: "label" | "amount", value: string) {
@@ -267,7 +352,103 @@ function CalculatorContent() {
             <span style={{ color: MUTED, fontSize: 12.5 }}>Картка тендера в конвеєрі покаже цей прибуток одразу після збереження.</span>
           </div>
         )}
+
+        {/* Нотатки-сценарії (2026-09-25) — "порахував банани, зберіг під
+            назвою" — не привʼязано до конкретного тендера, довільна
+            what-if прикидка. */}
+        <div style={{ borderTop: `1px solid ${LINE}`, marginTop: 20, paddingTop: 20, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <input
+            value={scenarioLabel}
+            onChange={(e) => setScenarioLabel(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && saveScenario()}
+            placeholder="напр. банани, партія 200 ящиків"
+            style={{ ...inputStyle, flex: "1 1 220px", background: "white" }}
+          />
+          <button
+            onClick={saveScenario}
+            disabled={!scenarioLabel.trim() || bid === 0 || scenarioSaveStatus === "saving"}
+            style={{
+              background: "white",
+              color: GREEN,
+              border: `1px solid ${GREEN}`,
+              padding: "10px 18px",
+              borderRadius: 8,
+              fontWeight: 500,
+              fontSize: 13.5,
+              cursor: !scenarioLabel.trim() || bid === 0 ? "default" : "pointer",
+              opacity: !scenarioLabel.trim() || bid === 0 ? 0.5 : 1,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {scenarioSaveStatus === "saving" ? "Зберігаю..." : "📌 Зберегти як нотатку"}
+          </button>
+          {scenarioSaveStatus === "error" && <span style={{ color: "#991B1B", fontSize: 13 }}>Не вдалось зберегти, спробуй ще раз.</span>}
+        </div>
       </div>
+
+      {/* Збережені нотатки — маленькі картки з підсумком, можна прикидувати
+          кілька варіантів підряд і повернутись до будь-якого без перерахунку. */}
+      {!scenariosLoading && scenarios.length > 0 && (
+        <div style={{ marginTop: 40 }}>
+          <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 14 }}>
+            Мої нотатки ({scenarios.length})
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 12 }}>
+            {scenarios.map((s) => (
+              <div
+                key={s.id}
+                style={{
+                  border: `1px solid ${LINE}`,
+                  borderRadius: 10,
+                  padding: "14px 16px",
+                  position: "relative",
+                }}
+              >
+                <button
+                  onClick={() => deleteScenario(s.id)}
+                  title="Видалити"
+                  style={{
+                    position: "absolute",
+                    top: 8,
+                    right: 10,
+                    border: "none",
+                    background: "none",
+                    color: MUTED,
+                    cursor: "pointer",
+                    fontSize: 15,
+                    lineHeight: 1,
+                  }}
+                >
+                  ✕
+                </button>
+                <div style={{ fontSize: 13.5, fontWeight: 500, marginBottom: 8, paddingRight: 18, wordBreak: "break-word" }}>
+                  {s.label}
+                </div>
+                <div style={{ fontSize: 19, fontWeight: 500, color: s.net_profit >= 0 ? GREEN : "#991B1B" }}>
+                  {fmt(s.net_profit)} ₴
+                </div>
+                <div style={{ fontSize: 12, color: MUTED, marginBottom: 10 }}>
+                  маржа {s.margin_pct.toFixed(1)}% · ставка {fmt(s.bid_amount)} ₴
+                </div>
+                <button
+                  onClick={() => loadScenario(s)}
+                  style={{
+                    border: "none",
+                    background: GRAY_BG,
+                    color: "#1C1B1A",
+                    padding: "6px 12px",
+                    borderRadius: 6,
+                    fontSize: 12.5,
+                    cursor: "pointer",
+                  }}
+                >
+                  ↺ Завантажити
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
