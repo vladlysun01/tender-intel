@@ -27,6 +27,17 @@ type TrendPoint = {
 
 type CategoryStat = { category: string; tender_count: number };
 
+// Довгі українські назви категорій (деякі — під сотню символів) ламали
+// вертикальну діаграму: рядок заввишки ~30px не вміщав повний підпис,
+// і сусідні підписи візуально наїжджали один на одний (знайдено
+// користувачем 2026-09-25, живий скріншот). Обрізаємо підпис замість
+// того, щоб покладатись на перенос рядка — гарантовано один рядок
+// незалежно від довжини оригінальної назви; повна назва лишається в
+// tooltip при наведенні.
+function truncateLabel(s: string, max = 26): string {
+  return s.length > max ? s.slice(0, max - 1) + "…" : s;
+}
+
 export default function TrendsPage() {
   const [categoryStats, setCategoryStats] = useState<CategoryStat[]>([]);
   const [category, setCategory] = useState("");
@@ -156,12 +167,12 @@ export default function TrendsPage() {
             Разом {totalTenders.toLocaleString("uk-UA")} тендерів у базі — де саме зосереджена активність держзакупівель.
             Вибрана категорія підсвічена.
           </div>
-          <ResponsiveContainer width="100%" height={Math.max(200, topCategoryStats.length * 30)}>
+          <ResponsiveContainer width="100%" height={Math.max(200, topCategoryStats.length * 34)}>
             <BarChart data={topCategoryStats} layout="vertical" margin={{ left: 10, right: 30, top: 10 }}>
               <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={LINE_COLOR} />
               <XAxis type="number" tick={{ fontSize: 10, fill: MUTED }} tickFormatter={(v) => new Intl.NumberFormat("uk-UA", { notation: "compact" }).format(v)} />
-              <YAxis type="category" dataKey="category" tick={{ fontSize: 11.5, fill: "#1C1B1A" }} width={220} />
-              <Tooltip formatter={(v: number) => [v.toLocaleString("uk-UA"), "Тендерів"]} />
+              <YAxis type="category" dataKey="category" tickFormatter={(v) => truncateLabel(v)} tick={{ fontSize: 11.5, fill: "#1C1B1A" }} width={190} />
+              <Tooltip formatter={(v: number) => [v.toLocaleString("uk-UA"), "Тендерів"]} labelFormatter={(v) => v} />
               <Bar dataKey="tender_count" radius={[0, 4, 4, 0]}>
                 {topCategoryStats.map((c) => (
                   <Cell key={c.category} fill={GREEN} fillOpacity={c.category === category ? 1 : 0.35} />
