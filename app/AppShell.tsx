@@ -30,6 +30,32 @@ const INK = "#1C1B1A";
 type SidebarLink = { href: string; label: string };
 type SidebarGroup = { label: string; links: SidebarLink[] };
 
+// Стиль вкладки Тендери/Продажі — винесено, бо тепер рендериться в
+// ДВОХ різних місцях рядка (розведені по різні боки, не поруч), а не
+// одним .map() по масиву. Активна "пробиває" сіру риску-розділювач
+// рядка знизу (alignSelf:"stretch" + marginBottom:-1 + власний білий
+// borderBottom, що перекриває свій відрізок сірої лінії).
+function tabLinkStyle(active: boolean): React.CSSProperties {
+  return {
+    fontSize: 14,
+    fontWeight: 600,
+    textDecoration: "none",
+    display: "flex",
+    alignItems: "center",
+    padding: "8px 16px",
+    color: active ? GREEN : MUTED,
+    background: active ? "#fff" : "transparent",
+    alignSelf: active ? "stretch" : "center",
+    marginBottom: active ? -1 : 0,
+    border: active ? `1px solid ${LINE}` : "1px solid transparent",
+    borderBottom: active ? "1px solid #fff" : "1px solid transparent",
+    borderRadius: "10px 10px 0 0",
+    position: "relative",
+    zIndex: active ? 2 : 1,
+    transition: "all .15s",
+  };
+}
+
 const TENDER_GROUPS: SidebarGroup[] = [
   { label: "Пошук", links: [
     // "Дашборд" → "Список тендерів" (2026-09-25, запит користувача:
@@ -170,45 +196,29 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
             <Logo size="compact" />
           </a>
 
-          {/* Вкладки тепер ведуть одразу на Деск, не на пошуковий список
-              (2026-09-25, запит користувача: "коли перемикаєся між
-              тендерами та продажами шоб відкривався деск а не дашборд").
+          {/* Вкладки тепер РОЗНЕСЕНІ по різні боки навбару, не стоять
+              поруч (2026-09-25, малюнок користувача — "тендер і продажі
+              не стоять рядом а розділені", той самий "розділити
+              приблизно пополам", що просив ще раніше): Тендери — одразу
+              біля лого зліва, Продажі — біля Тарифів/Команди справа,
+              між ними гнучкий проміжок (flex:1 нижче). Ведуть одразу на
+              Деск, не на пошуковий список ("коли перемикаєся... шоб
+              відкривався деск а не дашборд").
               Риска-розділювач під рядком — суцільна (border на самому
               рядку), АКТИВНА вкладка "пробиває" її: alignSelf:"stretch"
               розтягує саме її на всю висоту рядка, marginBottom:-1 і
               власний білий borderBottom перекривають рівно свій відрізок
-              сірої лінії — той самий "виступ", що на малюнку користувача
-              (лінія оминає активну вкладку, не йде під нею суцільно). */}
-          <nav style={{ display: "flex", gap: 6, alignItems: "flex-end" }}>
-            {[{ href: "/desk", label: "Тендери", active: !isSales }, { href: "/sales/desk", label: "Продажі", active: isSales }].map((t) => (
-              <Link
-                key={t.href}
-                href={t.href}
-                style={{
-                  fontSize: 14,
-                  fontWeight: 600,
-                  textDecoration: "none",
-                  display: "flex",
-                  alignItems: "center",
-                  padding: "8px 16px",
-                  color: t.active ? GREEN : MUTED,
-                  background: t.active ? "#fff" : "transparent",
-                  alignSelf: t.active ? "stretch" : "center",
-                  marginBottom: t.active ? -1 : 0,
-                  border: t.active ? `1px solid ${LINE}` : "1px solid transparent",
-                  borderBottom: t.active ? "1px solid #fff" : "1px solid transparent",
-                  borderRadius: "10px 10px 0 0",
-                  position: "relative",
-                  zIndex: t.active ? 2 : 1,
-                  transition: "all .15s",
-                }}
-              >
-                {t.label}
-              </Link>
-            ))}
-          </nav>
+              сірої лінії — лінія оминає активну вкладку, не йде під нею
+              суцільно, з обох можливих позицій. */}
+          <Link href="/desk" style={tabLinkStyle(!isSales)}>
+            Тендери
+          </Link>
 
           <div style={{ flex: 1 }} />
+
+          <Link href="/sales/desk" style={tabLinkStyle(isSales)}>
+            Продажі
+          </Link>
 
           {/* Компактний кластер: тарифи/команда завжди на видноті, решта —
               за випадним меню акаунту, щоб не плодити знову довгий рядок. */}
