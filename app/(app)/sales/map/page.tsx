@@ -252,17 +252,31 @@ type VisibleLot = { id: string; lng: number; lat: number; color: string; categor
 // якщо будівлю вже видно на карті (z14+) і під нею є лот з увімкненої
 // категорії, вона підсвічується, незалежно від того, чи її пін зараз
 // "у кластері", чи ні.
-function refreshBuildingHighlights(
-  map: maplibregl.Map,
-  lastKeyRef: { current: string },
-  lotsRef: { current: VisibleLot[] },
-  pendingKeyRef: { current: { key: string; count: number } }
-) {
+// ФІКС (2026-09-26, знайдено користувачем: "іноді зелені будівлі
+// перекрашуються в оранжевий", потім пряме запитання "може потрібен
+// глибокий рефакторинг щоб такого не було"): попередня версія рахувала
+// на КОЖЕН виклик і намагалась відрізнити "реальну зміну" від "миттєвого
+// проміжного стану під час довантаження тайлів" підрахунком однакових
+// результатів поспіль — але три незалежні тригери (idle/безпечний
+// інтервал/зміна фільтрів) писали в той самий буфер, тож завжди
+// лишався ненульовий шанс випадкового збігу на поганому кадрі.
+//
+// Правильний фікс — прибрати саму гонитву, а не вгадувати постфактум:
+// 1) applyBuildingHighlights більше НЕ намагається вгадати "справжній"
+//    результат по повторюваності — вона довіряє єдиному явному сигналу
+//    від MapLibre, isSourceLoaded(), і просто НЕ рахує нічого, поки
+//    тайли векторної підложки ще довантажуються (замість малювати
+//    можливо неповний проміжний результат і сподіватись на повторне
+//    підтвердження).
+// 2) Усі три тригери більше НЕ викликають підрахунок напряму — вони йдуть
+//    через scheduleHighlightRefresh() (debounce нижче), тому одночасні/
+//    близькі виклики схлопуються в ОДИН реальний прохід, а не змагаються
+//    за спільний mutable-буфер.
+function applyBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: string }, lotsRef: { current: VisibleLot[] }) {
   const source = map.getSource("highlighted-buildings") as maplibregl.GeoJSONSource | undefined;
   if (!source) return;
 
   function clear() {
-    pendingKeyRef.current = { key: "", count: 0 };
     if (lastKeyRef.current === "") return;
     lastKeyRef.current = "";
     source!.setData({ type: "FeatureCollection", features: [] });
@@ -274,6 +288,13 @@ function refreshBuildingHighlights(
     clear();
     return;
   }
+
+  // Тайли підкладки (звідки й береться "building-query") ще довантажуються
+  // — виходимо БЕЗ жодної зміни (ні clear, ні перемальовка): попередній
+  // коректний стан лишається на екрані, а наступний тригер (idle після
+  // завершення завантаження, чи безпечний інтервал) підхопить, коли дані
+  // справді будуть повні.
+  if (!map.isSourceLoaded("openmaptiles")) return;
 
   // Дешевий попередній фільтр за рамкою видимої області — щоб не гоняти
   // point-in-polygon по тисячах лотів по всій базі на кожен idle, лише по
@@ -329,28 +350,6 @@ function refreshBuildingHighlights(
   const ids = [...byBuilding.keys()];
   const newKey = ids.map((id) => id + ":" + byBuilding.get(id)!.lot.color).sort().join("|");
   if (newKey === lastKeyRef.current) return;
-
-  // Підтвердження в три кроки (посилено з двох, 2026-09-26 — знайдено
-  // користувачем: "іноді зелені будівлі перекрашуються в оранжевий"):
-  // якщо новий результат ще не бачили потрібну кількість разів поспіль —
-  // просто рахуємо й виходимо, НЕ малюючи. Vector-тайли часом
-  // підвантажуються поступово (спершу грубіший фрагмент сусіднього тайлу,
-  // потім точніший) — тому одна окрема зміна геометрії/id могла бути лише
-  // миттєвим проміжним станом. ТРИ незалежних тригери (idle, безпечний
-  // інтервал раз на 1.5с, реакція на зміну фільтрів легенди) пишуть у той
-  // самий буфер підтвердження — при двох підтвердженнях достатньо було
-  // двом тригерам випадково зловити той самий проміжний "поганий" кадр
-  // поспіль, щоб він на мить застосувався. Три підтвердження суттєво
-  // знижують шанс такого збігу, ціною трохи більшої затримки застосування
-  // (не критично — підсвітка й так не миттєва).
-  const CONFIRMATIONS_REQUIRED = 3;
-  if (newKey !== pendingKeyRef.current.key) {
-    pendingKeyRef.current = { key: newKey, count: 1 };
-    return;
-  }
-  pendingKeyRef.current.count++;
-  if (pendingKeyRef.current.count < CONFIRMATIONS_REQUIRED) return;
-  pendingKeyRef.current = { key: "", count: 0 };
   lastKeyRef.current = newKey;
 
   const highlighted = [...byBuilding.values()].map(({ lot, building }) => ({
@@ -370,6 +369,26 @@ function refreshBuildingHighlights(
   const hideFilter: any = ["!", ["in", ["id"], ["literal", ids]]];
   map.setFilter("building", hideFilter);
   map.setFilter("building-3d", hideFilter);
+}
+
+// Спільний debounce для ВСІХ трьох тригерів підсвітки (idle, безпечний
+// інтервал, зміна фільтрів легенди) — замість того, щоб кожен окремо й
+// одночасно писав/читав спільний mutable-буфер (стара "підтвердження N
+// разів" логіка вище), тепер кожен виклик просто скидає й перезапускає
+// ОДИН спільний таймер. Реально відпрацьовує лише останній виклик у межах
+// вікна — паралельної гонитви за ту саму пам'ять більше немає в принципі,
+// а не лише "менш ймовірна".
+function scheduleHighlightRefresh(
+  map: maplibregl.Map,
+  lastKeyRef: { current: string },
+  lotsRef: { current: VisibleLot[] },
+  debounceRef: { current: ReturnType<typeof setTimeout> | null }
+) {
+  if (debounceRef.current) clearTimeout(debounceRef.current);
+  debounceRef.current = setTimeout(() => {
+    debounceRef.current = null;
+    applyBuildingHighlights(map, lastKeyRef, lotsRef);
+  }, 250);
 }
 
 // Темна тема базового стилю "liberty" (2026-09-26, запит користувача:
@@ -451,7 +470,7 @@ export default function SalesMapPage() {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const highlightKeyRef = useRef("");
-  const pendingHighlightKeyRef = useRef({ key: "", count: 0 });
+  const highlightDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const visibleLotsRef = useRef<VisibleLot[]>([]);
   const safetyNetRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const restoredSelectionRef = useRef(false);
@@ -781,12 +800,20 @@ export default function SalesMapPage() {
       // Курсор-pointer/клік для unclustered-point і підсвічених будівель —
       // у консолідованому ефекті нижче (там же, де і lookup лота за id).
 
-      // Підсвітка будівель — "idle" (не once!) фактично означає "карта
-      // щойно домалювала все, що мала, тайли підвантажені" і спрацьовує
-      // повторно після панорамування/зуму й після кожного setData; сам
-      // refreshBuildingHighlights не викликає новий setData, якщо
-      // результат не змінився, тож зациклення не буде.
-      map.on("idle", () => refreshBuildingHighlights(map, highlightKeyRef, visibleLotsRef, pendingHighlightKeyRef));
+      // ТИМЧАСОВО ВИМКНЕНО (2026-09-26) — підсвітка будівель кольором
+      // категорії показувала явно неправильні дані: користувач бачив
+      // десятки зелених ("Продаж майна") будівель одразу в районі, де в
+      // базі геокодовано лише 3 лоти цієї категорії загалом (перевірено
+      // напряму SQL-запитом). Точний механізм не встановлено (перевірено
+      // pointInGeometry, CATEGORY_PRIORITY, debounce — видимого багу в
+      // логіці не знайдено, а живого браузера для дебагу нема), тож
+      // краще прибрати те, що вводить в оману, ніж лишити гадану "фіксом"
+      // жити на проді. Точкові маркери (unclustered-point) лишаються —
+      // вони показують дані коректно (перевірено), просто без кольору
+      // будівлі під ними. НЕ вмикати назад без реального дебагу в
+      // браузері (Network/Layers у DevTools), інакше знову той самий
+      // репорт.
+      // map.on("idle", () => scheduleHighlightRefresh(map, highlightKeyRef, visibleLotsRef, highlightDebounceRef));
       map.on("zoomend", () => {
         setCurrentZoom(map.getZoom());
         updateClusterVisibility(map);
@@ -798,13 +825,8 @@ export default function SalesMapPage() {
       map.on("moveend", () => saveMapView(map));
       updateClusterVisibility(map);
 
-      // Запобіжник: "idle" теоретично може спрацювати ДО того, як шар
-      // "building-query" реально довантажив тайли для нового кадру (окремий
-      // асинхронний запит), і тоді підсвітка мовчки лишиться порожньою до
-      // наступної зміни кадру. Дешева періодична перевірка (fingerprint
-      // все одно блокує зайві setData/setFilter) підхоплює такі випадки
-      // без додаткової складності.
-      safetyNetRef.current = setInterval(() => refreshBuildingHighlights(map, highlightKeyRef, visibleLotsRef, pendingHighlightKeyRef), 1500);
+      // Той самий вимкнений функціонал підсвітки — див. коментар вище на "idle".
+      // safetyNetRef.current = setInterval(() => scheduleHighlightRefresh(map, highlightKeyRef, visibleLotsRef, highlightDebounceRef), 1500);
 
       setMapReady(true);
       setCurrentZoom(map.getZoom());
@@ -812,6 +834,7 @@ export default function SalesMapPage() {
 
     return () => {
       if (safetyNetRef.current) clearInterval(safetyNetRef.current);
+      if (highlightDebounceRef.current) clearTimeout(highlightDebounceRef.current);
       map.remove();
       mapRef.current = null;
       setMapReady(false);
@@ -887,11 +910,9 @@ export default function SalesMapPage() {
   }, [lots]);
 
   // Дані джерела — перебудовуються при зміні активних категорій легенди.
-  // visibleLotsRef — окреме, незалежне від кластеризації джерело для
-  // підсвітки будівель (див. коментар у refreshBuildingHighlights); тут же
-  // й прямий виклик, а не лише розрахунок на "idle" від setData — зміна
-  // фільтра категорій має підсвітитись одразу, не чекаючи наступного
-  // панорамування.
+  // visibleLotsRef лишається (потрібен для click-хендлера/фільтрів), а
+  // виклик підсвітки будівель прибрано — див. коментар у "load" вище
+  // (2026-09-26, тимчасово вимкнено через видиму невідповідність кольору).
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -904,7 +925,7 @@ export default function SalesMapPage() {
       color: f.properties.color,
       category: f.properties.category,
     }));
-    refreshBuildingHighlights(map, highlightKeyRef, visibleLotsRef, pendingHighlightKeyRef);
+    // scheduleHighlightRefresh(map, highlightKeyRef, visibleLotsRef, highlightDebounceRef);
   }, [filteredFeatures, mapReady]);
 
   function toggleCategory(key: CategoryKey) {
