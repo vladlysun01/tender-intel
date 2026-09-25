@@ -32,7 +32,11 @@ type SidebarGroup = { label: string; links: SidebarLink[] };
 
 const TENDER_GROUPS: SidebarGroup[] = [
   { label: "Пошук", links: [
-    { href: "/dashboard", label: "Дашборд" },
+    // "Дашборд" → "Список тендерів" (2026-09-25, запит користувача:
+    // "дашборд можливо потрібно перейменувати, більше підходить на
+    // стрічку тендерів") — узгоджено з тим, як уже названо дзеркальний
+    // пункт на боці Продажів ("Список лотів"), а не вигадано наново.
+    { href: "/dashboard", label: "Список тендерів" },
   ]},
   { label: "Аналітика", links: [
     { href: "/radar", label: "Радар переторгів" },
@@ -49,10 +53,8 @@ const SALES_GROUPS: SidebarGroup[] = [
   { label: "Пошук", links: [
     { href: "/sales", label: "Список лотів" },
     { href: "/sales/map", label: "3D-карта" },
-    // "Мій конвеєр" переїхав у ЛК разом з тендерним (2026-09-25) —
-    // /sales/pipeline тепер лише редіректить на /sales/account, де є
-    // повноцінна заміна (SalesPipelineSection). Доступ до ЛК — окреме
-    // контекстне посилання "Мій кабінет" в шапці/сайдбарі, не тут.
+    // "Мій конвеєр" живе на /sales/desk (2026-09-25) — окреме контекстне
+    // посилання "Мій деск" у сайдбарі, не тут.
   ]},
   { label: "Аналітика", links: [
     { href: "/sales/radar", label: "Радар переторгів" },
@@ -86,7 +88,11 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
 
   const isSales = pathname?.startsWith("/sales") ?? false;
   const groups = isSales ? SALES_GROUPS : TENDER_GROUPS;
-  const accountHref = isSales ? "/sales/account" : "/account";
+  // Деск — робоча зона (конвеєр + інструменти), контекстна за вкладкою.
+  // /account — особисте ЛК (профіль/тариф/команда), СПІЛЬНЕ для обох
+  // вкладок (2026-09-25: "в тому лк будуть персональні настройки" —
+  // одна адреса незалежно від активної вкладки, на відміну від деска).
+  const deskHref = isSales ? "/sales/desk" : "/desk";
   const isAdmin = !!userEmail && ADMIN_EMAILS.includes(userEmail.toLowerCase());
 
   useEffect(() => {
@@ -156,8 +162,16 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
             <Logo size="compact" />
           </a>
 
+          {/* Вкладки тепер ведуть одразу на Деск, не на пошуковий список
+              (2026-09-25, запит користувача: "коли перемикаєся між
+              тендерами та продажами шоб відкривався деск а не дашборд").
+              Риска-індикатор — власна для кожної вкладки (borderBottom
+              прив'язаний до active), а не суцільна лінія через увесь
+              навбар: під неактивною вкладкою її просто нема, з'являється
+              рівно під тією, що активна зараз, і "переїжджає" разом з
+              перемиканням. */}
           <nav style={{ display: "flex", gap: 6 }}>
-            {[{ href: "/dashboard", label: "Тендери", active: !isSales }, { href: "/sales", label: "Продажі", active: isSales }].map((t) => (
+            {[{ href: "/desk", label: "Тендери", active: !isSales }, { href: "/sales/desk", label: "Продажі", active: isSales }].map((t) => (
               <Link
                 key={t.href}
                 href={t.href}
@@ -169,6 +183,7 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
                   borderRadius: 100,
                   color: t.active ? GREEN : MUTED,
                   background: t.active ? GREEN_SOFT : "transparent",
+                  borderBottom: t.active ? `2px solid ${GREEN}` : "2px solid transparent",
                   transition: "all .15s",
                 }}
               >
@@ -222,8 +237,11 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
                   }}
                 >
                   <div style={{ padding: "10px 14px", fontSize: 12.5, color: MUTED, borderBottom: `1px solid ${LINE}` }}>{userEmail}</div>
-                  <Link href={isSales ? "/sales/account" : "/account"} onClick={() => setAccountOpen(false)} style={{ display: "block", padding: "10px 14px", fontSize: 13.5, color: INK, textDecoration: "none" }}>
-                    Кабінет
+                  {/* Особисте ЛК — завжди /account незалежно від вкладки
+                      (2026-09-25: профіль/тариф/команда спільні, на
+                      відміну від контекстного Деска нижче в сайдбарі). */}
+                  <Link href="/account" onClick={() => setAccountOpen(false)} style={{ display: "block", padding: "10px 14px", fontSize: 13.5, color: INK, textDecoration: "none" }}>
+                    Профіль
                   </Link>
                   {isAdmin && (
                     <Link href="/admin" onClick={() => setAccountOpen(false)} style={{ display: "block", padding: "10px 14px", fontSize: 13.5, color: INK, textDecoration: "none" }}>
@@ -256,28 +274,26 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
           className={`shell-sidebar ${sidebarOpen ? "open" : ""}`}
           style={{ width: 220, flexShrink: 0, padding: "24px 14px", borderRight: `1px solid ${LINE}` }}
         >
-          {/* Мій кабінет — контекстний (2026-09-25: раніше завжди вів на
-              /account, і хоч там жили ОБИДВА конвеєри одразу — /account не
-              починається з "/sales", тож на вкладці "Продажі" це виглядало
-              так, ніби конвеєр лотів "заліз" у тендерну вкладку; тепер
-              /sales/account і /account — окремі сторінки, посилання йде на
-              ту, що відповідає активній вкладці). Спільний для обох
-              вкладок пункт, тому поза groups і завжди перший над ними. */}
+          {/* Мій деск — контекстний (2026-09-25: "цей лк де конвеєр давай
+              переіменуємо в деск, типу робочої зони"). Особисте ЛК
+              (профіль/тариф/команда) переїхало на спільний /account,
+              доступне через профіль у шапці — тут лишається лише
+              контекстна робоча зона. */}
           <div style={{ marginBottom: 22 }}>
             <Link
-              href={isSales ? "/sales/account" : "/account"}
+              href={deskHref}
               style={{
                 display: "block",
                 fontSize: 13.5,
-                fontWeight: pathname === accountHref ? 600 : 500,
-                color: pathname === accountHref ? GREEN : INK,
-                background: pathname === accountHref ? GREEN_SOFT : "transparent",
+                fontWeight: pathname === deskHref ? 600 : 500,
+                color: pathname === deskHref ? GREEN : INK,
+                background: pathname === deskHref ? GREEN_SOFT : "transparent",
                 textDecoration: "none",
                 padding: "8px 10px",
                 borderRadius: 8,
               }}
             >
-              👤 Мій кабінет
+              🗂️ Мій деск
             </Link>
           </div>
 

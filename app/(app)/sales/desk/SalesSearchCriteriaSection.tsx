@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * app/(app)/sales/account/SalesSearchCriteriaSection.tsx
+ * app/(app)/sales/desk/SalesSearchCriteriaSection.tsx
  *
  * "Критерії пошуку" для Продажів + "мої сповіщення про продажі, які
  * підходять під категорію пошуку" (запит користувача 2026-09-25) — та

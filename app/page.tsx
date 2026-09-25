@@ -342,7 +342,7 @@ export default function LandingPage() {
           <a href="/pricing" style={{ color: INK, fontSize: 14.5, textDecoration: "none" }}>Тарифи</a>
           <a href="/news" style={{ color: INK, fontSize: 14.5, textDecoration: "none" }}>Новини</a>
           <a
-            href="/dashboard"
+            href="/desk"
             className="landing-cta btn-pop"
           style={{
             background: BLACK,
@@ -386,7 +386,7 @@ export default function LandingPage() {
         </p>
         <div style={{ marginTop: 34, display: "flex", gap: 24, alignItems: "center" }}>
           <a
-            href="/dashboard"
+            href="/desk"
             className="btn-pop"
             style={{ background: BLACK, color: WHITE, padding: "15px 30px", borderRadius: 100, fontSize: 15, fontWeight: 500, textDecoration: "none" }}
           >
@@ -884,7 +884,7 @@ export default function LandingPage() {
             вже чекає.
           </div>
           <a
-            href="/dashboard"
+            href="/desk"
             className="btn-pop"
             style={{ background: WHITE, color: BLACK, padding: "15px 32px", borderRadius: 100, fontSize: 15, fontWeight: 600, textDecoration: "none" }}
           >

@@ -301,7 +301,7 @@ export default function SalesPipelineSection() {
                           background: "#fff",
                           border: `1px solid ${isDead ? "#E8B4B4" : isExpanded ? GREEN : LINE}`,
                           borderRadius: 12,
-                          padding: "16px 18px",
+                          padding: "22px 20px",
                           cursor: "grab",
                           transition: "box-shadow .3s ease, border-color .2s ease",
                           boxShadow: isCelebrating ? "0 0 0 4px rgba(31,122,77,0.25)" : "none",

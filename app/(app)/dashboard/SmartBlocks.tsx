@@ -298,7 +298,7 @@ export default function SmartBlocks() {
           <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 8 }}>
             Ще не налаштовано
           </div>
-          <div style={{ fontSize: 16, fontWeight: 500, marginBottom: 4 }}>Дашборд поки не знає, що тобі шукати</div>
+          <div style={{ fontSize: 16, fontWeight: 500, marginBottom: 4 }}>Список тендерів поки не знає, що тобі шукати</div>
           <div style={{ color: MUTED, fontSize: 14 }}>
             Додай критерій пошуку (категорія, регіон, сума) — і нові тендери, переторги та плани за твоєю сферою
             зʼявлятимуться тут самі, без ручного пошуку.

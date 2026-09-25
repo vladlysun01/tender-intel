@@ -1,0 +1,274 @@
+"use client";
+
+/**
+ * app/(app)/desk/page.tsx
+ *
+ * "Деск" (робоча зона) — переїхало з /account (2026-09-25, запит
+ * користувача: "цей лк де конвеєр давай переіменуємо в деск... коли
+ * перемикаєся між тендерами та продажами шоб відкривався деск а не
+ * дашборд"). /account лишається — але тепер це ЛК особистих налаштувань
+ * (профіль/тариф/команда), а робочі інструменти (конвеєр, збережене,
+ * чернетки, критерії, сповіщення, дайджест) живуть тут — головна ціль
+ * навігації при перемиканні вкладок Тендери/Продажі.
+ *
+ * Порядок блоків — прямий запит користувача: конвеєр (на всю ширину) →
+ * одним рядком [Збережені тендери, Мої чернетки, Критерії пошуку] →
+ * наступний рядок [Мої сповіщення, Тижневий дайджест].
+ */
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { supabase } from "@/lib/supabaseClient";
+import DigestSection from "../account/DigestSection";
+import SearchCriteriaSection from "../account/SearchCriteriaSection";
+import PipelineSection from "../account/PipelineSection";
+import DraftFillIn from "@/app/DraftFillIn";
+
+const GREEN = "#1F7A4D";
+const MUTED = "#87877F";
+const LINE = "#E4E3DF";
+
+function formatMoney(amount: number | null, currency: string | null) {
+  if (!amount) return "—";
+  return new Intl.NumberFormat("uk-UA").format(amount) + " " + (currency ?? "UAH");
+}
+
+const cardStyle: React.CSSProperties = {
+  border: `1px solid ${LINE}`,
+  borderRadius: 14,
+  padding: "24px 26px",
+};
+
+export default function DeskPage() {
+  const [userId, setUserId] = useState<string | null>(null);
+  const [savedTenders, setSavedTenders] = useState<any[]>([]);
+  const [drafts, setDrafts] = useState<any[]>([]);
+  const [expandedDraft, setExpandedDraft] = useState<string | null>(null);
+  const [draftFilled, setDraftFilled] = useState<Record<string, string>>({});
+  const [alerts, setAlerts] = useState<{ tenderAlerts: any[]; saleLotAlerts: any[]; saleCompanyWatches: any[]; companyWatches: any[] } | null>(null);
+  const [alertsLoading, setAlertsLoading] = useState(true);
+  const [removingAlert, setRemovingAlert] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    loadAll();
+    loadAlerts();
+  }, []);
+
+  async function loadAll() {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    setUserId(user?.id ?? null);
+
+    const { data: saved } = await supabase
+      .from("saved_tenders")
+      .select("tender_id, created_at, tenders(id, title, estimated_value, currency, status, buyers(name, region))")
+      .order("created_at", { ascending: false });
+    setSavedTenders(saved ?? []);
+
+    const { data: draftsData } = await supabase
+      .from("ai_bid_drafts")
+      .select("id, draft_content, generated_at, tenders(id, title)")
+      .order("generated_at", { ascending: false })
+      .limit(50);
+    setDrafts(draftsData ?? []);
+
+    setLoading(false);
+  }
+
+  async function loadAlerts() {
+    setAlertsLoading(true);
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) {
+      setAlertsLoading(false);
+      return;
+    }
+    try {
+      const res = await fetch("/api/account/alerts", { headers: { Authorization: `Bearer ${session.access_token}` } });
+      if (res.ok) setAlerts(await res.json());
+    } finally {
+      setAlertsLoading(false);
+    }
+  }
+
+  async function removeAlert(table: string, id: string) {
+    setRemovingAlert(id);
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) {
+      setRemovingAlert(null);
+      return;
+    }
+    await fetch("/api/account/alerts", {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ table, id }),
+    });
+    await loadAlerts();
+    setRemovingAlert(null);
+  }
+
+  async function removeSaved(tenderId: string) {
+    setSavedTenders((prev) => prev.filter((s) => s.tender_id !== tenderId));
+    await supabase.from("saved_tenders").delete().eq("tender_id", tenderId);
+  }
+
+  const allAlerts = alerts
+    ? [
+        ...alerts.tenderAlerts.map((a: any) => ({ id: a.id, table: "email_subscriptions", icon: "📄", text: `Тендери: ${a.category ?? "усі категорії"} · ${a.region ?? "усі регіони"}`, freq: a.frequency })),
+        ...alerts.saleLotAlerts.map((a: any) => ({ id: a.id, table: "sale_lot_subscriptions", icon: "🏛", text: `Продажі: ${a.selling_method ?? "усі типи"} · ${a.region ?? "усі регіони"}`, freq: a.frequency })),
+        ...alerts.saleCompanyWatches.map((a: any) => ({ id: a.id, table: "sale_watches", icon: "🔔", text: `Продавець/учасник: ${a.entity_name ?? a.edrpou}`, freq: a.frequency })),
+        ...alerts.companyWatches.map((a: any) => ({ id: a.id, table: "company_watches", icon: "🏢", text: `Компанія: ${a.companies?.name ?? a.company_id}`, freq: a.frequency })),
+      ]
+    : [];
+
+  if (loading) {
+    return (
+      <div className="page-pad" style={{ maxWidth: 900, margin: "0 auto", padding: "60px 32px", color: MUTED }}>
+        Завантаження...
+      </div>
+    );
+  }
+
+  return (
+    <div className="page-pad" style={{ maxWidth: 1400, margin: "0 auto", padding: "60px 24px" }}>
+      <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+        TenderIntel · деск
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 12, marginBottom: 24 }}>
+        <h1 style={{ fontSize: 32, fontWeight: 500 }}>Мій деск</h1>
+        <Link href="/account" style={{ fontSize: 13.5, color: MUTED, textDecoration: "none" }}>
+          Профіль, тариф і команда →
+        </Link>
+      </div>
+
+      <div style={{ ...cardStyle, marginBottom: 20 }}>
+        <PipelineSection />
+      </div>
+
+      {/* Збережені тендери / Мої чернетки / Критерії пошуку — одним рядком */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 20, marginBottom: 20 }}>
+        <div style={cardStyle}>
+          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+            ★ Збережені тендери {savedTenders.length > 0 ? `(${savedTenders.length})` : ""}
+          </div>
+          {savedTenders.length === 0 ? (
+            <div style={{ color: MUTED, fontSize: 13.5 }}>
+              Немає збережених тендерів. Натисни ★ на{" "}
+              <Link href="/dashboard" style={{ color: GREEN }}>списку тендерів</Link>, щоб зберегти.
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", maxHeight: 420, overflowY: "auto" }}>
+              {savedTenders.map((s: any) => {
+                const t = s.tenders;
+                if (!t) return null;
+                return (
+                  <div key={s.tender_id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: `1px solid ${LINE}` }}>
+                    <Link href={`/tenders/${t.id}`} style={{ color: "#1C1B1A", textDecoration: "none", flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 500, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.title}</div>
+                      <div style={{ color: MUTED, fontSize: 12 }}>
+                        {t.buyers?.name ?? "—"} · {formatMoney(t.estimated_value, t.currency)}
+                      </div>
+                    </Link>
+                    <button onClick={() => removeSaved(t.id)} style={{ background: "none", border: "none", color: MUTED, cursor: "pointer", fontSize: 12, flexShrink: 0 }}>
+                      Прибрати
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div style={cardStyle}>
+          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+            Мої AI-чернетки {drafts.length > 0 ? `(${drafts.length})` : ""}
+          </div>
+          {drafts.length === 0 ? (
+            <div style={{ color: MUTED, fontSize: 13.5 }}>
+              Ще нема згенерованих чернеток. Розгорни тендер у конвеєрі й натисни "Згенерувати чернетку".
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 420, overflowY: "auto" }}>
+              {drafts.map((d: any) => (
+                <div key={d.id} style={{ border: `1px solid ${LINE}`, borderRadius: 10, overflow: "hidden" }}>
+                  <div
+                    onClick={() => setExpandedDraft(expandedDraft === d.id ? null : d.id)}
+                    style={{ padding: "12px 14px", display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer", gap: 10 }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 500, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.tenders?.title ?? "Тендер видалено"}</div>
+                      <div style={{ color: MUTED, fontSize: 11.5 }}>{new Date(d.generated_at).toLocaleString("uk-UA")}</div>
+                    </div>
+                    <span style={{ color: MUTED, flexShrink: 0 }}>{expandedDraft === d.id ? "▲" : "▼"}</span>
+                  </div>
+                  {expandedDraft === d.id && (
+                    <div style={{ padding: "0 14px 14px" }}>
+                      <div style={{ fontSize: 13, lineHeight: 1.6, color: "#1C1B1A" }}>
+                        <DraftFillIn text={d.draft_content} onChange={(finalText) => setDraftFilled((prev) => ({ ...prev, [d.id]: finalText }))} />
+                      </div>
+                      <div style={{ display: "flex", gap: 10, marginTop: 12, alignItems: "center", flexWrap: "wrap" }}>
+                        <button
+                          onClick={() => navigator.clipboard.writeText(draftFilled[d.id] ?? d.draft_content)}
+                          style={{ background: "white", border: `1px solid ${LINE}`, padding: "7px 14px", borderRadius: 8, fontSize: 12.5, cursor: "pointer" }}
+                        >
+                          Скопіювати
+                        </button>
+                        <span style={{ color: MUTED, fontSize: 11.5 }}>Заповни підсвічені поля, тоді копіюй</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div style={cardStyle}>
+          {userId && <SearchCriteriaSection currentUserId={userId} />}
+        </div>
+      </div>
+
+      {/* Мої сповіщення / Тижневий дайджест — наступний рядок */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 20 }}>
+        <div style={cardStyle}>
+          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+            🔔 Мої сповіщення {allAlerts.length > 0 ? `(${allAlerts.length})` : ""}
+          </div>
+          {alertsLoading ? (
+            <div style={{ color: MUTED, fontSize: 13.5 }}>Завантаження...</div>
+          ) : allAlerts.length === 0 ? (
+            <div style={{ color: MUTED, fontSize: 13.5 }}>
+              Нема активних сповіщень. Налаштуй фільтр-алерт на{" "}
+              <Link href="/dashboard" style={{ color: GREEN }}>тендерах</Link> чи{" "}
+              <Link href="/sales" style={{ color: GREEN }}>Продажах</Link>.
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", maxHeight: 420, overflowY: "auto" }}>
+              {allAlerts.map((a) => (
+                <div key={`${a.table}-${a.id}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "11px 0", borderBottom: `1px solid ${LINE}` }}>
+                  <div style={{ fontSize: 13.5 }}>
+                    <span style={{ marginRight: 8 }}>{a.icon}</span>
+                    {a.text}
+                    <span style={{ color: MUTED, fontSize: 11.5 }}> · {a.freq === "weekly" ? "раз на тиждень" : "миттєво"}</span>
+                  </div>
+                  <button onClick={() => removeAlert(a.table, a.id)} disabled={removingAlert === a.id} style={{ background: "none", border: "none", color: MUTED, cursor: "pointer", fontSize: 12, flexShrink: 0 }}>
+                    {removingAlert === a.id ? "..." : "Прибрати"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div style={cardStyle}>
+          {userId && <DigestSection currentUserId={userId} />}
+        </div>
+      </div>
+    </div>
+  );
+}

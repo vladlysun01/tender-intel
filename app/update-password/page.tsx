@@ -104,7 +104,7 @@ function UpdatePasswordForm() {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
       setSuccess(true);
-      setTimeout(() => router.push("/dashboard"), 1200);
+      setTimeout(() => router.push("/desk"), 1200);
     } catch (err: any) {
       setError(err.message ?? "Не вдалось змінити пароль");
     } finally {

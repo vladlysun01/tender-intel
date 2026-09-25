@@ -25,7 +25,7 @@ export default function robots(): MetadataRoute.Robots {
         // чесно через /login?redirect=..., не прикидаючись відкритими.
         disallow: [
           "/dashboard", "/tenders/", "/companies", "/radar", "/trends", "/plans", "/calculator", "/account", "/admin", "/api/",
-          "/sales$", "/sales/", "/pipeline",
+          "/sales$", "/sales/", "/pipeline", "/desk",
           // /team пропущено в попередньому SEO-аудиті (2026-09-24) — та сама
           // логіка "$": сама сторінка команди за логіном без унікального
           // публічного контенту, а /team/join?token=... лишається

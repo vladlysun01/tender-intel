@@ -234,7 +234,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ code:
                   </div>
                 </div>
                 <Link
-                  href={`/login?mode=signup&redirect=${encodeURIComponent("/dashboard")}`}
+                  href={`/login?mode=signup&redirect=${encodeURIComponent("/desk")}`}
                   style={{
                     background: GREEN,
                     color: "white",

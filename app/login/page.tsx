@@ -31,7 +31,7 @@ const inputStyle: React.CSSProperties = {
 // "//") — інакше через ?redirect= можна було б підсунути редірект на
 // чужий сайт (open redirect).
 function sanitizeRedirect(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/dashboard";
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/desk";
   return raw;
 }
 

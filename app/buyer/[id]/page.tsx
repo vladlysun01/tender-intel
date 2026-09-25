@@ -210,7 +210,7 @@ export default async function BuyerPage({ params }: { params: Promise<{ id: stri
                 </div>
               </div>
               <Link
-                href={`/login?mode=signup&redirect=${encodeURIComponent("/dashboard")}`}
+                href={`/login?mode=signup&redirect=${encodeURIComponent("/desk")}`}
                 style={{
                   background: GREEN,
                   color: "white",

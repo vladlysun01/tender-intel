@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * app/(app)/sales/account/SalesAlertsSection.tsx
+ * app/(app)/sales/desk/SalesAlertsSection.tsx
  *
  * "В лк в продажах... жодного інструмента" (запит користувача
  * 2026-09-25) — сповіщення за лотами (sale_lot_subscriptions) й стеження

@@ -1,13 +1,7 @@
-/**
- * app/(app)/pipeline/page.tsx
- *
- * "Мій конвеєр" переїхав у ЛК (2026-09-25, запит користувача) — стара
- * адреса лишається як редірект, щоб не ламати збережені посилання й
- * закладки.
- */
-
 import { redirect } from "next/navigation";
 
+// "Мій конвеєр" живе на /desk (2026-09-25: /account стало особистим
+// ЛК — профіль/тариф/команда, робочі інструменти переїхали на /desk).
 export default function PipelineRedirect() {
-  redirect("/account#pipeline");
+  redirect("/desk");
 }

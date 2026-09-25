@@ -218,7 +218,7 @@ export default function SalesPage() {
         </div>
         <div style={{ display: "flex", gap: 10, flexShrink: 0 }}>
           <Link
-            href="/sales/account"
+            href="/sales/desk"
             style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 18px", borderRadius: 100, border: `1px solid ${GREEN}`, color: GREEN, fontSize: 13.5, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}
           >
             📋 Мій конвеєр{favorites.length > 0 ? ` (${favorites.length})` : ""}
