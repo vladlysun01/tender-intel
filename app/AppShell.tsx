@@ -141,16 +141,24 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
           zIndex: 50,
           background: "rgba(255,255,255,0.94)",
           backdropFilter: "blur(12px)",
-          borderBottom: `1px solid ${LINE}`,
-          padding: "10px 20px",
+          padding: "10px 20px 0",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 20, maxWidth: 1400, margin: "0 auto" }}>
+        {/* Риска-розділювач тепер на ЦЬОМУ рядку (не на <header>), щоб
+            активна вкладка могла "пробити" її й на 1px з'єднатись з
+            контентом знизу — border живе тут, а тег вкладки перекриває
+            рівно свій відрізок через marginBottom:-1 (запит користувача
+            2026-09-25, малюнок: лінія не йде суцільно під активною
+            вкладкою, а обходить її). alignItems:"stretch" замість
+            "center" — щоб alignSelf:"stretch" на активній вкладці міг
+            розтягнути її на всю висоту рядка без магічних пікселів. */}
+        <div style={{ display: "flex", alignItems: "stretch", gap: 20, maxWidth: 1400, margin: "0 auto", borderBottom: `1px solid ${LINE}`, paddingBottom: 10 }}>
           <button
             className="shell-sidebar-toggle"
             onClick={() => setSidebarOpen((v) => !v)}
             aria-label="Меню інструментів"
             style={{
+              alignSelf: "center",
               background: "none", border: `1px solid ${LINE}`, borderRadius: 8,
               width: 36, height: 36, alignItems: "center", justifyContent: "center", cursor: "pointer", fontSize: 16, flexShrink: 0,
             }}
@@ -158,19 +166,20 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
             {sidebarOpen ? "✕" : "☰"}
           </button>
 
-          <a href="/" style={{ display: "flex", alignItems: "center", textDecoration: "none", flexShrink: 0 }}>
+          <a href="/" style={{ alignSelf: "center", display: "flex", alignItems: "center", textDecoration: "none", flexShrink: 0 }}>
             <Logo size="compact" />
           </a>
 
           {/* Вкладки тепер ведуть одразу на Деск, не на пошуковий список
               (2026-09-25, запит користувача: "коли перемикаєся між
               тендерами та продажами шоб відкривався деск а не дашборд").
-              Риска-індикатор — власна для кожної вкладки (borderBottom
-              прив'язаний до active), а не суцільна лінія через увесь
-              навбар: під неактивною вкладкою її просто нема, з'являється
-              рівно під тією, що активна зараз, і "переїжджає" разом з
-              перемиканням. */}
-          <nav style={{ display: "flex", gap: 6 }}>
+              Риска-розділювач під рядком — суцільна (border на самому
+              рядку), АКТИВНА вкладка "пробиває" її: alignSelf:"stretch"
+              розтягує саме її на всю висоту рядка, marginBottom:-1 і
+              власний білий borderBottom перекривають рівно свій відрізок
+              сірої лінії — той самий "виступ", що на малюнку користувача
+              (лінія оминає активну вкладку, не йде під нею суцільно). */}
+          <nav style={{ display: "flex", gap: 6, alignItems: "flex-end" }}>
             {[{ href: "/desk", label: "Тендери", active: !isSales }, { href: "/sales/desk", label: "Продажі", active: isSales }].map((t) => (
               <Link
                 key={t.href}
@@ -179,11 +188,18 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
                   fontSize: 14,
                   fontWeight: 600,
                   textDecoration: "none",
+                  display: "flex",
+                  alignItems: "center",
                   padding: "8px 16px",
-                  borderRadius: 100,
                   color: t.active ? GREEN : MUTED,
-                  background: t.active ? GREEN_SOFT : "transparent",
-                  borderBottom: t.active ? `2px solid ${GREEN}` : "2px solid transparent",
+                  background: t.active ? "#fff" : "transparent",
+                  alignSelf: t.active ? "stretch" : "center",
+                  marginBottom: t.active ? -1 : 0,
+                  border: t.active ? `1px solid ${LINE}` : "1px solid transparent",
+                  borderBottom: t.active ? "1px solid #fff" : "1px solid transparent",
+                  borderRadius: "10px 10px 0 0",
+                  position: "relative",
+                  zIndex: t.active ? 2 : 1,
                   transition: "all .15s",
                 }}
               >
@@ -196,7 +212,7 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
 
           {/* Компактний кластер: тарифи/команда завжди на видноті, решта —
               за випадним меню акаунту, щоб не плодити знову довгий рядок. */}
-          <div style={{ display: "flex", alignItems: "center", gap: 4 }} className="shell-tab-label">
+          <div style={{ alignSelf: "center", display: "flex", alignItems: "center", gap: 4 }} className="shell-tab-label">
             {TOP_UTILITY.map((l) => (
               <Link
                 key={l.href}
@@ -209,7 +225,7 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
           </div>
 
           {userEmail && (
-            <div ref={accountRef} style={{ position: "relative" }}>
+            <div ref={accountRef} style={{ alignSelf: "center", position: "relative" }}>
               <button
                 onClick={() => setAccountOpen((v) => !v)}
                 style={{
