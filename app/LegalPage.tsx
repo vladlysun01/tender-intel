@@ -1,6 +1,10 @@
 // Спільна обгортка для публічних інформаційних сторінок (контакти, політика
-// конфіденційності, оферта, повернення коштів) — проста стаття, без логіну.
-import SiteNav from "./SiteNav";
+// конфіденційності, оферта, повернення коштів, новини) — проста стаття.
+// PublicNav (2026-09-26) сама вирішує AppShell/SiteNav+CTA залежно від
+// сесії — раніше тут рендерився голий SiteNav, і залогінений користувач
+// не мав звідси шляху назад у застосунок (знайдено на /news, той самий
+// компонент лежить під усіма цими сторінками).
+import PublicNav from "./PublicNav";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -17,9 +21,7 @@ export default function LegalPage({
   children: React.ReactNode;
 }) {
   return (
-    <div>
-      <SiteNav />
-
+    <PublicNav>
       <div className="page-pad" style={{ maxWidth: 760, margin: "0 auto", padding: "60px 32px 100px" }}>
         <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
           {eyebrow}
@@ -37,6 +39,6 @@ export default function LegalPage({
           {children}
         </div>
       </div>
-    </div>
+    </PublicNav>
   );
 }

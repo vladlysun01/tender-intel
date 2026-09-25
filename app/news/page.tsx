@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
 import ws from "ws";
-import SiteNav from "../SiteNav";
+import PublicNav from "../PublicNav";
 import { articlePreviewText } from "../ArticleBody";
 
 // Сервер-компонент (не "use client") — на відміну від більшості сторінок
@@ -42,8 +42,7 @@ export default async function NewsPage() {
   const news = await getNews();
 
   return (
-    <div>
-      <SiteNav />
+    <PublicNav>
       <div className="page-pad" style={{ maxWidth: 760, margin: "0 auto", padding: "60px 32px 100px" }}>
         <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
           TenderIntel · новини
@@ -77,6 +76,6 @@ export default async function NewsPage() {
           ))}
         </div>
       </div>
-    </div>
+    </PublicNav>
   );
 }
