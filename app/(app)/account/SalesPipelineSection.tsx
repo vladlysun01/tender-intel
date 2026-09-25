@@ -304,13 +304,16 @@ export default function SalesPipelineSection() {
                   borderRadius: 14,
                   padding: "14px 12px",
                   minHeight: 160,
+                  maxHeight: 640,
+                  display: "flex",
+                  flexDirection: "column",
                   transition: "background .15s",
                 }}
               >
-                <div style={{ fontSize: 12, fontWeight: 600, color: MUTED, textTransform: "uppercase", letterSpacing: 0.5, padding: "4px 6px 10px" }}>
+                <div style={{ fontSize: 12, fontWeight: 600, color: MUTED, textTransform: "uppercase", letterSpacing: 0.5, padding: "4px 6px 10px", flexShrink: 0 }}>
                   {col.label} <span style={{ color: LINE }}>·</span> {colItems.length}
                 </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, overflowY: "auto", flex: 1, minHeight: 0, paddingRight: 4 }}>
                   {colItems.map((item) => {
                     const l = item.sale_lots;
                     if (!l) return null;
