@@ -85,6 +85,11 @@ export default async function CategoryHubPage() {
           </Link>
         ))}
       </div>
+
+      <div style={{ marginTop: 40, paddingTop: 24, borderTop: `1px solid ${LINE}`, fontSize: 13.5, color: MUTED }}>
+        Шукаєш не тендери, а аукціони з продажу/оренди майна? Дивись{" "}
+        <Link href="/sales-category" style={{ color: GREEN }}>категорії Prozorro.Продажі →</Link>
+      </div>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { track } from "@/lib/track";
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Cell } from "recharts";
+import { saleCategoryLabel } from "@/lib/saleCategories";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -16,26 +17,7 @@ const GRAY_BG = "#F3F3F1";
 // разів — реальний баг, знайдений користувачем). Джерело правди тепер
 // одне: SQL повертає вже згруповану категорію, тут лишається лише мапа
 // на українську назву.
-const CATEGORY_LABELS: Record<string, string> = {
-  lease: "Оренда майна",
-  sell: "Продаж майна",
-  landArrested: "Арештовані земельні ділянки",
-  landRental: "Оренда землі",
-  privatization: "Приватизація",
-  bankruptcy: "Банкрутство",
-  railwayCargo: "Залізничні вантажі",
-  alienation: "Відчуження майна",
-  nonperformingLoans: "Непрацюючі кредити",
-  subsoil: "Надра",
-  armaProperty: "Майно АРМА",
-  sanctionedAssets: "Санкційні активи",
-  other: "Інше",
-};
-
-function methodLabel(m: string | null): string {
-  if (!m) return "—";
-  return CATEGORY_LABELS[m] ?? m;
-}
+const methodLabel = saleCategoryLabel;
 
 type MethodStat = { selling_method: string; lot_count: number };
 

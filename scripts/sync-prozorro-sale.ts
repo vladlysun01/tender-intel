@@ -328,6 +328,13 @@ async function main() {
   const { error: trendRefreshError } = await supabase.rpc("refresh_sale_method_trend_stats");
   if (trendRefreshError) console.error("Не вдалось оновити sale_method_trend_stats:", trendRefreshError);
 
+  // Те саме для лічильників категорій на /sales-category (2026-09-25,
+  // SEO-двійник /category) — live GROUP BY по всій таблиці був нестабільним
+  // через PostgREST (то 200 за 2.1с, то timeout за 3.2с на тому самому
+  // запиті без змін).
+  const { error: categoryRefreshError } = await supabase.rpc("refresh_sale_category_stats");
+  if (categoryRefreshError) console.error("Не вдалось оновити sale_category_stats:", categoryRefreshError);
+
   console.log(`Синхронізацію Prozorro.Продажі завершено. Оброблено: ${totalProcessed}`);
 }
 

@@ -2,20 +2,22 @@ import type { MetadataRoute } from "next";
 import { createClient } from "@supabase/supabase-js";
 import ws from "ws";
 import { CPV_DIVISIONS } from "@/lib/cpvDivisions";
+import { SALE_CATEGORIES } from "@/lib/saleCategories";
 
 // /dashboard, /companies (список) тощо не включені — вони за логіном
 // (редіректять на /login без сесії) і не несуть цінності для пошукової
 // індексації.
 //
-// /tenders/[id] додано 2026-09-19 (SEO-аудит) — раніше сайтмап мав лише
-// статичні сторінки, тож 124К+ реальних сторінок тендерів покладались
-// ЛИШЕ на органічне виявлення Googlebot через внутрішні посилання —
-// повільніше й неповніше для нового сайту з малим авторитетом. Активні
-// (status починається з "active") — найцінніші й найчутливіші до часу,
-// їх і додаємо; 23К+, з запасом під ліміт Google в 50 000 URL на один
-// файл сайтмапу. Компанії (/companies/[id], щойно розблоковані в
-// robots.ts) і завершені тендери — окремий крок пізніше (перевищують
-// ліміт одного файлу, потребують сайтмап-індексу).
+// /tenders/[id] БУЛО в сайтмапі з 2026-09-19 (~24К URL) — знайдено й
+// прибрано 2026-09-25: та сторінка теж живе під (app) і вимагає сесію,
+// тобто анонімний Googlebot (він виконує JS так само, як браузер) там
+// бачив лише "Завантаження..." і клієнтський редірект на /login. Подавати
+// в сайтмап тисячі URL, що для краулера самі не резолвляться в контент —
+// не нейтрально, а шкідливо (марнує crawl budget, схоже на cloaking).
+// Реальна публічна SEO-поверхня — сторінки категорій нижче
+// (/category/[code], /sales-category/[method]): вони показують реальні
+// заголовки/суми тендерів, а посилання з них ведуть на /login?redirect=...
+// чесно, без прикидування, що конкретний тендер відкриється без входу.
 // { realtime: { transport: ws } } — без цього createClient() кидає
 // синхронну помилку "Node.js 20 detected without native WebSocket
 // support" у середовищі БЕЗ глобального WebSocket (Node <22, зокрема
@@ -70,32 +72,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.5,
   }));
 
-  // PostgREST кепить будь-який запит на 1000 рядків незалежно від
-  // .limit() (та сама пастка, що вже ловили на карті аукціонів) — реальна
-  // пагінація сторінками по 1000, інакше сайтмап тихо обрізався б на
-  // перших 1000 активних тендерів замість усіх ~23К.
-  const PAGE = 1000;
-  const MAX_TENDERS = 40000;
-  const tenders: { id: string; date_published: string | null }[] = [];
-  for (let from = 0; from < MAX_TENDERS; from += PAGE) {
-    const { data, error } = await supabase
-      .from("tenders")
-      .select("id, date_published")
-      .like("status", "active%")
-      .order("date_published", { ascending: false })
-      .range(from, from + PAGE - 1);
-    if (error || !data) break;
-    tenders.push(...data);
-    if (data.length < PAGE) break;
-  }
-
-  const tenderPages: MetadataRoute.Sitemap = tenders.map((t) => ({
-    url: `${base}/tenders/${t.id}`,
-    lastModified: t.date_published ? new Date(t.date_published) : now,
-    changeFrequency: "weekly",
-    priority: 0.7,
-  }));
-
   // Category-сторінки (programmatic SEO, 2026-09-25) — лише ті дивізії,
   // де реально є дані (та сама перевірка, що ховає порожні картки на
   // /category), щоб не подавати Google тонкий/порожній контент.
@@ -108,5 +84,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.65,
   }));
 
-  return [...staticPages, ...articlePages, ...categoryPages, ...tenderPages];
+  // Sales-category-сторінки (двійник вище, 2026-09-25, лівер 7) — той
+  // самий принцип, тільки для Prozorro.Продажі.
+  const { data: saleCounts } = await supabase.rpc("get_distinct_selling_methods");
+  const nonEmptySaleCategories = new Set((saleCounts ?? []).filter((r: any) => Number(r.lot_count) > 0).map((r: any) => r.selling_method));
+  const salesCategoryPages: MetadataRoute.Sitemap = [
+    { url: `${base}/sales-category`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
+    ...SALE_CATEGORIES.filter((c) => nonEmptySaleCategories.has(c.code)).map((c) => ({
+      url: `${base}/sales-category/${c.code}`,
+      lastModified: now,
+      changeFrequency: "daily" as const,
+      priority: 0.65,
+    })),
+  ];
+
+  return [...staticPages, ...articlePages, ...categoryPages, ...salesCategoryPages];
 }
