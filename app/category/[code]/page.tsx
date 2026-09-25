@@ -2,11 +2,15 @@
  * app/category/[code]/page.tsx
  *
  * Programmatic SEO, крок 2 (2026-09-25) — сторінка однієї категорії:
- * реальна статистика + список останніх тендерів (реальні, з посиланнями
- * на /tenders/[id] — уже публічні й індексовані) + заклик зареєструватись
+ * реальна статистика + список останніх тендерів + заклик зареєструватись
  * побачити все. generateStaticParams рендерить усі реальні дивізії під
  * час білду (SEO-переваги SSG), revalidate — ISR-оновлення без нового
  * білду при кожній зміні даних.
+ *
+ * Правка того ж дня: посилання на кожен тендер ведуть НЕ прямо на
+ * /tenders/[id] (той живе під (app) і завжди вимагає сесію — гість
+ * мовчки відбивав на /login без контексту), а на /login?redirect=...
+ * з поверненням саме на клікнутий тендер після входу.
  */
 
 import type { Metadata } from "next";
@@ -161,9 +165,16 @@ export default async function CategoryPage({ params }: { params: Promise<{ code:
             </div>
             <div style={{ marginBottom: 32 }}>
               {sample.map((t) => (
+                // /tenders/[id] живе під (app) і завжди вимагає сесію —
+                // пряме посилання туди анонімного відвідувача (і, ймовірно,
+                // Google-краулер) мовчки відбивало на /login без жодного
+                // контексту (знайдено 2026-09-25, живим curl-тестом).
+                // Ведемо одразу на реєстрацію З return-адресою на цей-таки
+                // тендер — після входу людина потрапляє саме туди, куди
+                // клікала, а не губить намір на порожньому /login.
                 <Link
                   key={t.id}
-                  href={`/tenders/${t.id}`}
+                  href={`/login?mode=signup&redirect=${encodeURIComponent(`/tenders/${t.id}`)}`}
                   style={{ display: "block", padding: "16px 0", borderBottom: `1px solid ${LINE}`, textDecoration: "none", color: "#1C1B1A" }}
                 >
                   <div style={{ fontWeight: 500, fontSize: 15, marginBottom: 4 }}>{t.title}</div>
