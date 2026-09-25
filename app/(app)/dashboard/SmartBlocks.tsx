@@ -108,8 +108,11 @@ function formatDate(iso: string | null) {
 async function matchTenders(c: Criterion, limit = 4): Promise<{ items: MatchTender[]; count: number }> {
   let query = supabase
     .from("tenders")
+    // count: "estimated" (2026-09-25) — критерій без жодного звужуючого
+    // фільтра (cpv_prefix/region/...) рахував би COUNT(*) по майже всій
+    // tenders, той самий клас timeout-ризику, що зламав /sales того ж дня.
     .select("id, title, estimated_value, currency, date_published, status, buyers!inner(name, region, buyer_type)", {
-      count: "exact",
+      count: "estimated",
     })
     .not("status", "in", "(complete,cancelled,unsuccessful)")
     .order("date_published", { ascending: false, nullsFirst: false })
@@ -138,7 +141,7 @@ async function matchPlans(c: Criterion): Promise<{ items: MatchPlan[]; count: nu
   const todayISO = new Date().toISOString().slice(0, 10);
   let query = supabase
     .from("procurement_plans")
-    .select("id, title, budget, currency, planned_date, buyers!inner(name, region)", { count: "exact" })
+    .select("id, title, budget, currency, planned_date, buyers!inner(name, region)", { count: "estimated" })
     .or(`planned_date.gte.${todayISO},planned_date.is.null`)
     .order("planned_date", { ascending: true, nullsFirst: false })
     .limit(3);

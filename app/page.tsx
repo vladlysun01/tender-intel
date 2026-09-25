@@ -202,13 +202,18 @@ export default function LandingPage() {
   }, []);
 
   useEffect(() => {
+    // count: "estimated" (2026-09-25, реальний баг) — "exact" на обидві
+    // таблиці без фільтрів = COUNT(*) по 130К+ рядків, 3.4-9.3с напряму
+    // до бази, стабільно впирається в timeout PostgREST — цифри на
+    // лендінгу (перше, що бачить будь-який відвідувач) могли просто не
+    // з'явитись. estimated бере статистику з pg_class — миттєво.
     supabase
       .from("tenders")
-      .select("*", { count: "exact", head: true })
+      .select("*", { count: "estimated", head: true })
       .then(({ count }) => setTenderCount(count ?? null));
     supabase
       .from("sale_lots")
-      .select("*", { count: "exact", head: true })
+      .select("*", { count: "estimated", head: true })
       .then(({ count }) => setSaleLotCount(count ?? null));
   }, []);
 

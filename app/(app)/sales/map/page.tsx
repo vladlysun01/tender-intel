@@ -491,8 +491,11 @@ export default function SalesMapPage() {
 
     Promise.all([
       loadAllGeocodedLots(),
-      supabase.from("sale_lots").select("id", { count: "exact", head: true }),
-      supabase.from("sale_lots").select("id", { count: "exact", head: true }).not("lat", "is", null),
+      // count: "estimated" (2026-09-25) — "exact" COUNT(*) по sale_lots
+      // без індексу на lat займав 8.9с напряму до бази (Seq Scan), той
+      // самий клас проблеми, що зламав /sales список того ж дня.
+      supabase.from("sale_lots").select("id", { count: "estimated", head: true }),
+      supabase.from("sale_lots").select("id", { count: "estimated", head: true }).not("lat", "is", null),
     ]).then(([allLots, totalRes, geocodedTotalRes]) => {
       setLots(allLots);
       setTotalGeocoded(geocodedTotalRes.count ?? allLots.length);

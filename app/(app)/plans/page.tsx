@@ -64,7 +64,9 @@ export default function PlansPage() {
     const todayISO = new Date().toISOString().slice(0, 10);
     const { data, count } = await supabase
       .from("procurement_plans")
-      .select("id, title, category, cpv_code, budget, currency, planned_date, buyers(name, region, edrpou)", { count: "exact" })
+      // count: "estimated" (2026-09-25) — той самий клас timeout-ризику,
+      // знайдений і виправлений по всьому застосунку того ж дня.
+      .select("id, title, category, cpv_code, budget, currency, planned_date, buyers(name, region, edrpou)", { count: "estimated" })
       .or(`planned_date.gte.${todayISO},planned_date.is.null`)
       .order("planned_date", { ascending: true, nullsFirst: false })
       .range(from, from + PAGE_SIZE - 1);

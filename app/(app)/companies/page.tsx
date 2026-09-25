@@ -74,7 +74,8 @@ export default function CompaniesPage() {
     const from = page * PAGE_SIZE;
     const { data, count } = await supabase
       .from("companies")
-      .select("id, name, edrpou, region, total_bids, total_wins", { count: "exact" })
+      // count: "estimated" (2026-09-25) — той самий клас timeout-ризику.
+      .select("id, name, edrpou, region, total_bids, total_wins", { count: "estimated" })
       .order("total_wins", { ascending: false })
       .range(from, from + PAGE_SIZE - 1);
     setCompanies(data ?? []);

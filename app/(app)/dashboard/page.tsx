@@ -342,7 +342,10 @@ export default function DashboardPage() {
   }, []);
 
   async function loadFilters() {
-    const { count, error: countError } = await supabase.from("tenders").select("*", { count: "exact", head: true });
+    // count: "estimated" (2026-09-25) — "exact" по всій tenders (141К+)
+    // без фільтрів займав 3.4с напряму до бази, надто близько до межі
+    // timeout PostgREST, той самий клас проблеми, що зламав /sales.
+    const { count, error: countError } = await supabase.from("tenders").select("*", { count: "estimated", head: true });
     if (countError) {
       console.error("Count error:", countError);
       setErrorMsg(countError.message + (countError.hint ? ` (${countError.hint})` : ""));
@@ -368,8 +371,12 @@ export default function DashboardPage() {
       .from("tenders")
       // !inner — щоб .eq("buyers.region", ...) нижче реально фільтрував (без
       // !inner PostgREST ігнорує filter на embedded resource)
+      // count: "estimated" — те саме: дефолтний (без фільтрів) вигляд
+      // цього списку рахував би COUNT(*) по join tenders×buyers (3.7с
+      // напряму до бази) на КОЖЕН візит /dashboard, найважливішу
+      // сторінку продукту.
       .select("id, title, category, cpv_code, estimated_value, currency, status, date_published, deadline, buyer_id, buyers!inner(name, region)", {
-        count: "exact",
+        count: "estimated",
       })
       .order("date_published", { ascending: false, nullsFirst: false })
       .range(from, to);

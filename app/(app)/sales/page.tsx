@@ -112,7 +112,13 @@ export default function SalesPage() {
     setLoading(true);
     let query = supabase
       .from("sale_lots")
-      .select("id, title, selling_method, status, value_amount, currency, region, seller_name, tender_period_end, date_published", { count: "exact" })
+      // count: "estimated" (2026-09-25, реальний баг) — "exact" вимагає
+      // COUNT(*) по всій таблиці (131К+ рядків) без фільтрів: 9.3с напряму
+      // до бази, стабільно впирається в timeout PostgREST — сторінка
+      // "Список лотів" показувала "Знайдено: 0" / вічне "Завантаження..."
+      // саме на дефолтному (без фільтрів) вигляді. estimated бере
+      // статистику з pg_class замість живого сканування — миттєво.
+      .select("id, title, selling_method, status, value_amount, currency, region, seller_name, tender_period_end, date_published", { count: "estimated" })
       .order("date_modified", { ascending: false })
       .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
 
