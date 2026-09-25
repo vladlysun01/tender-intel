@@ -7,6 +7,7 @@ import {
   Line,
   BarChart,
   Bar,
+  Cell,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -24,8 +25,10 @@ type TrendPoint = {
   tender_count: number;
 };
 
+type CategoryStat = { category: string; tender_count: number };
+
 export default function TrendsPage() {
-  const [categories, setCategories] = useState<string[]>([]);
+  const [categoryStats, setCategoryStats] = useState<CategoryStat[]>([]);
   const [category, setCategory] = useState("");
   const [trend, setTrend] = useState<TrendPoint[]>([]);
   const [loading, setLoading] = useState(false);
@@ -40,14 +43,14 @@ export default function TrendsPage() {
   }, [category]);
 
   async function loadCategories() {
-    // get_distinct_categories() рахує по ВСІХ тендерах, а не по довільних
-    // перших N без сортування — і сортує за кількістю, щоб найпопулярніші
-    // (з реальним розкидом по місяцях) йшли першими в списку.
+    // get_distinct_categories() рахує по ВСІХ тендерах — той самий виклик,
+    // що вже живив лише дропдаун, тепер живить ще й діаграму розподілу
+    // нижче (2026-09-25, запит користувача — "яка діаграма цікава" —
+    // без жодного нового запиту, дані вже завантажені).
     const { data } = await supabase.rpc("get_distinct_categories");
-    const unique = (data ?? []).map((row: any) => row.category as string);
-    const top100 = unique.slice(0, 100);
-    if (unique.length > 0) setCategory(unique[0]); // найпопулярніша — типова, до сортування
-    setCategories([...top100].sort((a, b) => a.localeCompare(b, "uk"))); // а сам список — за абеткою, щоб було зручно шукати
+    const rows = ((data ?? []) as CategoryStat[]).slice(0, 100);
+    if (rows.length > 0) setCategory(rows[0].category); // найпопулярніша — типова, до сортування
+    setCategoryStats([...rows].sort((a, b) => a.category.localeCompare(b.category, "uk"))); // дропдаун — за абеткою
   }
 
   async function loadTrend(cat: string) {
@@ -61,6 +64,12 @@ export default function TrendsPage() {
     ...t,
     monthLabel: new Date(t.month).toLocaleDateString("uk-UA", { month: "short", year: "2-digit" }),
   }));
+
+  // Найбільша категорія (лідер за кількістю) — контекст для читання
+  // діаграми розподілу нижче: скільки саме поточна вибрана категорія
+  // важить відносно найбільшої.
+  const topCategoryStats = [...categoryStats].sort((a, b) => b.tender_count - a.tender_count).slice(0, 20);
+  const totalTenders = categoryStats.reduce((s, c) => s + c.tender_count, 0);
 
   return (
     <div className="page-pad" style={{ maxWidth: 1100, margin: "0 auto", padding: "60px 32px" }}>
@@ -77,8 +86,7 @@ export default function TrendsPage() {
         цілком (наприклад, партії з 500 упаковок паперу за раз), а не ціна за одну штуку/одиницю товару — Prozorro не
         завжди публікує кількість і ціну за одиницю в машинозчитуваному вигляді, тому порахувати "ціну за штуку" по всій
         категорії ще не можемо. Тому стрибки графіка можуть означати як зміну ринкової ціни, так і зміну типового обсягу
-        закупівлі (більші або менші лоти того місяця). Нижче — окремо кількість тендерів по місяцях, щоб було видно, чи
-        стрибок вартості повʼязаний зі сплеском активності замовників.
+        закупівлі (більші або менші лоти того місяця).
       </div>
 
       <select
@@ -97,9 +105,9 @@ export default function TrendsPage() {
           boxSizing: "border-box",
         }}
       >
-        {categories.map((c) => (
-          <option key={c} value={c}>
-            {c}
+        {categoryStats.map((c) => (
+          <option key={c.category} value={c.category}>
+            {c.category} ({c.tender_count.toLocaleString("uk-UA")})
           </option>
         ))}
       </select>
@@ -107,11 +115,11 @@ export default function TrendsPage() {
       {loading ? (
         <div style={{ color: MUTED }}>Рахую...</div>
       ) : formattedTrend.length < 2 ? (
-        <div style={{ color: MUTED }}>Замало даних по цій категорії для графіка (потрібно 2+ місяці з тендерами).</div>
+        <div style={{ color: MUTED, marginBottom: 48 }}>Замало даних по цій категорії для графіка (потрібно 2+ місяці з тендерами).</div>
       ) : (
-        <>
+        <div style={{ marginBottom: 48 }}>
           <div style={{ fontSize: 13, fontWeight: 500, color: "#1C1B1A", marginBottom: 12 }}>
-            Середня вартість лоту, ₴
+            Середня вартість лоту, ₴ — {category}
           </div>
           <div style={{ width: "100%", height: 340 }}>
             <ResponsiveContainer>
@@ -131,22 +139,37 @@ export default function TrendsPage() {
               </LineChart>
             </ResponsiveContainer>
           </div>
+        </div>
+      )}
 
-          <div style={{ fontSize: 13, fontWeight: 500, color: "#1C1B1A", margin: "40px 0 12px" }}>
-            Кількість опублікованих тендерів
+      {/* Розподіл за категоріями (запит користувача 2026-09-25: "одну
+          діаграму за якимись параметрами", "кількість опублікованих
+          тендерів" по місяцях — прибрано, замінено на щось дійсно
+          корисне для вибору категорії: де взагалі зосереджений ринок,
+          топ-20 з ~100+ категорій, щоб не розтягувати сторінку). */}
+      {topCategoryStats.length > 0 && (
+        <div>
+          <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 4 }}>
+            Топ-20 категорій за кількістю тендерів
           </div>
-          <div style={{ width: "100%", height: 220 }}>
-            <ResponsiveContainer>
-              <BarChart data={formattedTrend} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-                <CartesianGrid stroke={LINE_COLOR} vertical={false} />
-                <XAxis dataKey="monthLabel" stroke={MUTED} fontSize={12} />
-                <YAxis stroke={MUTED} fontSize={12} allowDecimals={false} />
-                <Tooltip formatter={(value: any) => [value, "Тендерів опубліковано"]} labelStyle={{ color: "#1C1B1A" }} />
-                <Bar dataKey="tender_count" fill="#3FAE7A" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+          <div style={{ color: MUTED, fontSize: 13, marginBottom: 16 }}>
+            Разом {totalTenders.toLocaleString("uk-UA")} тендерів у базі — де саме зосереджена активність держзакупівель.
+            Вибрана категорія підсвічена.
           </div>
-        </>
+          <ResponsiveContainer width="100%" height={Math.max(200, topCategoryStats.length * 30)}>
+            <BarChart data={topCategoryStats} layout="vertical" margin={{ left: 10, right: 30, top: 10 }}>
+              <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={LINE_COLOR} />
+              <XAxis type="number" tick={{ fontSize: 10, fill: MUTED }} tickFormatter={(v) => new Intl.NumberFormat("uk-UA", { notation: "compact" }).format(v)} />
+              <YAxis type="category" dataKey="category" tick={{ fontSize: 11.5, fill: "#1C1B1A" }} width={220} />
+              <Tooltip formatter={(v: number) => [v.toLocaleString("uk-UA"), "Тендерів"]} />
+              <Bar dataKey="tender_count" radius={[0, 4, 4, 0]}>
+                {topCategoryStats.map((c) => (
+                  <Cell key={c.category} fill={GREEN} fillOpacity={c.category === category ? 1 : 0.35} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       )}
     </div>
   );
