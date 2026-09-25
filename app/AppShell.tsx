@@ -30,32 +30,6 @@ const INK = "#1C1B1A";
 type SidebarLink = { href: string; label: string };
 type SidebarGroup = { label: string; links: SidebarLink[] };
 
-// Стиль вкладки Тендери/Продажі — винесено, бо тепер рендериться в
-// ДВОХ різних місцях рядка (розведені по різні боки, не поруч), а не
-// одним .map() по масиву. Активна "пробиває" сіру риску-розділювач
-// рядка знизу (alignSelf:"stretch" + marginBottom:-1 + власний білий
-// borderBottom, що перекриває свій відрізок сірої лінії).
-function tabLinkStyle(active: boolean): React.CSSProperties {
-  return {
-    fontSize: 14,
-    fontWeight: 600,
-    textDecoration: "none",
-    display: "flex",
-    alignItems: "center",
-    padding: "8px 16px",
-    color: active ? GREEN : MUTED,
-    background: active ? "#fff" : "transparent",
-    alignSelf: active ? "stretch" : "center",
-    marginBottom: active ? -1 : 0,
-    border: active ? `1px solid ${LINE}` : "1px solid transparent",
-    borderBottom: active ? "1px solid #fff" : "1px solid transparent",
-    borderRadius: "10px 10px 0 0",
-    position: "relative",
-    zIndex: active ? 2 : 1,
-    transition: "all .15s",
-  };
-}
-
 const TENDER_GROUPS: SidebarGroup[] = [
   { label: "Пошук", links: [
     // "Дашборд" → "Список тендерів" (2026-09-25, запит користувача:
@@ -167,29 +141,16 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
           zIndex: 50,
           background: "rgba(255,255,255,0.94)",
           backdropFilter: "blur(12px)",
-          padding: "10px 20px 0",
+          borderBottom: `1px solid ${LINE}`,
+          padding: "10px 20px",
         }}
       >
-        {/* Риска-розділювач тепер на ЦЬОМУ рядку (не на <header>), щоб
-            активна вкладка могла "пробити" її й на 1px з'єднатись з
-            контентом знизу — border живе тут, а тег вкладки перекриває
-            рівно свій відрізок через marginBottom:-1 (запит користувача
-            2026-09-25, малюнок: лінія не йде суцільно під активною
-            вкладкою, а обходить її). alignItems:"stretch" замість
-            "center" — щоб alignSelf:"stretch" на активній вкладці міг
-            розтягнути її на всю висоту рядка без магічних пікселів. */}
-        {/* БЕЗ maxWidth (2026-09-25, живий скріншот користувача) —
-            "Продажі" мав опинятись біля правого краю ЕКРАНА, поруч із
-            Тарифи/Команда/аватаром, а централізована колонка 1400px
-            лишала порожні поля з обох боків на широких екранах і тягла
-            "Продажі" ближче до центру, не до правого краю. */}
-        <div style={{ display: "flex", alignItems: "stretch", gap: 20, borderBottom: `1px solid ${LINE}`, paddingBottom: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 20, maxWidth: 1400, margin: "0 auto" }}>
           <button
             className="shell-sidebar-toggle"
             onClick={() => setSidebarOpen((v) => !v)}
             aria-label="Меню інструментів"
             style={{
-              alignSelf: "center",
               background: "none", border: `1px solid ${LINE}`, borderRadius: 8,
               width: 36, height: 36, alignItems: "center", justifyContent: "center", cursor: "pointer", fontSize: 16, flexShrink: 0,
             }}
@@ -197,37 +158,36 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
             {sidebarOpen ? "✕" : "☰"}
           </button>
 
-          <a href="/" style={{ alignSelf: "center", display: "flex", alignItems: "center", textDecoration: "none", flexShrink: 0 }}>
+          <a href="/" style={{ display: "flex", alignItems: "center", textDecoration: "none", flexShrink: 0 }}>
             <Logo size="compact" />
           </a>
 
-          {/* Вкладки тепер РОЗНЕСЕНІ по різні боки навбару, не стоять
-              поруч (2026-09-25, малюнок користувача — "тендер і продажі
-              не стоять рядом а розділені", той самий "розділити
-              приблизно пополам", що просив ще раніше): Тендери — одразу
-              біля лого зліва, Продажі — біля Тарифів/Команди справа,
-              між ними гнучкий проміжок (flex:1 нижче). Ведуть одразу на
-              Деск, не на пошуковий список ("коли перемикаєся... шоб
-              відкривався деск а не дашборд").
-              Риска-розділювач під рядком — суцільна (border на самому
-              рядку), АКТИВНА вкладка "пробиває" її: alignSelf:"stretch"
-              розтягує саме її на всю висоту рядка, marginBottom:-1 і
-              власний білий borderBottom перекривають рівно свій відрізок
-              сірої лінії — лінія оминає активну вкладку, не йде під нею
-              суцільно, з обох можливих позицій. */}
-          <Link href="/desk" style={tabLinkStyle(!isSales)}>
-            Тендери
-          </Link>
+          <nav style={{ display: "flex", gap: 6 }}>
+            {[{ href: "/desk", label: "Тендери", active: !isSales }, { href: "/sales/desk", label: "Продажі", active: isSales }].map((t) => (
+              <Link
+                key={t.href}
+                href={t.href}
+                style={{
+                  fontSize: 14,
+                  fontWeight: 600,
+                  textDecoration: "none",
+                  padding: "8px 16px",
+                  borderRadius: 100,
+                  color: t.active ? GREEN : MUTED,
+                  background: t.active ? GREEN_SOFT : "transparent",
+                  transition: "all .15s",
+                }}
+              >
+                {t.label}
+              </Link>
+            ))}
+          </nav>
 
           <div style={{ flex: 1 }} />
 
-          <Link href="/sales/desk" style={tabLinkStyle(isSales)}>
-            Продажі
-          </Link>
-
           {/* Компактний кластер: тарифи/команда завжди на видноті, решта —
               за випадним меню акаунту, щоб не плодити знову довгий рядок. */}
-          <div style={{ alignSelf: "center", display: "flex", alignItems: "center", gap: 4 }} className="shell-tab-label">
+          <div style={{ display: "flex", alignItems: "center", gap: 4 }} className="shell-tab-label">
             {TOP_UTILITY.map((l) => (
               <Link
                 key={l.href}
@@ -240,7 +200,7 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
           </div>
 
           {userEmail && (
-            <div ref={accountRef} style={{ alignSelf: "center", position: "relative" }}>
+            <div ref={accountRef} style={{ position: "relative" }}>
               <button
                 onClick={() => setAccountOpen((v) => !v)}
                 style={{
