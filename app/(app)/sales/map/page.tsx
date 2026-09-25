@@ -114,6 +114,7 @@ type MapLot = {
   lat: number;
   lng: number;
   status: string | null;
+  item_type: string | null;
 };
 
 // Переважна більшість архіву Prozorro.Продажі — давно завершені/скасовані/
@@ -235,7 +236,7 @@ function pointInGeometry(pt: [number, number], geometry: any): boolean {
 // злегка відрізнятись між сусідніми фрагментами тайлу під час довантаження,
 // що само по собі провокувало зайві перерахунки й мерехтіння) — щоб не
 // викликати setData()/setFilter() знову з тим самим результатом.
-type VisibleLot = { id: string; lng: number; lat: number; color: string; category: CategoryKey };
+type VisibleLot = { id: string; lng: number; lat: number; color: string; category: CategoryKey; itemType: string | null };
 
 // ВАЖЛИВО (2026-09-18, знайдено через детальні скріни користувача):
 // раніше джерелом лотів для підсвітки був queryRenderedFeatures по шару
@@ -304,8 +305,23 @@ function applyBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: str
   const pad = 0.002;
   const west = b.getWest() - pad, east = b.getEast() + pad;
   const south = b.getSouth() - pad, north = b.getNorth() + pad;
+  // itemType === "realEstate" — КЛЮЧОВИЙ фільтр (2026-09-26, знайдено
+  // headless-браузером: одна вантажівка, продана лікарнею, пофарбувала
+  // ВЕСЬ багатокорпусний кампус лікарні в зелений). Рухоме майно (машини,
+  // металобрухт, обладнання) у Prozorro геокодується на адресу
+  // ПРОДАВЦЯ, а не самого майна — підсвічувати "будівлю" для такого лота
+  // означає підсвічувати будівлю продавця, що вводить в оману, навіть
+  // коли алгоритм зіставлення технічно спрацював правильно. Земля
+  // (land_rental) виключена так само й раніше — точних меж ділянки
+  // нема.
   const candidates = lotsRef.current.filter(
-    (l) => l.category !== "land_rental" && l.lng >= west && l.lng <= east && l.lat >= south && l.lat <= north
+    (l) =>
+      l.category !== "land_rental" &&
+      l.itemType === "realEstate" &&
+      l.lng >= west &&
+      l.lng <= east &&
+      l.lat >= south &&
+      l.lat <= north
   );
 
   if (candidates.length === 0) {
@@ -334,6 +350,13 @@ function applyBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: str
     const coords: [number, number] = [lot.lng, lot.lat];
     const building = buildings.find((b2) => pointInGeometry(coords, b2.geometry));
     if (!building || building.id == null) continue; // без стабільного id ховати оригінал безпечно не можемо
+
+    // Захист навіть для itemType==="realEstate": якщо будівля в OSM —
+    // MultiPolygon із багатьма розʼєднаними корпусами (великий комплекс
+    // на кшталт лікарняного кампусу), пропускаємо — один невеликий лот не
+    // повинен фарбувати десяток окремих 3D-блоків одночасно.
+    const ringCount = building.geometry?.type === "MultiPolygon" ? building.geometry.coordinates.length : 1;
+    if (ringCount > 3) continue;
 
     const priority = CATEGORY_PRIORITY[lot.category] ?? 0;
     const existing = byBuilding.get(building.id);
@@ -585,7 +608,7 @@ export default function SalesMapPage() {
       for (let from = 0; from < MAX_LOTS; from += PAGE) {
         const { data, error } = await supabase
           .from("sale_lots")
-          .select("id, title, selling_method, value_amount, currency, region, locality, lat, lng, status")
+          .select("id, title, selling_method, value_amount, currency, region, locality, lat, lng, status, item_type")
           .not("lat", "is", null)
           .not("lng", "is", null)
           .order("id")
@@ -634,7 +657,12 @@ export default function SalesMapPage() {
         .filter((lot) => !activeOnly || isLotActive(lot.status))
         .map((lot) => ({
           type: "Feature" as const,
-          properties: { id: lot.id, color: classify(lot.selling_method).color, category: classify(lot.selling_method).key },
+          properties: {
+            id: lot.id,
+            color: classify(lot.selling_method).color,
+            category: classify(lot.selling_method).key,
+            itemType: lot.item_type,
+          },
           geometry: { type: "Point" as const, coordinates: [lot.lng, lot.lat] },
         })),
     [lots, activeKeys, activeOnly]
@@ -803,20 +831,19 @@ export default function SalesMapPage() {
       // Курсор-pointer/клік для unclustered-point і підсвічених будівель —
       // у консолідованому ефекті нижче (там же, де і lookup лота за id).
 
-      // ТИМЧАСОВО ВИМКНЕНО (2026-09-26) — підсвітка будівель кольором
-      // категорії показувала явно неправильні дані: користувач бачив
-      // десятки зелених ("Продаж майна") будівель одразу в районі, де в
-      // базі геокодовано лише 3 лоти цієї категорії загалом (перевірено
-      // напряму SQL-запитом). Точний механізм не встановлено (перевірено
-      // pointInGeometry, CATEGORY_PRIORITY, debounce — видимого багу в
-      // логіці не знайдено, а живого браузера для дебагу нема), тож
-      // краще прибрати те, що вводить в оману, ніж лишити гадану "фіксом"
-      // жити на проді. Точкові маркери (unclustered-point) лишаються —
-      // вони показують дані коректно (перевірено), просто без кольору
-      // будівлі під ними. НЕ вмикати назад без реального дебагу в
-      // браузері (Network/Layers у DevTools), інакше знову той самий
-      // репорт.
-      // map.on("idle", () => scheduleHighlightRefresh(map, highlightKeyRef, visibleLotsRef, highlightDebounceRef));
+      // Підсвітка будівель — ПОВЕРНУТО (2026-09-26) після знайденої й
+      // виправленої причини: headless-браузером (Playwright, поза
+      // застосунком) відтворено точний випадок користувача — одна
+      // вантажівка, продана лікарнею (рухоме майно, геокодоване на
+      // адресу ПРОДАВЦЯ, не самого майна), матчилась на ОДНУ будівлю в
+      // OSM, яка виявилась багатокорпусним кампусом лікарні — звідси
+      // "десятки зелених будинків" з одного лота. Фікс: candidates вище
+      // тепер вимагає itemType==="realEstate" (рухоме майно повністю
+      // виключено з підсвітки будівель, лишається лише як маркер-крапка),
+      // плюс страховка на розмір geometry (>3 розʼєднаних полігонів —
+      // пропускаємо). "idle" (не once!) фактично означає "карта щойно
+      // домалювала все, що мала" — через scheduleHighlightRefresh (debounce).
+      map.on("idle", () => scheduleHighlightRefresh(map, highlightKeyRef, visibleLotsRef, highlightDebounceRef));
       map.on("zoomend", () => {
         setCurrentZoom(map.getZoom());
         updateClusterVisibility(map);
@@ -828,8 +855,11 @@ export default function SalesMapPage() {
       map.on("moveend", () => saveMapView(map));
       updateClusterVisibility(map);
 
-      // Той самий вимкнений функціонал підсвітки — див. коментар вище на "idle".
-      // safetyNetRef.current = setInterval(() => scheduleHighlightRefresh(map, highlightKeyRef, visibleLotsRef, highlightDebounceRef), 1500);
+      // Запобіжник: "idle" теоретично може спрацювати ДО того, як тайли
+      // реально довантажились — isSourceLoaded()-перевірка всередині
+      // applyBuildingHighlights коректно нічого не робить, поки не готово,
+      // цей інтервал просто дає їй ще один шанс спрацювати згодом.
+      safetyNetRef.current = setInterval(() => scheduleHighlightRefresh(map, highlightKeyRef, visibleLotsRef, highlightDebounceRef), 1500);
 
       setMapReady(true);
       setCurrentZoom(map.getZoom());
@@ -927,8 +957,9 @@ export default function SalesMapPage() {
       lat: f.geometry.coordinates[1],
       color: f.properties.color,
       category: f.properties.category,
+      itemType: f.properties.itemType,
     }));
-    // scheduleHighlightRefresh(map, highlightKeyRef, visibleLotsRef, highlightDebounceRef);
+    scheduleHighlightRefresh(map, highlightKeyRef, visibleLotsRef, highlightDebounceRef);
   }, [filteredFeatures, mapReady]);
 
   function toggleCategory(key: CategoryKey) {
