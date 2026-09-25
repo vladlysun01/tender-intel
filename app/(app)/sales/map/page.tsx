@@ -737,7 +737,13 @@ export default function SalesMapPage() {
     const handler = (e: maplibregl.MapLayerMouseEvent) => {
       const id = e.features?.[0]?.properties?.id;
       const lot = lots.find((l) => l.id === id);
-      if (lot) setSelected(lot);
+      if (!lot) return;
+      // Захист поруч із самим показом попапу, а не лише неявно через
+      // upstream-фільтрацію в filteredFeatures/visibleLotsRef — `lots` тут
+      // повний невідфільтрований список, тож без цієї перевірки клік міг
+      // би показати лот, що вже не проходить поточні фільтри легенди.
+      const passesFilter = activeKeys.has(classify(lot.selling_method).key) && (!activeOnly || isLotActive(lot.status));
+      if (passesFilter) setSelected(lot);
     };
     const clickLayers = ["unclustered-point", "highlighted-buildings-fill", "highlighted-buildings-3d"];
     const setPointer = () => (map.getCanvas().style.cursor = "pointer");
@@ -754,12 +760,24 @@ export default function SalesMapPage() {
         map.off("mouseleave", layer, unsetPointer);
       }
     };
-  }, [lots, mapReady]);
+  }, [lots, mapReady, activeKeys, activeOnly]);
 
   // Повернення з деталей лота (кнопка "Назад до карти") відновлює не лише
   // позицію камери, а й той самий попап лота, що був відкритий — один раз,
   // щойно дані лотів завантажені; restoredSelectionRef захищає від
   // повторного відкриття попапу, якщо користувач сам його закриє.
+  //
+  // ФІКС (2026-09-26, знайдено користувачем скріншотом: "оранжеві
+  // будиночки підсвічуються, але інфа за ними якась застаріла") —
+  // `lots` тут ЗАВЖДИ повний невідфільтрований список (сам фільтр — лише
+  // в похідному filteredFeatures/visibleLotsRef, `lots` не перезаписується).
+  // Тобто пошук за savedId міг знайти лот, що вже не проходить поточні
+  // фільтри (не "дійсний" чи категорія вимкнена в легенді) — той самий
+  // лот, з якого користувач щойно повернувся з деталей ще ДО того, як він
+  // сам увімкнув "Лише дійсні"/зняв категорію. Попап тоді показував
+  // реальні, але вже нерелевантні (застарілі щодо поточних фільтрів) дані
+  // лота, який на самій карті вже не мав би підсвічуватись і бути
+  // клікабельним узагалі — звідси відчуття "не той будиночок/застаріле".
   useEffect(() => {
     if (restoredSelectionRef.current || lots.length === 0) return;
     restoredSelectionRef.current = true;
@@ -768,10 +786,13 @@ export default function SalesMapPage() {
       if (!savedId) return;
       sessionStorage.removeItem(MAP_SELECTED_KEY);
       const lot = lots.find((l) => l.id === savedId);
-      if (lot) setSelected(lot);
+      if (!lot) return;
+      const passesFilter = activeKeys.has(classify(lot.selling_method).key) && (!activeOnly || isLotActive(lot.status));
+      if (passesFilter) setSelected(lot);
     } catch {
       // ігноруємо
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lots]);
 
   // Дані джерела — перебудовуються при зміні активних категорій легенди.
