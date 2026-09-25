@@ -119,8 +119,34 @@
   animation: dot-pulse 1s ease-in-out infinite;
 }
 
+/* "Тендер полетів у команду" — одноразовий бейдж, що зʼявляється поверх
+   картки конвеєра одразу після кліку "→ команді" (PipelineSection.tsx,
+   SalesPipelineSection.tsx), 2026-09-26: наочне підтвердження, що клік
+   спрацював, до того як список перезавантажиться. Летить по діагоналі
+   вгору-вправо й розчиняється — той самий напрямок, що умовний "деск
+   команди" в навбарі (праворуч). */
+@keyframes fly-to-team {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.9); }
+  15% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(70px, -60px) scale(0.75); }
+}
+.fly-to-team-badge {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  background: #1F7A4D;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  pointer-events: none;
+  animation: fly-to-team 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  z-index: 5;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .faq-answer, .btn-pop, .card-lift, .dot-pulse, .site-nav-line {
+  .faq-answer, .btn-pop, .card-lift, .dot-pulse, .site-nav-line, .fly-to-team-badge {
     transition: none !important;
     animation: none !important;
   }

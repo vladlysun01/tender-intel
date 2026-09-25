@@ -110,6 +110,14 @@ export default function SalesPipelineSection() {
   const [viewMode, setViewMode] = useState<"personal" | "team">("personal");
   const [expandedItem, setExpandedItem] = useState<PipelineItem | null>(null);
   const [celebrateId, setCelebrateId] = useState<string | null>(null);
+  // Той самий підхід, що в PipelineSection.tsx (тендери): "поділитись"
+  // створює окрему командну копію, а не переносить особистий рядок.
+  const [sharedLotIds, setSharedLotIds] = useState<Set<string>>(new Set());
+  const [userId, setUserId] = useState<string | null>(null);
+  // Той самий "летить у команду" бейдж, що й на тендерах (PipelineSection.tsx) —
+  // клас .fly-to-team-badge/@keyframes fly-to-team спільні, в globals.css.
+  const [flyingId, setFlyingId] = useState<string | null>(null);
+  const [flyKey, setFlyKey] = useState(0);
 
   const valueByStage = useMemo(() => {
     return COLUMNS.map((col) => {
@@ -130,6 +138,8 @@ export default function SalesPipelineSection() {
       setLoading(false);
       return;
     }
+
+    setUserId(user.id);
 
     let activeTeam: { id: string; name: string } | null = null;
     const teamRes = await fetch("/api/team", { headers: { Authorization: `Bearer ${session.access_token}` } });
@@ -157,6 +167,13 @@ export default function SalesPipelineSection() {
 
     setItems((data ?? []) as any as PipelineItem[]);
     setLoading(false);
+
+    if (activeTeam) {
+      const { data: teamRows } = await supabase.from("saved_lots").select("lot_id").eq("team_id", activeTeam.id);
+      setSharedLotIds(new Set((teamRows ?? []).map((r) => r.lot_id)));
+    } else {
+      setSharedLotIds(new Set());
+    }
   }, [viewMode]);
 
   useEffect(() => {
@@ -165,11 +182,26 @@ export default function SalesPipelineSection() {
   }, [load]);
 
   async function toggleShareWithTeam(item: PipelineItem) {
-    if (!team) return;
-    const newTeamId = item.team_id ? null : team.id;
-    const { error } = await supabase.from("saved_lots").update({ team_id: newTeamId }).eq("id", item.id);
-    if (error) return;
-    track(newTeamId ? "sales_pipeline_share_with_team" : "sales_pipeline_unshare_from_team", { lotId: item.lot_id });
+    if (!team || !userId) return;
+    const alreadyShared = sharedLotIds.has(item.lot_id);
+
+    if (alreadyShared) {
+      const { error } = await supabase.from("saved_lots").delete().eq("team_id", team.id).eq("lot_id", item.lot_id);
+      if (error) return;
+      track("sales_pipeline_unshare_from_team", { lotId: item.lot_id });
+    } else {
+      const { error } = await supabase
+        .from("saved_lots")
+        .insert({ user_id: userId, lot_id: item.lot_id, team_id: team.id, status: item.status });
+      if (error) {
+        console.error("Не вдалось поділитись з командою:", error);
+        return;
+      }
+      track("sales_pipeline_share_with_team", { lotId: item.lot_id });
+      setFlyingId(item.id);
+      setFlyKey((k) => k + 1);
+      setTimeout(() => setFlyingId((f) => (f === item.id ? null : f)), 900);
+    }
     load();
   }
 
@@ -290,6 +322,7 @@ export default function SalesPipelineSection() {
                     const profitColor = profitColors(item.calculated_margin_pct);
                     const isExpanded = expandedItem?.id === item.id;
                     const isCelebrating = celebrateId === item.id;
+                    const isFlying = flyingId === item.id;
 
                     return (
                       <div
@@ -298,15 +331,24 @@ export default function SalesPipelineSection() {
                         onDragStart={(e) => e.dataTransfer.setData("text/plain", item.id)}
                         className="card-lift"
                         style={{
+                          position: "relative",
+                          overflow: "hidden",
                           background: "#fff",
                           border: `1px solid ${isDead ? "#E8B4B4" : isExpanded ? GREEN : LINE}`,
                           borderRadius: 12,
                           padding: "22px 20px",
                           cursor: "grab",
                           transition: "box-shadow .3s ease, border-color .2s ease",
-                          boxShadow: isCelebrating ? "0 0 0 4px rgba(31,122,77,0.25)" : "none",
+                          boxShadow: isCelebrating
+                            ? "0 0 0 4px rgba(31,122,77,0.25)"
+                            : "0 6px 14px -10px rgba(15,20,18,0.18)",
                         }}
                       >
+                        {isFlying && (
+                          <div key={flyKey} className="fly-to-team-badge">
+                            👥 → команді
+                          </div>
+                        )}
                         {isDead && (
                           <div style={{ fontSize: 11, color: RED, fontWeight: 600, marginBottom: 6 }}>
                             ⚠️ Лот {l.status === "cancelled" ? "скасовано" : "не відбувся"}
@@ -348,6 +390,11 @@ export default function SalesPipelineSection() {
                               🕓 {daysSince(item.status_updated_at)} дн. тут
                             </span>
                           )}
+                          {viewMode === "personal" && sharedLotIds.has(item.lot_id) && (
+                            <span style={{ fontSize: 10, fontWeight: 600, padding: "2px 6px", borderRadius: 999, background: "#E3F3E9", color: GREEN }} title={`Видно на деску команди "${team?.name ?? ""}"`}>
+                              👥 у команді
+                            </span>
+                          )}
                         </div>
 
                         <div style={{ display: "flex", gap: 12, marginTop: 8, alignItems: "center" }}>
@@ -360,9 +407,18 @@ export default function SalesPipelineSection() {
                           {team && viewMode === "personal" && (
                             <button
                               onClick={() => toggleShareWithTeam(item)}
-                              style={{ fontSize: 10.5, color: MUTED, background: "none", border: "none", cursor: "pointer", padding: 0 }}
+                              title={sharedLotIds.has(item.lot_id) ? "Прибрати з командного деску" : `Поділитись з командою "${team.name}" (лишиться і в тебе)`}
+                              style={{
+                                fontSize: 10.5,
+                                color: sharedLotIds.has(item.lot_id) ? GREEN : MUTED,
+                                fontWeight: sharedLotIds.has(item.lot_id) ? 600 : 400,
+                                background: "none",
+                                border: "none",
+                                cursor: "pointer",
+                                padding: 0,
+                              }}
                             >
-                              → команді
+                              {sharedLotIds.has(item.lot_id) ? "✓ у команді" : "→ команді"}
                             </button>
                           )}
                         </div>

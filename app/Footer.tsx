@@ -97,9 +97,23 @@ export default function Footer() {
           {/* Особистий email навмисно прибраний зі сторінки — тимчасово, до
               підключення корпоративної пошти. Сторінка /contacts пояснює це
               й лишається робочою точкою входу для звернень. */}
-          <a href="/contacts" className="footer-link" style={{ color: "white", fontSize: 13.5, textDecoration: "none" }}>
-            Написати нам
-          </a>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <a href="/contacts" className="footer-link" style={{ color: "white", fontSize: 13.5, textDecoration: "none" }}>
+              Написати нам
+            </a>
+            {/* Бот сповіщень за критеріями тендерів роками працював без жодного
+                посилання на сайті (запит користувача, 2026-09-26) — тепер видно
+                і анонімним відвідувачам лендінгу, не лише в кабінеті. */}
+            <a
+              href="https://t.me/tender_intel_newsBot"
+              target="_blank"
+              rel="noreferrer"
+              className="footer-link"
+              style={{ color: "white", fontSize: 13.5, textDecoration: "none" }}
+            >
+              Telegram-бот сповіщень
+            </a>
+          </div>
         </div>
       </div>
 

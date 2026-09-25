@@ -33,10 +33,14 @@ function formatMoney(amount: number | null, currency: string | null) {
   return new Intl.NumberFormat("uk-UA").format(amount) + " " + (currency ?? "UAH");
 }
 
+// Той самий токен тіні, що фічі-картки на лендінгу (app/page.tsx) — щоб
+// світлі блоки деску читались як окремі картки, а не як текст на фоні
+// (запит користувача, 2026-09-26: "добав тіні до всіх світлих блоків").
 const cardStyle: React.CSSProperties = {
   border: `1px solid ${LINE}`,
   borderRadius: 14,
   padding: "24px 26px",
+  boxShadow: "0 22px 44px -22px rgba(15,20,18,0.16), 0 6px 14px -8px rgba(15,20,18,0.07)",
 };
 
 export default function DeskPage() {
@@ -139,11 +143,8 @@ export default function DeskPage() {
       <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         TenderIntel · деск
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 12, marginBottom: 24 }}>
+      <div style={{ marginBottom: 24 }}>
         <h1 style={{ fontSize: 32, fontWeight: 500 }}>Мій деск</h1>
-        <Link href="/account" style={{ fontSize: 13.5, color: MUTED, textDecoration: "none" }}>
-          Профіль, тариф і команда →
-        </Link>
       </div>
 
       <div style={{ ...cardStyle, marginBottom: 20 }}>
@@ -236,9 +237,21 @@ export default function DeskPage() {
       {/* Мої сповіщення / Тижневий дайджест — наступний рядок */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 20 }}>
         <div style={cardStyle}>
-          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 8 }}>
             🔔 Мої сповіщення {allAlerts.length > 0 ? `(${allAlerts.length})` : ""}
           </div>
+          {/* Раніше бот ніде на сайті не згадувався (2026-09-26, запит користувача) —
+              хоча інтерактивний бот сповіщень за критеріями вже роками працює
+              (app/api/telegram-webhook). Найлогічніше місце — саме тут, поруч із
+              налаштуванням сповіщень, як альтернатива email-дайджесту. */}
+          <a
+            href="https://t.me/tender_intel_newsBot"
+            target="_blank"
+            rel="noreferrer"
+            style={{ display: "inline-block", fontSize: 12.5, color: MUTED, textDecoration: "none", marginBottom: 16 }}
+          >
+            ✈️ Сповіщення також можна отримувати в <span style={{ color: GREEN, fontWeight: 600 }}>Telegram-боті →</span>
+          </a>
           {alertsLoading ? (
             <div style={{ color: MUTED, fontSize: 13.5 }}>Завантаження...</div>
           ) : allAlerts.length === 0 ? (

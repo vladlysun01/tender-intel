@@ -30,6 +30,7 @@ const cardStyle: React.CSSProperties = {
   border: `1px solid ${LINE}`,
   borderRadius: 14,
   padding: "24px 26px",
+  boxShadow: "0 22px 44px -22px rgba(15,20,18,0.16), 0 6px 14px -8px rgba(15,20,18,0.07)",
 };
 
 function formatMoney(amount: number | null, currency: string | null) {
@@ -67,11 +68,8 @@ export default function SalesDeskPage() {
       <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         Prozorro.Продажі · деск
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 12, marginBottom: 24 }}>
+      <div style={{ marginBottom: 24 }}>
         <h1 style={{ fontSize: 32, fontWeight: 500 }}>Мій деск</h1>
-        <Link href="/account" style={{ fontSize: 13.5, color: MUTED, textDecoration: "none" }}>
-          Профіль, тариф і команда →
-        </Link>
       </div>
 
       <div style={{ ...cardStyle, marginBottom: 20 }}>

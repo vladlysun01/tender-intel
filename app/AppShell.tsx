@@ -129,12 +129,27 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
           .shell-overlay { display: block; }
         }
         @media (min-width: 861px) { .shell-overlay { display: none; } }
+
+        /* Мобільна шапка (2026-09-26, запит користувача) — на вузькому
+           екрані гамбургер + лого + вкладки Тендери/Продажі + Тарифи/Команда +
+           аватар в один ряд не влазять. "Тарифи"/"Команда" ховаємо тут (вони
+           продубльовані в випадному меню профілю нижче — shell-dropdown-utility),
+           решту елементів стискаємо замість переносу рядка. */
+        @media (max-width: 640px) {
+          .shell-tab-label { display: none !important; }
+          .shell-header-row { gap: 10px !important; }
+          .shell-tabs { gap: 4px !important; }
+          .shell-tabs a { padding: 7px 11px !important; font-size: 13px !important; }
+          .shell-header { padding: 10px 12px !important; }
+        }
+        @media (min-width: 641px) { .shell-dropdown-utility { display: none !important; } }
       `}</style>
 
       {/* Топбар — лого + дві вкладки (підсвічені за активністю) + компактний
           кластер праворуч (тарифи/команда/акаунт), а не 12 рівноправних
           пунктів в один рядок, як було раніше (Nav.tsx). */}
       <header
+        className="shell-header"
         style={{
           position: "sticky",
           top: 0,
@@ -145,7 +160,7 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
           padding: "10px 20px",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 20, maxWidth: 1400, margin: "0 auto" }}>
+        <div className="shell-header-row" style={{ display: "flex", alignItems: "center", gap: 20, maxWidth: 1400, margin: "0 auto" }}>
           <button
             className="shell-sidebar-toggle"
             onClick={() => setSidebarOpen((v) => !v)}
@@ -162,7 +177,7 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
             <Logo size="compact" />
           </a>
 
-          <nav style={{ display: "flex", gap: 6 }}>
+          <nav className="shell-tabs" style={{ display: "flex", gap: 6 }}>
             {[{ href: "/desk", label: "Тендери", active: !isSales }, { href: "/sales/desk", label: "Продажі", active: isSales }].map((t) => (
               <Link
                 key={t.href}
@@ -234,6 +249,16 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
                   <Link href="/account" onClick={() => setAccountOpen(false)} style={{ display: "block", padding: "10px 14px", fontSize: 13.5, color: INK, textDecoration: "none" }}>
                     Профіль
                   </Link>
+                  {/* Дублікат Тарифи/Команда — видно лише на вузькому екрані
+                      (shell-dropdown-utility, ховається на десктопі медіа-
+                      запитом вище), бо там inline-кластер у шапці ховається. */}
+                  <div className="shell-dropdown-utility">
+                    {TOP_UTILITY.map((l) => (
+                      <Link key={l.href} href={l.href} onClick={() => setAccountOpen(false)} style={{ display: "block", padding: "10px 14px", fontSize: 13.5, color: INK, textDecoration: "none" }}>
+                        {l.label}
+                      </Link>
+                    ))}
+                  </div>
                   {isAdmin && (
                     <Link href="/admin" onClick={() => setAccountOpen(false)} style={{ display: "block", padding: "10px 14px", fontSize: 13.5, color: INK, textDecoration: "none" }}>
                       Адмінка

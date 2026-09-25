@@ -41,6 +41,7 @@ const cardStyle: React.CSSProperties = {
   borderRadius: 14,
   padding: "24px 26px",
   transition: "background .5s ease",
+  boxShadow: "0 22px 44px -22px rgba(15,20,18,0.16), 0 6px 14px -8px rgba(15,20,18,0.07)",
 };
 
 export default function AccountPage() {

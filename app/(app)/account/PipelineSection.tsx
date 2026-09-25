@@ -99,6 +99,20 @@ export default function PipelineSection() {
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
   const [team, setTeam] = useState<{ id: string; name: string } | null>(null);
   const [viewMode, setViewMode] = useState<"personal" | "team">("personal");
+  // tender_id -> true, якщо цей тендер уже є копією в командному деску
+  // (окремий рядок saved_tenders із team_id команди) — "поділитись" більше
+  // НЕ переносить особистий рядок, а створює команді свою окрему копію,
+  // щоб і в мене лишався, і в команди зʼявився (запит користувача,
+  // 2026-09-26: "щоб він і в мене залишавсь і в команді його було видно").
+  const [sharedTenderIds, setSharedTenderIds] = useState<Set<string>>(new Set());
+  const [userId, setUserId] = useState<string | null>(null);
+  // "Полетів у команду" — одноразова анімація на картці одразу після
+  // успішного шерингу (запит користувача, 2026-09-26: "щоб це було
+  // зрозуміло що щось відбулось після нажаття і все спрацювало"). flyKey
+  // росте щоразу — форсує React перемонтувати елемент, щоб CSS-анімація
+  // перезапускалась навіть при повторному шері того самого item.id.
+  const [flyingId, setFlyingId] = useState<string | null>(null);
+  const [flyKey, setFlyKey] = useState(0);
   // Деталі — модальне вікно, не inline-розгортання: канбан-колонка 250px
   // завузька для панелі зі стадіями/аналітикою/чернеткою (та сама панель,
   // що раніше жила в повноширинному рядку /dashboard).
@@ -126,6 +140,8 @@ export default function PipelineSection() {
       setLoading(false);
       return;
     }
+
+    setUserId(user.id);
 
     let activeTeam: { id: string; name: string } | null = null;
     const teamRes = await fetch("/api/team", { headers: { Authorization: `Bearer ${session.access_token}` } });
@@ -155,6 +171,16 @@ export default function PipelineSection() {
     setItems(rows);
     setLoading(false);
 
+    // Для позначки "вже в команді" на особистих картках — окремий легкий
+    // запит лише tender_id команди (не залежить від effectiveMode/viewMode,
+    // щоб бейдж не зникав при перемиканні вкладки).
+    if (activeTeam) {
+      const { data: teamRows } = await supabase.from("saved_tenders").select("tender_id").eq("team_id", activeTeam.id);
+      setSharedTenderIds(new Set((teamRows ?? []).map((r) => r.tender_id)));
+    } else {
+      setSharedTenderIds(new Set());
+    }
+
     const tenderIds = rows.map((r) => r.tender_id);
     Promise.all(
       tenderIds.map(async (id) => {
@@ -175,11 +201,29 @@ export default function PipelineSection() {
   }, [load]);
 
   async function toggleShareWithTeam(item: PipelineItem) {
-    if (!team) return;
-    const newTeamId = item.team_id ? null : team.id;
-    const { error } = await supabase.from("saved_tenders").update({ team_id: newTeamId }).eq("id", item.id);
-    if (error) return;
-    track(newTeamId ? "pipeline_share_with_team" : "pipeline_unshare_from_team", { tenderId: item.tender_id });
+    if (!team || !userId) return;
+    const alreadyShared = sharedTenderIds.has(item.tender_id);
+
+    if (alreadyShared) {
+      // Прибираємо тільки командну копію — особистий рядок (item) не чіпаємо.
+      const { error } = await supabase.from("saved_tenders").delete().eq("team_id", team.id).eq("tender_id", item.tender_id);
+      if (error) return;
+      track("pipeline_unshare_from_team", { tenderId: item.tender_id });
+    } else {
+      // Окрема копія для команди — свій id, свій статус (стартує з поточного
+      // особистого), особистий рядок item лишається як був.
+      const { error } = await supabase
+        .from("saved_tenders")
+        .insert({ user_id: userId, tender_id: item.tender_id, team_id: team.id, status: item.status });
+      if (error) {
+        console.error("Не вдалось поділитись з командою:", error);
+        return;
+      }
+      track("pipeline_share_with_team", { tenderId: item.tender_id });
+      setFlyingId(item.id);
+      setFlyKey((k) => k + 1);
+      setTimeout(() => setFlyingId((f) => (f === item.id ? null : f)), 900);
+    }
     load();
   }
 
@@ -302,6 +346,7 @@ export default function PipelineSection() {
                     const profitColor = profitColors(item.calculated_margin_pct);
                     const isExpanded = expandedItem?.id === item.id;
                     const isCelebrating = celebrateId === item.id;
+                    const isFlying = flyingId === item.id;
 
                     return (
                       <div
@@ -310,15 +355,24 @@ export default function PipelineSection() {
                         onDragStart={(e) => e.dataTransfer.setData("text/plain", item.id)}
                         className="card-lift"
                         style={{
+                          position: "relative",
+                          overflow: "hidden",
                           background: "#fff",
                           border: `1px solid ${isDead ? "#E8B4B4" : isExpanded ? GREEN : LINE}`,
                           borderRadius: 12,
                           padding: "22px 20px",
                           cursor: "grab",
                           transition: "box-shadow .3s ease, border-color .2s ease",
-                          boxShadow: isCelebrating ? "0 0 0 4px rgba(31,122,77,0.25)" : "none",
+                          boxShadow: isCelebrating
+                            ? "0 0 0 4px rgba(31,122,77,0.25)"
+                            : "0 6px 14px -10px rgba(15,20,18,0.18)",
                         }}
                       >
+                        {isFlying && (
+                          <div key={flyKey} className="fly-to-team-badge">
+                            👥 → команді
+                          </div>
+                        )}
                         {isDead && (
                           <div style={{ fontSize: 11, color: RED, fontWeight: 600, marginBottom: 6 }}>
                             ⚠️ Тендер {t.status === "cancelled" ? "скасовано" : "не відбувся"}
@@ -374,6 +428,11 @@ export default function PipelineSection() {
                           {hasDraft && (
                             <span style={{ fontSize: 10, fontWeight: 600, padding: "2px 6px", borderRadius: 999, background: "#E3F0FB", color: "#1D5FA8" }}>✓ чернетка</span>
                           )}
+                          {viewMode === "personal" && sharedTenderIds.has(item.tender_id) && (
+                            <span style={{ fontSize: 10, fontWeight: 600, padding: "2px 6px", borderRadius: 999, background: "#E3F3E9", color: GREEN }} title={`Видно на деску команди "${team?.name ?? ""}"`}>
+                              👥 у команді
+                            </span>
+                          )}
                           {(urgent || overdue) && (
                             <span style={{ fontSize: 10, fontWeight: 600, padding: "2px 6px", borderRadius: 999, background: "#FBE4E4", color: RED }}>
                               {overdue ? "дедлайн минув" : `${dLeft} дн. до дедлайну`}
@@ -404,9 +463,18 @@ export default function PipelineSection() {
                           {team && viewMode === "personal" && (
                             <button
                               onClick={() => toggleShareWithTeam(item)}
-                              style={{ fontSize: 10.5, color: MUTED, background: "none", border: "none", cursor: "pointer", padding: 0 }}
+                              title={sharedTenderIds.has(item.tender_id) ? "Прибрати з командного деску" : `Поділитись з командою "${team.name}" (лишиться і в тебе)`}
+                              style={{
+                                fontSize: 10.5,
+                                color: sharedTenderIds.has(item.tender_id) ? GREEN : MUTED,
+                                fontWeight: sharedTenderIds.has(item.tender_id) ? 600 : 400,
+                                background: "none",
+                                border: "none",
+                                cursor: "pointer",
+                                padding: 0,
+                              }}
                             >
-                              → команді
+                              {sharedTenderIds.has(item.tender_id) ? "✓ у команді" : "→ команді"}
                             </button>
                           )}
                         </div>
