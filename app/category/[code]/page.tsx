@@ -64,7 +64,7 @@ async function getCategoryData(code: string) {
       .not("status", "in", "(complete,cancelled,unsuccessful)"),
     supabase
       .from("tenders")
-      .select("id, title, estimated_value, currency, status, date_published, buyers(name, region)")
+      .select("id, title, estimated_value, currency, status, date_published, buyers(id, name, region)")
       .like("cpv_code", `${code}%`)
       .order("date_published", { ascending: false, nullsFirst: false })
       .limit(SAMPLE_SIZE),
@@ -172,14 +172,27 @@ export default async function CategoryPage({ params }: { params: Promise<{ code:
                 // Ведемо одразу на реєстрацію З return-адресою на цей-таки
                 // тендер — після входу людина потрапляє саме туди, куди
                 // клікала, а не губить намір на порожньому /login.
-                <Link
-                  key={t.id}
-                  href={`/login?mode=signup&redirect=${encodeURIComponent(`/tenders/${t.id}`)}`}
-                  style={{ display: "block", padding: "16px 0", borderBottom: `1px solid ${LINE}`, textDecoration: "none", color: "#1C1B1A" }}
-                >
-                  <div style={{ fontWeight: 500, fontSize: 15, marginBottom: 4 }}>{t.title}</div>
+                // Рядок сам НЕ обгорнутий у <Link> — заголовок і назва
+                // замовника ведуть у двох різних, чесних напрямках (тендер
+                // vs. досьє замовника), вкладені <a> в <a> невалідні в HTML.
+                <div key={t.id} style={{ padding: "16px 0", borderBottom: `1px solid ${LINE}` }}>
+                  <Link
+                    href={`/login?mode=signup&redirect=${encodeURIComponent(`/tenders/${t.id}`)}`}
+                    style={{ display: "block", fontWeight: 500, fontSize: 15, marginBottom: 4, textDecoration: "none", color: "#1C1B1A" }}
+                  >
+                    {t.title}
+                  </Link>
                   <div style={{ color: MUTED, fontSize: 13, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                    <span>{t.buyers?.name ?? "—"}</span>
+                    {/* Публічне досьє замовника (лівер 8, 2026-09-25) —
+                        реальний пошуковий запит "тендери [замовник]", яка
+                        /category сама не покриває. */}
+                    {t.buyers?.id ? (
+                      <Link href={`/buyer/${t.buyers.id}`} style={{ color: GREEN, textDecoration: "none" }}>
+                        {t.buyers.name}
+                      </Link>
+                    ) : (
+                      <span>—</span>
+                    )}
                     <span>·</span>
                     <span>{formatMoney(t.estimated_value, t.currency)}</span>
                     <span
@@ -195,7 +208,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ code:
                       {STATUS_LABELS[t.status ?? ""] ?? t.status ?? "—"}
                     </span>
                   </div>
-                </Link>
+                </div>
               ))}
             </div>
 
