@@ -8,15 +8,21 @@ import { supabase } from "@/lib/supabaseClient";
 import { track } from "@/lib/track";
 
 const GREEN = "#1F7A4D";
-const MUTED = "#87877F";
-const LINE = "#E4E3DF";
+// Темна тема карти (2026-09-25, запит користувача: "давай повернемося до
+// такої кольорової теми" — референс: темно-синя/чорна карта з блідо-
+// блакитними будівлями). MUTED/LINE — ті самі ролі (другорядний текст,
+// тонка рамка), лише інвертовані під темний фон; GREEN лишається як був
+// (бренд-колір продукту, не залежить від теми карти).
+const MUTED = "#9AA2AE";
+const LINE = "rgba(255,255,255,0.14)";
+const TEXT_LIGHT = "#F2F4F7";
 
 // "Скляні" панелі поверх карти — злегка прозорі, з розмиттям фону під
 // ними (карта трохи проглядається), але текст лишається чітким завдяки
 // самому розмиттю (воно згладжує все, що під панеллю, замість того щоб
 // просто послабити контраст). WebkitBackdropFilter — той самий ефект у
 // Safari, де backdropFilter сам собою (без вендор-префіксу) не працює.
-const GLASS_BG = "rgba(255,255,255,0.78)";
+const GLASS_BG = "rgba(13,16,22,0.82)";
 const GLASS_BLUR = { backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" } as const;
 
 // Позиція камери й обраний лот зберігаються в sessionStorage, а не в
@@ -250,13 +256,13 @@ function refreshBuildingHighlights(
   map: maplibregl.Map,
   lastKeyRef: { current: string },
   lotsRef: { current: VisibleLot[] },
-  pendingKeyRef: { current: string }
+  pendingKeyRef: { current: { key: string; count: number } }
 ) {
   const source = map.getSource("highlighted-buildings") as maplibregl.GeoJSONSource | undefined;
   if (!source) return;
 
   function clear() {
-    pendingKeyRef.current = "";
+    pendingKeyRef.current = { key: "", count: 0 };
     if (lastKeyRef.current === "") return;
     lastKeyRef.current = "";
     source!.setData({ type: "FeatureCollection", features: [] });
@@ -324,19 +330,27 @@ function refreshBuildingHighlights(
   const newKey = ids.map((id) => id + ":" + byBuilding.get(id)!.lot.color).sort().join("|");
   if (newKey === lastKeyRef.current) return;
 
-  // Підтвердження в два кроки: якщо новий результат ще не бачили жодного
-  // разу — просто запам'ятовуємо як "кандидат" і виходимо, НЕ малюючи.
-  // Vector-тайли часом підвантажуються поступово (спершу грубіший
-  // фрагмент сусіднього тайлу, потім точніший) — тому одна окрема зміна
-  // геометрії/id могла бути лише миттєвим проміжним станом. Малюємо, лише
-  // коли той самий результат підтвердився ДВІЧІ поспіль — це й прибирає
-  // мерехтіння окремих будівель, яке лишалось навіть після фіксу
-  // z-fighting через setFilter.
-  if (newKey !== pendingKeyRef.current) {
-    pendingKeyRef.current = newKey;
+  // Підтвердження в три кроки (посилено з двох, 2026-09-26 — знайдено
+  // користувачем: "іноді зелені будівлі перекрашуються в оранжевий"):
+  // якщо новий результат ще не бачили потрібну кількість разів поспіль —
+  // просто рахуємо й виходимо, НЕ малюючи. Vector-тайли часом
+  // підвантажуються поступово (спершу грубіший фрагмент сусіднього тайлу,
+  // потім точніший) — тому одна окрема зміна геометрії/id могла бути лише
+  // миттєвим проміжним станом. ТРИ незалежних тригери (idle, безпечний
+  // інтервал раз на 1.5с, реакція на зміну фільтрів легенди) пишуть у той
+  // самий буфер підтвердження — при двох підтвердженнях достатньо було
+  // двом тригерам випадково зловити той самий проміжний "поганий" кадр
+  // поспіль, щоб він на мить застосувався. Три підтвердження суттєво
+  // знижують шанс такого збігу, ціною трохи більшої затримки застосування
+  // (не критично — підсвітка й так не миттєва).
+  const CONFIRMATIONS_REQUIRED = 3;
+  if (newKey !== pendingKeyRef.current.key) {
+    pendingKeyRef.current = { key: newKey, count: 1 };
     return;
   }
-  pendingKeyRef.current = "";
+  pendingKeyRef.current.count++;
+  if (pendingKeyRef.current.count < CONFIRMATIONS_REQUIRED) return;
+  pendingKeyRef.current = { key: "", count: 0 };
   lastKeyRef.current = newKey;
 
   const highlighted = [...byBuilding.values()].map(({ lot, building }) => ({
@@ -358,11 +372,86 @@ function refreshBuildingHighlights(
   map.setFilter("building-3d", hideFilter);
 }
 
+// Темна тема базового стилю "liberty" (2026-09-26, запит користувача:
+// "давай повернемося до такої кольорової теми" — темно-синя/чорна карта
+// з блідими будівлями). Проходить усі шари стилю ЗА ТИПОМ/source-layer, а
+// не хардкодить кожен із 111 layer id окремо — OpenFreeMap міг би злегка
+// змінити список колись, а логіка "вода синя/будівлі сірі/дороги світліші
+// за фон" лишиться правильною. Викликається ОДРАЗУ на "load", ДО того як
+// нижче додаються власні шари (кластери, підсвічені будівлі) — тому їх
+// не зачіпає.
+function applyDarkMapTheme(map: maplibregl.Map) {
+  const DARK_BG = "#0E1015";
+  const DARK_WATER = "#0A1622";
+  const DARK_GREEN = "#131F19";
+  const DARK_NEUTRAL = "#171A21";
+  const DARK_BUILDING = "#262B36";
+  const DARK_BUILDING_3D = "#2E3444";
+  const ROAD_MINOR = "#2B303C";
+  const ROAD_MAJOR = "#3F4A5E";
+  const ROAD_CASING = "#181B22";
+  const BOUNDARY = "#3A3F4B";
+  const WATERWAY_LINE = "#1B3040";
+  const LABEL_TEXT = "#C4CAD4";
+  const LABEL_HALO = "#0E1015";
+
+  for (const layer of map.getStyle().layers ?? []) {
+    const sourceLayer = (layer as any)["source-layer"] as string | undefined;
+    try {
+      switch (layer.type) {
+        case "background":
+          map.setPaintProperty(layer.id, "background-color", DARK_BG);
+          break;
+        case "raster":
+          // "natural_earth" — світлий рельєф усієї Землі на дуже низькому
+          // зумі, під картою немає сенсу тримати темну тему видимою.
+          map.setPaintProperty(layer.id, "raster-opacity", 0);
+          break;
+        case "fill": {
+          let color = DARK_NEUTRAL;
+          if (sourceLayer === "water") color = DARK_WATER;
+          else if (sourceLayer === "building") color = DARK_BUILDING;
+          else if (sourceLayer === "park" || sourceLayer === "landcover") color = DARK_GREEN;
+          map.setPaintProperty(layer.id, "fill-color", color);
+          break;
+        }
+        case "fill-extrusion":
+          map.setPaintProperty(layer.id, "fill-extrusion-color", DARK_BUILDING_3D);
+          break;
+        case "line": {
+          let color = ROAD_MINOR;
+          if (sourceLayer === "boundary") color = BOUNDARY;
+          else if (sourceLayer === "waterway") color = WATERWAY_LINE;
+          else if (sourceLayer === "park") color = DARK_GREEN;
+          else if (sourceLayer === "transportation") {
+            color =
+              layer.id.includes("casing") || layer.id.startsWith("tunnel")
+                ? ROAD_CASING
+                : layer.id.includes("motorway") || layer.id.includes("trunk_primary")
+                  ? ROAD_MAJOR
+                  : ROAD_MINOR;
+          }
+          map.setPaintProperty(layer.id, "line-color", color);
+          break;
+        }
+        case "symbol":
+          map.setPaintProperty(layer.id, "text-color", LABEL_TEXT);
+          map.setPaintProperty(layer.id, "text-halo-color", LABEL_HALO);
+          break;
+      }
+    } catch {
+      // Не кожен шар підтримує кожну властивість (напр. fill з
+      // fill-pattern замість fill-color) — пропускаємо мовчки, решта тем
+      // все одно застосується.
+    }
+  }
+}
+
 export default function SalesMapPage() {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const highlightKeyRef = useRef("");
-  const pendingHighlightKeyRef = useRef("");
+  const pendingHighlightKeyRef = useRef({ key: "", count: 0 });
   const visibleLotsRef = useRef<VisibleLot[]>([]);
   const safetyNetRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const restoredSelectionRef = useRef(false);
@@ -550,6 +639,8 @@ export default function SalesMapPage() {
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
 
     map.on("load", () => {
+      applyDarkMapTheme(map);
+
       map.addSource("lots", {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
@@ -834,7 +925,7 @@ export default function SalesMapPage() {
   }
 
   return (
-    <div style={{ position: "relative", height: "calc(100vh - 65px)" }}>
+    <div style={{ position: "relative", height: "calc(100vh - 65px)", color: TEXT_LIGHT }}>
       <div
         style={{
           position: "absolute",
@@ -981,7 +1072,7 @@ export default function SalesMapPage() {
             title={legendCollapsed ? "Розгорнути" : "Згорнути"}
             style={{
               marginLeft: "auto",
-              background: "#fff",
+              background: "rgba(255,255,255,0.08)",
               border: `1px solid ${LINE}`,
               borderRadius: 8,
               width: 28,
@@ -989,7 +1080,7 @@ export default function SalesMapPage() {
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "#1C1B1A",
+              color: TEXT_LIGHT,
               cursor: "pointer",
               fontSize: 14,
               lineHeight: 1,
@@ -1054,7 +1145,7 @@ export default function SalesMapPage() {
                 <span style={{ color: MUTED, marginLeft: "auto", fontSize: 12 }}>{categoryCounts[c.key]}</span>
               </label>
             ))}
-            <div style={{ fontSize: 10.5, color: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? "#B36B00" : MUTED, marginTop: 8, paddingTop: 8, borderTop: `1px solid ${LINE}`, lineHeight: 1.4, maxWidth: 200, fontWeight: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? 600 : 400 }}>
+            <div style={{ fontSize: 10.5, color: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? "#E3A542" : MUTED, marginTop: 8, paddingTop: 8, borderTop: `1px solid ${LINE}`, lineHeight: 1.4, maxWidth: 200, fontWeight: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? 600 : 400 }}>
               {currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM
                 ? "🔍 Забагато лотів для окремих будівель на цьому масштабі — клікни на кружечок-число або наблизь карту (двома пальцями / коліщатком), щоб побачити кольорові будівлі."
                 : "Кожна будівля — колір категорії лота. Кластер-число все ще означає \"тут забагато лотів разом\" — клікни на нього, щоб розкрити. Для землі точних меж ділянки нема — лишається кружечок."}
@@ -1080,7 +1171,7 @@ export default function SalesMapPage() {
           boxShadow: "0 8px 24px rgba(0,0,0,0.1)",
           fontSize: 11,
           fontWeight: 700,
-          color: is3D ? GREEN : "#1C1B1A",
+          color: is3D ? GREEN : TEXT_LIGHT,
           cursor: "pointer",
         }}
         title={is3D ? "Перейти у 2D" : "Перейти у 3D"}
