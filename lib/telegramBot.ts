@@ -18,7 +18,19 @@ function apiUrl(method: string) {
 
 export type InlineKeyboard = { text: string; callback_data: string }[][];
 
-export async function tgSendMessage(chatId: number, text: string, replyMarkup?: InlineKeyboard) {
+// reply_markup для sendMessage може бути або inline-клавіатурою (кнопки
+// прив'язані до КОНКРЕТНОГО повідомлення, шлють callback_query), або
+// персистентною клавіатурою (замінює звичайну клавіатуру телефону,
+// кнопки шлють свій текст як звичайне повідомлення) — різні UI-елементи
+// Telegram, обидва потрібні: inline для вибору категорії/регіону
+// (стан "закодований" у самій кнопці), persistent для головного меню
+// (запит користувача 2026-09-25: "шоб не доводилось писати вручну").
+export type TgReplyMarkup =
+  | { inline_keyboard: InlineKeyboard }
+  | { keyboard: string[][]; resize_keyboard?: boolean }
+  | { remove_keyboard: true };
+
+export async function tgSendMessage(chatId: number, text: string, replyMarkup?: TgReplyMarkup) {
   if (!BOT_TOKEN) return;
   const res = await fetch(apiUrl("sendMessage"), {
     method: "POST",
@@ -27,7 +39,7 @@ export async function tgSendMessage(chatId: number, text: string, replyMarkup?: 
       chat_id: chatId,
       text,
       parse_mode: "HTML",
-      reply_markup: replyMarkup ? { inline_keyboard: replyMarkup } : undefined,
+      reply_markup: replyMarkup,
     }),
   });
   if (!res.ok) console.error("Telegram sendMessage помилка:", await res.text());

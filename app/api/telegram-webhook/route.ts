@@ -12,16 +12,34 @@
  *
  * Дедуплікація/розсилка сама — вже робочий cron check-alerts.ts,
  * розширений цієї ж ночі надсилати і в Telegram, коли є telegram_chat_id.
+ *
+ * Персистентне меню (запит користувача, той самий день) — три кнопки
+ * під полем вводу (➕ Новий фільтр / 📋 Мої фільтри / 🔕 Відписатись),
+ * тап шле текст кнопки як звичайне повідомлення, оброблюється нарівні
+ * з /start, /filters, /stop. Плюс setMyCommands (зареєстровано напряму
+ * через Telegram API, не з коду) — дає "/" автодоповнення і кнопку ☰.
  */
 
 import { createClient } from "@supabase/supabase-js";
 import { CPV_DIVISIONS } from "@/lib/cpvDivisions";
 import { REGIONS } from "@/lib/regions";
-import { tgSendMessage, tgEditMessageText, tgAnswerCallbackQuery, escapeTgHtml, type InlineKeyboard } from "@/lib/telegramBot";
+import { tgSendMessage, tgEditMessageText, tgAnswerCallbackQuery, escapeTgHtml, type InlineKeyboard, type TgReplyMarkup } from "@/lib/telegramBot";
 
 const supabase = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
 const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET;
+
+// Персистентна клавіатура (запит користувача 2026-09-25: "щоб не
+// доводилось писати вручну старт... кнопки по всім функціям") — лежить
+// під полем вводу постійно, тап шле відповідний текст як звичайне
+// повідомлення (оброблюється нижче так само, як /start, /filters, /stop).
+// Окремо від setMyCommands (реєструється один раз напряму через API,
+// не з коду) — та команда дає ще й "/" автодоповнення і кнопку ☰.
+const BTN_NEW = "➕ Новий фільтр";
+const BTN_FILTERS = "📋 Мої фільтри";
+const BTN_STOP = "🔕 Відписатись";
+
+const MAIN_MENU: TgReplyMarkup = { keyboard: [[BTN_NEW], [BTN_FILTERS, BTN_STOP]], resize_keyboard: true };
 
 function categoryKeyboard(): InlineKeyboard {
   return [
@@ -42,12 +60,20 @@ function catLabel(code: string): string {
   return CPV_DIVISIONS.find((d) => d.code === code)?.label ?? code;
 }
 
-async function handleStart(chatId: number) {
-  await tgSendMessage(
-    chatId,
-    "👋 Привіт! Я бот <b>Tender Intel</b> — надсилаю нові тендери Prozorro за твоїми критеріями миттєво, щойно вони з'являються.\n\nОбери категорію:",
-    categoryKeyboard()
-  );
+async function handleStart(chatId: number, greet: boolean) {
+  // Персистентне меню шлеться ОКРЕМИМ повідомленням — reply_markup у
+  // Telegram приймає або inline-клавіатуру, або persistent-клавіатуру,
+  // не обидві одразу на одному повідомленні. Перше — тільки при
+  // справжньому /start чи першому дотику (не при "➕ Новий фільтр" від
+  // уже підписаного, щоб не дублювати привітання щоразу).
+  if (greet) {
+    await tgSendMessage(
+      chatId,
+      "👋 Привіт! Я бот <b>Tender Intel</b> — надсилаю нові тендери Prozorro за твоїми критеріями миттєво, щойно вони з'являються.",
+      MAIN_MENU
+    );
+  }
+  await tgSendMessage(chatId, "Обери категорію:", { inline_keyboard: categoryKeyboard() });
 }
 
 async function handleStop(chatId: number) {
@@ -61,8 +87,9 @@ async function handleStop(chatId: number) {
   await tgSendMessage(
     chatId,
     count > 0
-      ? `🔕 Відписано від ${count} ${count === 1 ? "фільтра" : "фільтрів"}. /start — щоб підписатись знову.`
-      : "У тебе й так немає активних підписок. /start — щоб підписатись."
+      ? `🔕 Відписано від ${count} ${count === 1 ? "фільтра" : "фільтрів"}.`
+      : "У тебе й так немає активних підписок.",
+    MAIN_MENU
   );
 }
 
@@ -74,12 +101,12 @@ async function handleFilters(chatId: number) {
     .eq("is_active", true);
 
   if (!data || data.length === 0) {
-    await tgSendMessage(chatId, "Немає активних фільтрів. /start — щоб додати.");
+    await tgSendMessage(chatId, "Немає активних фільтрів.", MAIN_MENU);
     return;
   }
 
   const lines = data.map((s) => `• ${s.cpv_prefix ? catLabel(s.cpv_prefix) : "усі категорії"} · ${s.region ?? "вся Україна"}`);
-  await tgSendMessage(chatId, `<b>Твої активні фільтри (${data.length}):</b>\n${lines.join("\n")}\n\n/stop — відписатись від усіх, /start — додати ще.`);
+  await tgSendMessage(chatId, `<b>Твої активні фільтри (${data.length}):</b>\n${lines.join("\n")}`, MAIN_MENU);
 }
 
 async function handleCategoryPick(chatId: number, messageId: number, catCode: string) {
@@ -127,10 +154,11 @@ export async function POST(req: Request) {
     if (update.message?.text) {
       const chatId = update.message.chat.id;
       const text = (update.message.text as string).trim();
-      if (text === "/start") await handleStart(chatId);
-      else if (text === "/stop") await handleStop(chatId);
-      else if (text === "/filters" || text === "/status") await handleFilters(chatId);
-      else await tgSendMessage(chatId, "Не розумію цю команду. /start — підписатись на сповіщення, /filters — переглянути фільтри, /stop — відписатись.");
+      if (text === "/start") await handleStart(chatId, true);
+      else if (text === BTN_NEW) await handleStart(chatId, false);
+      else if (text === "/stop" || text === BTN_STOP) await handleStop(chatId);
+      else if (text === "/filters" || text === "/status" || text === BTN_FILTERS) await handleFilters(chatId);
+      else await tgSendMessage(chatId, "Не розумію цю команду — скористайся кнопками нижче.", MAIN_MENU);
     } else if (update.callback_query) {
       const cq = update.callback_query;
       const chatId = cq.message.chat.id;
@@ -138,7 +166,7 @@ export async function POST(req: Request) {
       const data: string = cq.data ?? "";
 
       if (data === "restart") {
-        await handleStart(chatId); // над старим повідомленням лишається клавіатура — нове зверху, ок для MVP
+        await handleStart(chatId, false); // персистентне меню вже показане раніше, не дублюємо
       } else if (data.startsWith("cat:")) {
         const catCode = data.slice(4);
         await handleCategoryPick(chatId, messageId, catCode);
