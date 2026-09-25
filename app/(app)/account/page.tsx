@@ -8,7 +8,6 @@ import DigestSection from "./DigestSection";
 import SearchCriteriaSection from "./SearchCriteriaSection";
 import ReferralSection from "./ReferralSection";
 import PipelineSection from "./PipelineSection";
-import SalesPipelineSection from "./SalesPipelineSection";
 import DraftFillIn from "@/app/DraftFillIn";
 
 const GREEN = "#1F7A4D";
@@ -428,14 +427,6 @@ export default function AccountPage() {
         <PipelineSection />
       </div>
 
-      {/* "Мій конвеєр лотів" переїхав сюди з /sales/pipeline (2026-09-25,
-          запит користувача: "те ж саме з конвеєром у продажах потрібно
-          зробити") — та сама логіка, окрема секція, бо дані інші
-          (saved_lots/sale_lots, не saved_tenders/tenders). */}
-      <div id="sales-pipeline" style={{ ...cardStyle, marginBottom: 20 }}>
-        <SalesPipelineSection />
-      </div>
-
       {/* Критерії пошуку + Тижневий дайджест — пліч-о-пліч як компактні
           картки (запит користувача 2026-09-24: "критерії займають дуже
           багато місця, зроби це карточкою"), а не повна ширина окремо. */}
@@ -454,7 +445,8 @@ export default function AccountPage() {
       {/* Стара "Мій конвеєр Продажів" (flat-список saved_lots) прибрана
           звідси 2026-09-25 — плутала користувача, стоячи поруч із новим
           Kanban-конвеєром тендерів угорі. Повноцінний Kanban-конвеєр
-          лотів тепер сам живе вище (#sales-pipeline). */}
+          лотів живе на /sales/account (окрема сторінка, друга правка того
+          ж дня — щоб не показувати конвеєр лотів на "тендерній" вкладці). */}
       <div id="saved-tenders" style={{ ...cardStyle, marginBottom: 20 }}>
         <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
           ★ Збережені тендери {savedTenders.length > 0 ? `(${savedTenders.length})` : ""}

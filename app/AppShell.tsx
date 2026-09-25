@@ -50,9 +50,9 @@ const SALES_GROUPS: SidebarGroup[] = [
     { href: "/sales", label: "Список лотів" },
     { href: "/sales/map", label: "3D-карта" },
     // "Мій конвеєр" переїхав у ЛК разом з тендерним (2026-09-25) —
-    // /sales/pipeline тепер лише редіректить на /account#sales-pipeline,
-    // де є повноцінна заміна (SalesPipelineSection). Доступ до ЛК —
-    // окреме посилання "Кабінет" в шапці/сайдбарі, не тут.
+    // /sales/pipeline тепер лише редіректить на /sales/account, де є
+    // повноцінна заміна (SalesPipelineSection). Доступ до ЛК — окреме
+    // контекстне посилання "Мій кабінет" в шапці/сайдбарі, не тут.
   ]},
   { label: "Аналітика", links: [
     { href: "/sales/radar", label: "Радар переторгів" },
@@ -86,6 +86,7 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
 
   const isSales = pathname?.startsWith("/sales") ?? false;
   const groups = isSales ? SALES_GROUPS : TENDER_GROUPS;
+  const accountHref = isSales ? "/sales/account" : "/account";
   const isAdmin = !!userEmail && ADMIN_EMAILS.includes(userEmail.toLowerCase());
 
   useEffect(() => {
@@ -221,7 +222,7 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
                   }}
                 >
                   <div style={{ padding: "10px 14px", fontSize: 12.5, color: MUTED, borderBottom: `1px solid ${LINE}` }}>{userEmail}</div>
-                  <Link href="/account" onClick={() => setAccountOpen(false)} style={{ display: "block", padding: "10px 14px", fontSize: 13.5, color: INK, textDecoration: "none" }}>
+                  <Link href={isSales ? "/sales/account" : "/account"} onClick={() => setAccountOpen(false)} style={{ display: "block", padding: "10px 14px", fontSize: 13.5, color: INK, textDecoration: "none" }}>
                     Кабінет
                   </Link>
                   {isAdmin && (
@@ -255,19 +256,22 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
           className={`shell-sidebar ${sidebarOpen ? "open" : ""}`}
           style={{ width: 220, flexShrink: 0, padding: "24px 14px", borderRight: `1px solid ${LINE}` }}
         >
-          {/* Мій кабінет — спільний для обох вкладок (Тендери/Продажі), тому
-              поза groups і завжди перший пункт над ними (запит користувача
-              2026-09-24: тепер це головний вхід у розумні блоки ЛК, а не
-              лише пункт у випадному меню акаунту нагорі). */}
+          {/* Мій кабінет — контекстний (2026-09-25: раніше завжди вів на
+              /account, і хоч там жили ОБИДВА конвеєри одразу — /account не
+              починається з "/sales", тож на вкладці "Продажі" це виглядало
+              так, ніби конвеєр лотів "заліз" у тендерну вкладку; тепер
+              /sales/account і /account — окремі сторінки, посилання йде на
+              ту, що відповідає активній вкладці). Спільний для обох
+              вкладок пункт, тому поза groups і завжди перший над ними. */}
           <div style={{ marginBottom: 22 }}>
             <Link
-              href="/account"
+              href={isSales ? "/sales/account" : "/account"}
               style={{
                 display: "block",
                 fontSize: 13.5,
-                fontWeight: pathname === "/account" ? 600 : 500,
-                color: pathname === "/account" ? GREEN : INK,
-                background: pathname === "/account" ? GREEN_SOFT : "transparent",
+                fontWeight: pathname === accountHref ? 600 : 500,
+                color: pathname === accountHref ? GREEN : INK,
+                background: pathname === accountHref ? GREEN_SOFT : "transparent",
                 textDecoration: "none",
                 padding: "8px 10px",
                 borderRadius: 8,
@@ -277,11 +281,14 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
             </Link>
           </div>
 
-          {groups.map((group) => (
-            <div key={group.label} style={{ marginBottom: 22 }}>
-              <div style={{ fontSize: 11, letterSpacing: 1.2, textTransform: "uppercase", color: MUTED, fontWeight: 600, padding: "0 10px", marginBottom: 8 }}>
-                {group.label}
-              </div>
+          {/* Заголовки груп (ПОШУК/АНАЛІТИКА/ІНСТРУМЕНТИ) прибрано
+              2026-09-25 (запит користувача: "вже не потрібно") — самих
+              пунктів у кожній вкладці лишилось мало, категоризація більше
+              не несе орієнтаційної користі, лише візуальний шум. Групи як
+              структура даних (groups) лишились — відступ між ними й далі
+              дає легке угруповання без напису-заголовка. */}
+          {groups.map((group, i) => (
+            <div key={i} style={{ marginBottom: 22 }}>
               <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                 {group.links.map((l) => {
                   const active = pathname === l.href;

@@ -84,7 +84,7 @@ function SalesCalculatorContent() {
       return;
     }
     setSaveStatus("saved");
-    setTimeout(() => router.push("/account#sales-pipeline"), 900);
+    setTimeout(() => router.push("/sales/account"), 900);
   }
 
   function updateCostItem(id: string, field: "label" | "amount", value: string) {

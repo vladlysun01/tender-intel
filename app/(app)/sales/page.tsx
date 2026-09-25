@@ -212,7 +212,7 @@ export default function SalesPage() {
         </div>
         <div style={{ display: "flex", gap: 10, flexShrink: 0 }}>
           <Link
-            href="/sales/pipeline"
+            href="/sales/account"
             style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 18px", borderRadius: 100, border: `1px solid ${GREEN}`, color: GREEN, fontSize: 13.5, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}
           >
             📋 Мій конвеєр{favorites.length > 0 ? ` (${favorites.length})` : ""}
@@ -224,19 +224,6 @@ export default function SalesPage() {
             🗺 Карта лотів
           </Link>
         </div>
-      </div>
-
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 20 }}>
-        {[
-          { href: "/sales/companies", label: "Продавці" },
-          { href: "/sales/radar", label: "Переторги" },
-          { href: "/sales/trends", label: "Тренди" },
-          { href: "/sales/calculator", label: "Калькулятор ROI" },
-        ].map((l) => (
-          <Link key={l.href} href={l.href} style={{ color: MUTED, fontSize: 13.5, textDecoration: "none" }}>
-            {l.label} →
-          </Link>
-        ))}
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 24 }}>
