@@ -6,24 +6,28 @@
  * /pricing — публічна маркетингова сторінка (SEO, посилання з лендінгу
  * для анонімних відвідувачів), тому не може жити під app/(app)/ (той
  * layout редіректить на /login без сесії). Але вона ж лінкується і
- * ЗСЕРЕДИНИ застосунку — пункт "Тарифи" в Nav.tsx, кнопки в /account —
- * і для залогіненого користувача це виглядало так, ніби він потрапив
- * на інший сайт: замість звичного меню (Тендери/Продажі/.../Кабінет)
- * раптом простий SiteNav з одним лого (знайдено користувачем
- * 2026-09-19, "не знаю навіщо він там інший").
+ * ЗСЕРЕДИНИ застосунку — пункт "Тарифи" в AppShell (TOP_UTILITY),
+ * кнопки в /account — і для залогіненого користувача це мало виглядати
+ * як та сама навігація, що на решті застосунку.
  *
- * Тому перевіряємо сесію тут і показуємо: є сесія — той самий Nav, що
- * на /dashboard і решті застосунку; немає (і поки перевірка не
- * завершилась — типовий випадок для анонімного трафіку) — публічний
- * SiteNav, як на лендінгу й юридичних сторінках.
+ * Правка 2026-09-25 (знайдено користувачем живим скріншотом): тут і
+ * досі рендерився старий Nav.tsx — той самий плаский однорядковий
+ * навбар з 13+ пунктів, якого AppShell (2026-09-24) вже давно замінив
+ * УСЮДИ в застосунку. Ніхто не оновив цей файл під час того переходу.
+ *
+ * Тепер обгортає ВЕСЬ вміст сторінки (не просто рядок нагорі): є сесія
+ * — той самий AppShell, що на /dashboard і решті застосунку (вкладки
+ * Тендери/Продажі, контекстний сайдбар, акаунт); немає (типовий
+ * випадок для анонімного трафіку) — публічний SiteNav без сайдбару,
+ * як на лендінгу й юридичних сторінках.
  */
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
-import Nav from "../Nav";
+import AppShell from "../AppShell";
 import SiteNav from "../SiteNav";
 
-export default function PricingNav() {
+export default function PricingShell({ children }: { children: React.ReactNode }) {
   const [userEmail, setUserEmail] = useState<string | null>(null);
 
   useEffect(() => {
@@ -34,5 +38,11 @@ export default function PricingNav() {
     return () => listener.subscription.unsubscribe();
   }, []);
 
-  return userEmail ? <Nav userEmail={userEmail} /> : <SiteNav />;
+  if (userEmail) return <AppShell userEmail={userEmail}>{children}</AppShell>;
+  return (
+    <>
+      <SiteNav />
+      {children}
+    </>
+  );
 }

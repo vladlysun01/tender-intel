@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import EnterpriseLeadForm from "./EnterpriseLeadForm";
-import PricingNav from "./PricingNav";
+import PricingShell from "./PricingNav";
 import PricingCheckoutButton from "./PricingCheckoutButton";
 
 const GREEN = "#1F7A4D";
@@ -46,10 +46,9 @@ export default function PricingPage() {
   };
 
   return (
+    <PricingShell>
     <div style={{ background: WHITE, color: INK, fontFamily: "'Inter', sans-serif" }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-
-      <PricingNav />
 
       <div style={{ maxWidth: 1100, margin: "0 auto", padding: "80px 32px 40px", textAlign: "center" }}>
         <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 20 }}>
@@ -198,5 +197,6 @@ export default function PricingPage() {
         </div>
       </div>
     </div>
+    </PricingShell>
   );
 }
