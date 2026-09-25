@@ -22,7 +22,7 @@ const TEXT_LIGHT = "#F2F4F7";
 // самому розмиттю (воно згладжує все, що під панеллю, замість того щоб
 // просто послабити контраст). WebkitBackdropFilter — той самий ефект у
 // Safari, де backdropFilter сам собою (без вендор-префіксу) не працює.
-const GLASS_BG = "rgba(13,16,22,0.82)";
+const GLASS_BG = "rgba(23,26,33,0.82)";
 const GLASS_BLUR = { backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" } as const;
 
 // Позиція камери й обраний лот зберігаються в sessionStorage, а не в
@@ -400,19 +400,22 @@ function scheduleHighlightRefresh(
 // нижче додаються власні шари (кластери, підсвічені будівлі) — тому їх
 // не зачіпає.
 function applyDarkMapTheme(map: maplibregl.Map) {
-  const DARK_BG = "#0E1015";
-  const DARK_WATER = "#0A1622";
-  const DARK_GREEN = "#131F19";
-  const DARK_NEUTRAL = "#171A21";
-  const DARK_BUILDING = "#262B36";
-  const DARK_BUILDING_3D = "#2E3444";
-  const ROAD_MINOR = "#2B303C";
-  const ROAD_MAJOR = "#3F4A5E";
-  const ROAD_CASING = "#181B22";
-  const BOUNDARY = "#3A3F4B";
-  const WATERWAY_LINE = "#1B3040";
-  const LABEL_TEXT = "#C4CAD4";
-  const LABEL_HALO = "#0E1015";
+  // Трохи світліше, ніж перша версія (запит користувача, 2026-09-26:
+  // "зроби чуть світліше але не сильно") — той самий підхід, кожен тон
+  // піднято на невеликий крок, без зміни самої логіки/структури.
+  const DARK_BG = "#171A21";
+  const DARK_WATER = "#12202E";
+  const DARK_GREEN = "#1B2A22";
+  const DARK_NEUTRAL = "#20242D";
+  const DARK_BUILDING = "#333947";
+  const DARK_BUILDING_3D = "#3C4356";
+  const ROAD_MINOR = "#383F4D";
+  const ROAD_MAJOR = "#4E5B72";
+  const ROAD_CASING = "#20242D";
+  const BOUNDARY = "#454C5B";
+  const WATERWAY_LINE = "#233F55";
+  const LABEL_TEXT = "#CDD3DC";
+  const LABEL_HALO = "#171A21";
 
   for (const layer of map.getStyle().layers ?? []) {
     const sourceLayer = (layer as any)["source-layer"] as string | undefined;
