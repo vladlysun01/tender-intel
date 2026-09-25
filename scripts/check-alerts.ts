@@ -30,6 +30,7 @@
 import "dotenv/config";
 import { createClient } from "@supabase/supabase-js";
 import ws from "ws";
+import { tgSendMessage, escapeTgHtml } from "../lib/telegramBot";
 
 const supabase = createClient(
   process.env.SUPABASE_URL!,
@@ -39,6 +40,7 @@ const supabase = createClient(
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY!;
 const FROM_EMAIL = process.env.ALERT_FROM_EMAIL ?? "onboarding@resend.dev";
+const SITE_URL = process.env.SITE_URL ?? "https://tender-intel.com";
 
 // ROADMAP-03: не турбувати алертами про тендери, які Fit Score позначив
 // "Ризиковано" (get_fit_score < 35) — замовник закритий і/або шалена
@@ -95,6 +97,24 @@ function buildEmailHtml(title: string, tenders: any[]) {
   `;
 }
 
+// Telegram-версія того самого списку (2026-09-25, лівер 9) — обмежена
+// 10 пунктами (повідомлення в Telegram, не лист, довший список набридає
+// в чаті швидше). Лінк іде через /login?redirect=... — /tenders/[id]
+// вимагає сесію, а підписник бота МІГ НІКОЛИ не заходити на сайт (флоу
+// бота не потребує акаунту), той самий урок, що вже застосований на
+// /category і /buyer цієї ж ночі.
+function buildTelegramText(title: string, tenders: any[]) {
+  const shown = tenders.slice(0, 10);
+  const list = shown
+    .map((t: any) => {
+      const url = `${SITE_URL}/login?mode=signup&redirect=${encodeURIComponent(`/tenders/${t.id}`)}`;
+      return `• <b>${escapeTgHtml(t.title)}</b>\n${escapeTgHtml(t.buyers?.name ?? "Невідомий замовник")} · ${escapeTgHtml(formatMoney(t.estimated_value, t.currency))}\n<a href="${url}">Детальніше →</a>`;
+    })
+    .join("\n\n");
+  const more = tenders.length > shown.length ? `\n\n…і ще ${tenders.length - shown.length}, на сайті.` : "";
+  return `<b>${escapeTgHtml(title)}</b>\n\n${list}${more}`;
+}
+
 function buildWatchEmailHtml(companyName: string, items: any[]) {
   return `
     <h2>Нова активність: ${companyName}</h2>
@@ -124,6 +144,10 @@ async function fetchMatchingTenders(sub: any, since: string) {
     .limit(50);
 
   if (sub.category) query = query.eq("category", sub.category);
+  // cpv_prefix — писав лише Telegram-бот (2026-09-25, лівер 9): CPV_DIVISIONS
+  // прив'язані до cpv_code, не до гранулярного "category". Колонка існувала
+  // й раніше в схемі, але досі не читалась тут.
+  if (sub.cpv_prefix) query = query.like("cpv_code", `${sub.cpv_prefix}%`);
   if (sub.min_value) query = query.gte("estimated_value", sub.min_value);
 
   const { data, error } = await query;
@@ -332,7 +356,7 @@ async function main() {
     for (const sub of subs) {
       const isWeekly = sub.frequency === "weekly";
       console.log(
-        `\n— ${sub.email} (${isWeekly ? "тижневий дайджест" : "миттєво"}, категорія=${sub.category ?? "-"}, регіон=${sub.region ?? "-"})`
+        `\n— ${sub.email ?? `tg:${sub.telegram_chat_id}`} (${isWeekly ? "тижневий дайджест" : "миттєво"}, категорія=${sub.category ?? sub.cpv_prefix ?? "-"}, регіон=${sub.region ?? "-"})`
       );
 
       if (isWeekly) {
@@ -354,9 +378,14 @@ async function main() {
           continue;
         }
 
-        const html = buildEmailHtml("Твій тижневий дайджест тендерів", tenders);
         try {
-          await sendEmail(sub.email, `TenderIntel: тижневий дайджест (${tenders.length} тендерів)`, html);
+          if (sub.email) {
+            const html = buildEmailHtml("Твій тижневий дайджест тендерів", tenders);
+            await sendEmail(sub.email, `TenderIntel: тижневий дайджест (${tenders.length} тендерів)`, html);
+          }
+          if (sub.telegram_chat_id) {
+            await tgSendMessage(sub.telegram_chat_id, buildTelegramText("📬 Твій тижневий дайджест тендерів", tenders));
+          }
           console.log(`  Дайджест надіслано: ${tenders.length} тендерів`);
           totalSent++;
           await supabase
@@ -376,9 +405,14 @@ async function main() {
         console.log(`  Ще не надсилались раніше: ${newOnes.length}`);
         if (newOnes.length === 0) continue;
 
-        const html = buildEmailHtml("Нові тендери за твоїми критеріями", newOnes);
         try {
-          await sendEmail(sub.email, `TenderIntel: ${newOnes.length} нових тендерів`, html);
+          if (sub.email) {
+            const html = buildEmailHtml("Нові тендери за твоїми критеріями", newOnes);
+            await sendEmail(sub.email, `TenderIntel: ${newOnes.length} нових тендерів`, html);
+          }
+          if (sub.telegram_chat_id) {
+            await tgSendMessage(sub.telegram_chat_id, buildTelegramText("🆕 Нові тендери за твоїми критеріями", newOnes));
+          }
           console.log(`  Надіслано: ${newOnes.length} тендерів`);
           totalSent++;
           await logSent(sub, newOnes);
