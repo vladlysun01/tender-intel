@@ -1192,8 +1192,18 @@ export default function SalesMapPage() {
     map.easeTo({ pitch: next ? 55 : 0, bearing: next ? -8 : 0, duration: 600 });
   }
 
+  // overscrollBehavior:"none" — на мобільному Safari/Chrome дотик, що
+  // трохи виходить за межі полотна карти під час панорамування/пінч-зуму
+  // (звичайна річ на весь екран без запасу), інакше "проривається" і
+  // гойдає/скролить сторінку/body під картою (rubber-band ефект) —
+  // відомий і задокументований конфлікт fullscreen-canvas-карт із
+  // нативним скролом сторінки, а не вигаданий. Сама підтримка жестів
+  // (пінч-зум, обертання, двопальцевий нахил) у MapLibre увімкнена за
+  // замовчуванням і нічим у коді не вимкнена — перевірено конфігурацію
+  // `new maplibregl.Map(...)` нижче, жодних dragRotate:false/
+  // touchZoomRotate:false тощо там нема.
   return (
-    <div style={{ position: "relative", height: "calc(100vh - 65px)", color: TEXT_LIGHT }}>
+    <div style={{ position: "relative", height: "calc(100vh - 65px)", color: TEXT_LIGHT, overscrollBehavior: "none" }}>
       <div
         className="map-info-panel"
         style={{
@@ -1462,7 +1472,7 @@ export default function SalesMapPage() {
         {is3D ? "3D" : "2D"}
       </button>
 
-      <div ref={mapContainer} style={{ position: "absolute", inset: 0, background: "#171A21" }} />
+      <div ref={mapContainer} style={{ position: "absolute", inset: 0, background: "#171A21", overscrollBehavior: "none" }} />
 
       {/* Раніше "Завантаження…" був лише текстом у ЗГОРНУТІЙ за замовчуванням
           інфо-панелі — під час першого завантаження (кілька секунд, пагінація

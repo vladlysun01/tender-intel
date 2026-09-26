@@ -143,6 +143,16 @@
     bottom: 8px !important;
     max-width: none !important;
   }
+  /* Рідні кнопки MapLibre (zoom +/-, компас-скидання нахилу, bottom-right)
+     — 29×29px за замовчуванням у самій бібліотеці (перевірено у
+     maplibre-gl.css), помітно менше за рекомендований мінімум тач-цілі
+     (~44px, Apple HIG / WCAG 2.5.5). Іконка всередині відцентрована й НЕ
+     розтягується (background-position:50%, фіксований розмір svg) — тому
+     збільшення самої кнопки лише додає простір навколо, без спотворення. */
+  .maplibregl-ctrl-group button {
+    width: 40px !important;
+    height: 40px !important;
+  }
 }
 
 /**
