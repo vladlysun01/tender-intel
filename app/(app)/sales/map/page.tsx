@@ -370,6 +370,15 @@ function applyBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: str
   // центрі Києва, перевірено headless-браузером) конкурували б за один
   // ключ, і показувався б лише один з них замість обох.
   const byCorpus = new Map<string, { lot: VisibleLot; buildingId: string | number; polygon: [number, number][][]; height: number; base: number; priority: number }>();
+  // Усі лоти, чия будівля/корпус ЗНАЙШЛИСЬ — не лише "переможець" пріоритету
+  // вище. Кілька лотів (напр. той самий об'єкт перевиставлявся на торги
+  // кілька разів) можуть впасти в один і той самий корпус: колір корпусу
+  // отримує лише один з них, але кружечок-маркер треба сховати у ВСІХ —
+  // інакше програвший маркер лишається висіти на вже перефарбованій
+  // будівлі поруч (саме це користувач бачив на скріні 2026-09-26: білий
+  // кружечок на вершині кольорової будівлі — не той самий лот, що виграв
+  // колір, а сусідній "програвший" на тій самій адресі).
+  const matchedLotIds: string[] = [];
 
   for (const lot of candidates) {
     const coords: [number, number] = [lot.lng, lot.lat];
@@ -385,6 +394,7 @@ function applyBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: str
     }
     if (!matchedBuilding || matchedBuilding.id == null || !matchedPolygon) continue; // без стабільного id ховати оригінал безпечно не можемо
 
+    matchedLotIds.push(lot.id);
     const corpusKey = `${matchedBuilding.id}:${matchedPolygon[0][0][0].toFixed(6)},${matchedPolygon[0][0][1].toFixed(6)}`;
     const priority = CATEGORY_PRIORITY[lot.category] ?? 0;
     const existing = byCorpus.get(corpusKey);
@@ -412,7 +422,14 @@ function applyBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: str
   // сірого шару (компроміс: краще невидимі, ніж помилково пофарбовані
   // чужим кольором чи миготять через z-fighting).
   const buildingIds = [...new Set([...byCorpus.values()].map((v) => v.buildingId))];
-  const newKey = [...byCorpus.entries()].map(([k, v]) => k + ":" + v.lot.color).sort().join("|");
+  // matchedLotIds теж входить у ключ — інакше "програвший" лот на тій самій
+  // адресі міг би зникнути з candidates/зʼявитись знову (напр. під час
+  // довантаження сторінок лотів) без зміни жодного корпусу-переможця, і
+  // filter на unclustered-point лишався б застарілим.
+  const newKey =
+    [...byCorpus.entries()].map(([k, v]) => k + ":" + v.lot.color).sort().join("|") +
+    "||" +
+    [...matchedLotIds].sort().join(",");
   if (newKey === lastKeyRef.current) return;
   lastKeyRef.current = newKey;
 
@@ -432,18 +449,20 @@ function applyBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: str
   map.setFilter("building", hideFilter);
   map.setFilter("building-3d", hideFilter);
 
-  // Кружечок-маркер лота ховаємо ЛИШЕ для тих лотів, чию будівлю саме
-  // зараз перефарбовано — щоб уникнути накладення двох ефектів одразу
-  // (запит користувача 2026-09-26: "коли будівлі починають рендеритись,
-  // а точки не пропадають... зроби так щоб... точки відразу пропадали").
-  // Інші лоти (земля без будівлі під точкою, чи будівля ще не
-  // довантажилась з тайлу) лишаються кружечком — інакше зникали б з карти
-  // взагалі, поки геометрію не знайдено.
-  const highlightedLotIds = [...byCorpus.values()].map((v) => v.lot.id);
+  // Кружечок-маркер лота ховаємо для ВСІХ лотів, під якими знайшлась
+  // будівля — не лише для "переможця" пріоритету, що отримав колір
+  // корпусу. Кілька лотів на тій самій точній адресі (той самий об'єкт
+  // перевиставлявся на торги повторно) інакше лишали б маркер
+  // "програвшого" лота висіти прямо на вже перефарбованій будівлі
+  // сусіда — саме це користувач бачив на скріні 2026-09-26 (білий
+  // кружечок на вершині кольорової будівлі, що не зникав після
+  // попереднього фіксу, бо той ховав маркер лише в лота-переможця).
+  // Лоти БЕЗ жодної знайденої будівлі під точкою (земля, чи тайл ще не
+  // довантажився) лишаються кружечком — інакше зникали б з карти взагалі.
   map.setFilter("unclustered-point", [
     "all",
     ["!", ["has", "point_count"]],
-    ["!", ["in", ["get", "id"], ["literal", highlightedLotIds]]],
+    ["!", ["in", ["get", "id"], ["literal", matchedLotIds]]],
   ]);
 }
 
