@@ -35,6 +35,11 @@ export default function AdminPage() {
   const [apiLeads, setApiLeads] = useState<any[]>([]);
   const [testPayLoading, setTestPayLoading] = useState(false);
   const [testPayError, setTestPayError] = useState<string | null>(null);
+  // ROADMAP-11: тест LiqPay поруч із WayForPay — окремий стан, той самий
+  // патерн (форма → редірект на платіжну сторінку → вебхук). Кнопка
+  // просто поверне 503 з lib/liqpay.ts, поки немає реальних ключів.
+  const [testPayLiqPayLoading, setTestPayLiqPayLoading] = useState(false);
+  const [testPayLiqPayError, setTestPayLiqPayError] = useState<string | null>(null);
 
   useEffect(() => {
     load();
@@ -121,6 +126,48 @@ export default function AdminPage() {
       setTestPayError("Не вдалось звʼязатись із сервером оплати.");
     } finally {
       setTestPayLoading(false);
+    }
+  }
+
+  async function startTestPaymentLiqPay() {
+    setTestPayLiqPayError(null);
+    setTestPayLiqPayLoading(true);
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) {
+        setTestPayLiqPayError("Спочатку увійди в акаунт.");
+        return;
+      }
+      const res = await fetch("/api/admin/checkout/test-liqpay", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      const body = await res.json();
+      if (res.status !== 200) {
+        setTestPayLiqPayError(body.error ?? "Не вдалось почати тестовий платіж.");
+        return;
+      }
+      // LiqPay: лише два поля (data/signature), не масив fields, як у
+      // WayForPay — public_key уже закодований усередині data.
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = body.action;
+      form.acceptCharset = "utf-8";
+      for (const [key, value] of [["data", body.data], ["signature", body.signature]]) {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = key;
+        input.value = String(value);
+        form.appendChild(input);
+      }
+      document.body.appendChild(form);
+      form.submit();
+    } catch {
+      setTestPayLiqPayError("Не вдалось звʼязатись із сервером оплати.");
+    } finally {
+      setTestPayLiqPayLoading(false);
     }
   }
 
@@ -284,10 +331,29 @@ export default function AdminPage() {
           {testPayLoading ? "Готую платіж…" : "Тестовий платіж WayForPay (2 ₴)"}
         </button>
         {testPayError && <span style={{ color: "#B33", fontSize: 13 }}>{testPayError}</span>}
+        {/* ROADMAP-11: та сама перевірка для LiqPay, щойно з'являться
+            реальні ключі — до того просто поверне 503. */}
+        <button
+          onClick={startTestPaymentLiqPay}
+          disabled={testPayLiqPayLoading}
+          style={{
+            padding: "10px 18px",
+            borderRadius: 8,
+            background: GRAY_BG,
+            border: `1px solid ${LINE}`,
+            fontSize: 14,
+            cursor: testPayLiqPayLoading ? "default" : "pointer",
+            opacity: testPayLiqPayLoading ? 0.6 : 1,
+          }}
+        >
+          {testPayLiqPayLoading ? "Готую платіж…" : "Тестовий платіж LiqPay (2 ₴)"}
+        </button>
+        {testPayLiqPayError && <span style={{ color: "#B33", fontSize: 13 }}>{testPayLiqPayError}</span>}
       </div>
       <div style={{ color: MUTED, fontSize: 12.5, marginTop: -28, marginBottom: 40 }}>
         Та сама форма й вебхук, що й реальна підписка (899 ₴/міс) — тільки сума 2 ₴ і без regularMode,
         щоб перевірити весь ланцюжок (3DS → вебхук → payment_events), не оформлюючи собі реальну щомісячну підписку.
+        LiqPay поки неактивний (немає public_key/private_key) — кнопка поверне зрозумілу помилку, а не зламається мовчки.
       </div>
 
       {/* Заявки з форми на /pricing (EnterpriseLeadForm) раніше тихо
