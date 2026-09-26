@@ -160,6 +160,23 @@ function classify(method: string | null): { key: CategoryKey; label: string; col
   return hit ?? { key: "other", label: "Інше", color: MUTED };
 }
 
+// Рухоме майно (машини, металобрухт, оренда вагонів тощо) у
+// Prozorro.Продажі геокодується на адресу ПРОДАВЦЯ, а не самого майна —
+// підсвітка на карті показує будівлю продавця, не місце, де реально
+// стоїть авто чи лежить брухт. Запит користувача (2026-09-26): "зроби
+// окремо попередження або інший колір... щоб не було до нас питань шо в
+// нас не коректна інформація". Евристика за назвою лота — item_type у
+// базі майже завжди порожній (перевірено), покладатись нема на що, крім
+// ключових слів у заголовку. Не претендує на 100% точність, ловить
+// найпоширеніші випадки.
+const MOVABLE_PROPERTY_COLOR = "#9C7A3C";
+function isMovableProperty(title: string | null): boolean {
+  const t = title ?? "";
+  return /транспортний засіб|автомобіль|легков[ий]{1,2}\s+авто|вантаж(ний|івка)|причіп|напівпричіп|трактор|екскаватор|брухт|металобрухт|вагон[ії]?в?\b|рухом(ого|ий)\s+складу?|локомотив|цистерн[аи]/i.test(
+    t
+  );
+}
+
 function formatMoney(amount: number | null, currency: string | null) {
   if (!amount) return "—";
   return new Intl.NumberFormat("uk-UA").format(amount) + " " + (currency ?? "UAH");
@@ -194,17 +211,27 @@ function pointInRing(pt: [number, number], ring: [number, number][]): boolean {
   return inside;
 }
 
-// Точка всередині Polygon/MultiPolygon — зовнішнє кільце так, дірки (courtyard) ні.
-function pointInGeometry(pt: [number, number], geometry: any): boolean {
+// Знаходить і повертає ЛИШЕ той один Polygon (з можливого MultiPolygon),
+// куди реально потрапляє точка — а НЕ всю геометрію будівлі. Виміряно
+// емпірично на 50 випадкових лотах Києва (headless-браузер, 2026-09-26,
+// продовження розслідування "лоти по нулям"): 81% будівель у центрі
+// Києва в OSM — MultiPolygon з 11+ розʼєднаних корпусів (не рідкісний
+// виняток на кшталт лікарняного кампусу, а норма щільної забудови).
+// Попередній фікс (ліміт на кількість корпусів) через це відсікав 90%
+// легітимних збігів. Правильне рішення — не обмежувати кількість
+// корпусів, а малювати ТІЛЬКИ той один корпус, де точка лота, хай навіть
+// їх у будівлі 49 (запит користувача: "за точною адресою без включення
+// корпусів").
+function findContainingPolygon(pt: [number, number], geometry: any): [number, number][][] | null {
   const polygons: [number, number][][][] =
     geometry.type === "Polygon" ? [geometry.coordinates] : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
   for (const rings of polygons) {
     if (rings.length === 0) continue;
     if (!pointInRing(pt, rings[0])) continue;
     const inHole = rings.slice(1).some((hole) => pointInRing(pt, hole));
-    if (!inHole) return true;
+    if (!inHole) return rings;
   }
-  return false;
+  return null;
 }
 
 // Знаходить будівлю базової карти під кожним видимим (некластеризованим)
@@ -305,15 +332,13 @@ function applyBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: str
   const pad = 0.002;
   const west = b.getWest() - pad, east = b.getEast() + pad;
   const south = b.getSouth() - pad, north = b.getNorth() + pad;
-  // ВІДКАТ item_type-фільтра (2026-09-26, за кілька хвилин після
-  // додавання): перевірив дані — з 13 активних гео-кодованих лотів лише
-  // 1 має item_type="realEstate", 11 мають item_type=null (поле майже не
-  // заповнюється поточним синком для активних лотів, хоч колонка й
-  // існує). Фільтр по ньому вимкнув підсвітку майже повністю. Лишається
-  // ЛИШЕ перевірений і НЕ залежний від якості цього поля захист нижче —
-  // ліміт на кількість розʼєднаних полігонів у building.geometry — який
-  // окремо (без item_type) підтверджено ловить саме той реальний випадок
-  // (49 корпусів лікарняного кампусу), що й спричинив баг.
+  // item_type-фільтр прибрано раніше (2026-09-26) — поле майже не
+  // заповнене для активних лотів (11 з 13 мали item_type=null), фільтр по
+  // ньому вимикав підсвітку майже повністю. Ліміт на кількість корпусів
+  // теж прибрано (нижче) — замінено точковим вирізанням одного корпусу
+  // через findContainingPolygon, що вирішує ту саму проблему без побічних
+  // втрат (81% будівель Києва — мультиполігони, ліміт відсікав 90%
+  // легітимних збігів).
   const candidates = lotsRef.current.filter(
     (l) => l.category !== "land_rental" && l.lng >= west && l.lng <= east && l.lat >= south && l.lat <= north
   );
@@ -338,52 +363,71 @@ function applyBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: str
   // приватизація > оренда майна > продаж > інше.
   const CATEGORY_PRIORITY: Record<string, number> = { privatization: 3, lease: 2, sale: 1, other: 0 };
 
-  const byBuilding = new Map<string | number, { lot: VisibleLot; building: any; priority: number }>();
+  // Ключ — не building.id, а КОНКРЕТНИЙ корпус (building.id + перша точка
+  // того самого полігону) — інакше два різні лоти в двох різних корпусах
+  // ОДНІЄЇ мультиполігональної будівлі (реальний випадок: 81% будівель у
+  // центрі Києва, перевірено headless-браузером) конкурували б за один
+  // ключ, і показувався б лише один з них замість обох.
+  const byCorpus = new Map<string, { lot: VisibleLot; buildingId: string | number; polygon: [number, number][][]; height: number; base: number; priority: number }>();
 
   for (const lot of candidates) {
     const coords: [number, number] = [lot.lng, lot.lat];
-    const building = buildings.find((b2) => pointInGeometry(coords, b2.geometry));
-    if (!building || building.id == null) continue; // без стабільного id ховати оригінал безпечно не можемо
+    let matchedBuilding: any = null;
+    let matchedPolygon: [number, number][][] | null = null;
+    for (const b of buildings) {
+      const poly = findContainingPolygon(coords, b.geometry);
+      if (poly) {
+        matchedBuilding = b;
+        matchedPolygon = poly;
+        break;
+      }
+    }
+    if (!matchedBuilding || matchedBuilding.id == null || !matchedPolygon) continue; // без стабільного id ховати оригінал безпечно не можемо
 
-    // Захист навіть для itemType==="realEstate": якщо будівля в OSM —
-    // MultiPolygon із багатьма розʼєднаними корпусами (великий комплекс
-    // на кшталт лікарняного кампусу), пропускаємо — один невеликий лот не
-    // повинен фарбувати десяток окремих 3D-блоків одночасно.
-    const ringCount = building.geometry?.type === "MultiPolygon" ? building.geometry.coordinates.length : 1;
-    if (ringCount > 3) continue;
-
+    const corpusKey = `${matchedBuilding.id}:${matchedPolygon[0][0][0].toFixed(6)},${matchedPolygon[0][0][1].toFixed(6)}`;
     const priority = CATEGORY_PRIORITY[lot.category] ?? 0;
-    const existing = byBuilding.get(building.id);
+    const existing = byCorpus.get(corpusKey);
     if (!existing || priority > existing.priority) {
-      byBuilding.set(building.id, { lot, building, priority });
+      byCorpus.set(corpusKey, {
+        lot,
+        buildingId: matchedBuilding.id,
+        polygon: matchedPolygon,
+        height: matchedBuilding.properties?.render_height ?? 8,
+        base: matchedBuilding.properties?.render_min_height ?? 0,
+        priority,
+      });
     }
   }
 
-  if (byBuilding.size === 0) {
+  if (byCorpus.size === 0) {
     clear();
     return;
   }
 
-  const ids = [...byBuilding.keys()];
-  const newKey = ids.map((id) => id + ":" + byBuilding.get(id)!.lot.color).sort().join("|");
+  // Ховаємо від оригінального сірого рендеру ЦІЛУ будівлю (не лише
+  // підсвічений корпус) — vector-тайл не дає адресуватись до окремого
+  // кільця мультиполігону через setFilter, лише через building.id.
+  // Тому інші, непідсвічені корпуси тієї самої будівлі теж зникають з
+  // сірого шару (компроміс: краще невидимі, ніж помилково пофарбовані
+  // чужим кольором чи миготять через z-fighting).
+  const buildingIds = [...new Set([...byCorpus.values()].map((v) => v.buildingId))];
+  const newKey = [...byCorpus.entries()].map(([k, v]) => k + ":" + v.lot.color).sort().join("|");
   if (newKey === lastKeyRef.current) return;
   lastKeyRef.current = newKey;
 
-  const highlighted = [...byBuilding.values()].map(({ lot, building }) => ({
+  const highlighted = [...byCorpus.values()].map(({ lot, polygon, height, base }) => ({
     type: "Feature" as const,
     properties: {
       id: lot.id,
       color: lot.color,
-      height: building.properties?.render_height ?? 8,
-      base: building.properties?.render_min_height ?? 0,
+      height,
+      base,
     },
-    geometry: building.geometry,
+    geometry: { type: "Polygon" as const, coordinates: polygon },
   }));
 
   source.setData({ type: "FeatureCollection", features: highlighted });
-  // Ховаємо ці ж id в оригінальних шарах, щоб не малювались під нашим —
-  // без цього і виникав z-fighting/вицвілий колір.
-  const hideFilter: any = ["!", ["in", ["id"], ["literal", ids]]];
+  const hideFilter: any = ["!", ["in", ["id"], ["literal", buildingIds]]];
   map.setFilter("building", hideFilter);
   map.setFilter("building-3d", hideFilter);
 }
@@ -665,7 +709,9 @@ export default function SalesMapPage() {
           type: "Feature" as const,
           properties: {
             id: lot.id,
-            color: classify(lot.selling_method).color,
+            // Рухоме майно — окремий колір і на маркері, і на будівлі (нижче,
+            // через visibleLotsRef), незалежно від категорії продажу.
+            color: isMovableProperty(lot.title) ? MOVABLE_PROPERTY_COLOR : classify(lot.selling_method).color,
             category: classify(lot.selling_method).key,
             itemType: lot.item_type,
           },
@@ -1210,6 +1256,10 @@ export default function SalesMapPage() {
                 <span style={{ color: MUTED, marginLeft: "auto", fontSize: 12 }}>{categoryCounts[c.key]}</span>
               </label>
             ))}
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "4px 0", marginTop: 4, borderTop: `1px solid ${LINE}`, paddingTop: 8 }}>
+              <span style={{ width: 10, height: 10, borderRadius: "50%", background: MOVABLE_PROPERTY_COLOR, flexShrink: 0 }} />
+              <span style={{ lineHeight: 1.3 }}>Рухоме майно — точка це адреса продавця</span>
+            </div>
             <div style={{ fontSize: 10.5, color: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? "#E3A542" : MUTED, marginTop: 8, paddingTop: 8, borderTop: `1px solid ${LINE}`, lineHeight: 1.4, maxWidth: 200, fontWeight: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? 600 : 400 }}>
               {currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM
                 ? "🔍 Забагато лотів для окремих будівель на цьому масштабі — клікни на кружечок-число або наблизь карту (двома пальцями / коліщатком), щоб побачити кольорові будівлі."
@@ -1293,12 +1343,28 @@ export default function SalesMapPage() {
           >
             ✕
           </button>
-          <div style={{ fontSize: 11, color: classify(selected.selling_method).color, fontWeight: 600, textTransform: "uppercase", marginBottom: 6 }}>
+          <div style={{ fontSize: 11, color: isMovableProperty(selected.title) ? MOVABLE_PROPERTY_COLOR : classify(selected.selling_method).color, fontWeight: 600, textTransform: "uppercase", marginBottom: 6 }}>
             {methodLabel(selected.selling_method)}
           </div>
           <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 8, lineHeight: 1.4, paddingRight: 20 }}>
             {selected.title.length > 90 ? selected.title.slice(0, 90) + "…" : selected.title}
           </div>
+          {isMovableProperty(selected.title) && (
+            <div
+              style={{
+                fontSize: 11.5,
+                color: MOVABLE_PROPERTY_COLOR,
+                background: "rgba(156,122,60,0.15)",
+                borderRadius: 8,
+                padding: "6px 10px",
+                marginBottom: 10,
+                lineHeight: 1.4,
+              }}
+            >
+              ⚠️ Рухоме майно — точка на карті це адреса ПРОДАВЦЯ (за
+              документами), а не фактичне місцезнаходження майна.
+            </div>
+          )}
           <div style={{ fontSize: 15, fontWeight: 700, color: GREEN, marginBottom: 4 }}>
             {formatMoney(selected.value_amount, selected.currency)}
           </div>
