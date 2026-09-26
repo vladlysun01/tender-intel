@@ -229,7 +229,7 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
           <a
             ref={logoRef}
             href="/"
-            style={{ display: "flex", alignSelf: "flex-end", textDecoration: "none", flexShrink: 0, marginBottom: -21 }}
+            style={{ display: "flex", alignItems: "center", textDecoration: "none", flexShrink: 0, marginTop: -10, marginBottom: -11 }}
           >
             <Logo size="nav" />
           </a>
