@@ -15,6 +15,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getSaleLotDocumentText } from "@/lib/document-text";
 import { checkAndRecordAiUsage, FREE_DAILY_LIMIT, updateAiUsageTokens } from "@/lib/aiUsageLimit";
 import { callAiForTier } from "@/lib/ai-router";
+import { TOPIC_GUARD_INSTRUCTION, looksLikeAbuseAttempt, ABUSE_REFUSAL_REPLY } from "@/lib/ai-topic-guard";
 
 const supabaseAdmin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
@@ -41,6 +42,19 @@ export async function POST(req: NextRequest) {
     }
     if (message.length > MAX_MESSAGE_LENGTH) {
       return NextResponse.json({ error: `Повідомлення задовге (максимум ${MAX_MESSAGE_LENGTH} символів)` }, { status: 400 });
+    }
+
+    // Коротке замикання ДО виклику AI й ДО списання денного ліміту — див.
+    // lib/ai-topic-guard.ts.
+    if (looksLikeAbuseAttempt(message)) {
+      const { data: saved } = await supabaseAdmin
+        .from("sale_lot_chat_messages")
+        .insert([
+          { lot_id: lotId, role: "user", content: message },
+          { lot_id: lotId, role: "assistant", content: ABUSE_REFUSAL_REPLY },
+        ])
+        .select("id, role, content, created_at");
+      return NextResponse.json({ reply: ABUSE_REFUSAL_REPLY, messages: saved, saved: !!saved });
     }
 
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -106,6 +120,8 @@ export async function POST(req: NextRequest) {
         : "(ставок ще немає або торги не відбулись)";
 
     const systemInstruction = `Ти відповідаєш на питання про конкретний лот аукціону з Prozorro.Продажі (продаж/оренда державного чи комунального майна, землі, майна банкрутів). Відповідай СТИСЛО, українською, по суті. Спирайся тільки на дані нижче — якщо відповіді в них немає, чесно скажи "у даних лота цього не вказано", не вигадуй.
+
+${TOPIC_GUARD_INSTRUCTION}
 
 Дані лота:
 - Назва: ${lot.title}

@@ -26,6 +26,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getTenderDocumentText } from "@/lib/document-text";
 import { checkAndRecordAiUsage, FREE_DAILY_LIMIT, updateAiUsageTokens } from "@/lib/aiUsageLimit";
 import { callAiForTier } from "@/lib/ai-router";
+import { TOPIC_GUARD_INSTRUCTION, looksLikeAbuseAttempt, ABUSE_REFUSAL_REPLY } from "@/lib/ai-topic-guard";
 
 const supabaseAdmin = createClient(
   process.env.SUPABASE_URL!,
@@ -47,6 +48,20 @@ export async function POST(req: NextRequest) {
         { error: `Повідомлення задовге (максимум ${MAX_MESSAGE_LENGTH} символів)` },
         { status: 400 }
       );
+    }
+
+    // Коротке замикання ДО виклику AI й ДО списання денного ліміту — див.
+    // lib/ai-topic-guard.ts. Зберігаємо в історію, як і звичайну відповідь,
+    // щоб діалог на сторінці лишався послідовним.
+    if (looksLikeAbuseAttempt(message)) {
+      const { data: saved } = await supabaseAdmin
+        .from("tender_chat_messages")
+        .insert([
+          { tender_id: tenderId, role: "user", content: message },
+          { tender_id: tenderId, role: "assistant", content: ABUSE_REFUSAL_REPLY },
+        ])
+        .select("id, role, content, created_at");
+      return NextResponse.json({ reply: ABUSE_REFUSAL_REPLY, messages: saved, saved: !!saved });
     }
 
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -109,6 +124,8 @@ export async function POST(req: NextRequest) {
     const recentHistory = (history ?? []).slice(-MAX_HISTORY_TURNS);
 
     const systemInstruction = `Ти відповідаєш на питання про конкретний державний тендер з Prozorro. Відповідай СТИСЛО, українською, по суті. Спирайся тільки на дані нижче — якщо відповіді в них немає, чесно скажи "у документах/даних тендеру цього не вказано", не вигадуй.
+
+${TOPIC_GUARD_INSTRUCTION}
 
 Дані тендеру:
 - Назва: ${tender.title}

@@ -54,6 +54,7 @@ import {
 import { getTenderDocumentText, getSaleLotDocumentText } from "@/lib/document-text";
 import { checkAndRecordTelegramAiUsage, updateAiUsageTokens, FREE_DAILY_LIMIT } from "@/lib/aiUsageLimit";
 import { callAiForTier } from "@/lib/ai-router";
+import { TOPIC_GUARD_INSTRUCTION, looksLikeAbuseAttempt, ABUSE_REFUSAL_REPLY } from "@/lib/ai-topic-guard";
 
 const supabase = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
@@ -296,6 +297,19 @@ async function handleStartPayload(chatId: number, payload: string) {
 // викликано HTTP-роут напряму: тут уже є supabase (service role) в цьому ж
 // процесі, зайвий self-fetch додав би затримку й крихкість без користі.
 async function handleAiQuestion(chatId: number, ctx: { kind: "tender" | "sale_lot"; targetId: string }, message: string) {
+  // Коротке замикання ДО виклику AI й ДО списання денного ліміту — див.
+  // lib/ai-topic-guard.ts.
+  if (looksLikeAbuseAttempt(message)) {
+    const table = ctx.kind === "tender" ? "tender_chat_messages" : "sale_lot_chat_messages";
+    const idCol = ctx.kind === "tender" ? "tender_id" : "lot_id";
+    await supabase.from(table).insert([
+      { [idCol]: ctx.targetId, role: "user", content: message },
+      { [idCol]: ctx.targetId, role: "assistant", content: ABUSE_REFUSAL_REPLY },
+    ]);
+    await tgSendMessage(chatId, ABUSE_REFUSAL_REPLY, AI_END_BUTTON);
+    return;
+  }
+
   const usage = await checkAndRecordTelegramAiUsage(supabase, chatId, "tender_chat");
   if (!usage.allowed) {
     await tgSendMessage(chatId, `⏳ Досягнуто безкоштовний ліміт ${FREE_DAILY_LIMIT} AI-питань на добу для цього чату. Спробуй завтра.`, AI_END_BUTTON);
@@ -326,6 +340,8 @@ async function handleAiQuestion(chatId: number, ctx: { kind: "tender" | "sale_lo
       const recentHistory = (history ?? []).slice(-20);
 
       const systemInstruction = `Ти відповідаєш на питання про конкретний державний тендер з Prozorro. Відповідай СТИСЛО, українською, по суті. Спирайся тільки на дані нижче — якщо відповіді в них немає, чесно скажи "у документах/даних тендеру цього не вказано", не вигадуй.
+
+${TOPIC_GUARD_INSTRUCTION}
 
 Дані тендеру:
 - Назва: ${tender.title}
@@ -380,6 +396,8 @@ ${docText ? `Текст документів тендеру:\n${docText.combined
           : "(ставок ще немає або торги не відбулись)";
 
       const systemInstruction = `Ти відповідаєш на питання про конкретний лот аукціону з Prozorro.Продажі (продаж/оренда державного чи комунального майна, землі, майна банкрутів). Відповідай СТИСЛО, українською, по суті. Спирайся тільки на дані нижче — якщо відповіді в них немає, чесно скажи "у даних лота цього не вказано", не вигадуй.
+
+${TOPIC_GUARD_INSTRUCTION}
 
 Дані лота:
 - Назва: ${lot.title}
