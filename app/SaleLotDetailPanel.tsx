@@ -92,6 +92,12 @@ export default function SaleLotDetailPanel({
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
 
+  // Нотатки команди — той самий підхід, що в TenderDetailPanel.tsx
+  // (tender_notes), просто для лотів продажів (sale_lot_notes, нова
+  // таблиця, 2026-09-26 — раніше цього для продажів не було взагалі).
+  const [notes, setNotes] = useState<any[]>([]);
+  const [noteDraft, setNoteDraft] = useState<{ author: string; text: string }>({ author: "", text: "" });
+
   async function loadOnce() {
     if (loaded) return;
     setLoaded(true);
@@ -124,6 +130,9 @@ export default function SaleLotDetailPanel({
 
     const { data: analysisData } = await supabase.from("sale_lot_document_analysis").select("*").eq("lot_id", l.id).maybeSingle();
     setAnalysis(analysisData);
+
+    const { data: notesData } = await supabase.from("sale_lot_notes").select("*").eq("lot_id", l.id).order("created_at", { ascending: false });
+    setNotes(notesData ?? []);
 
     // Фото — наживо з публічного API Prozorro.Продажі (той самий підхід,
     // що на /sales/[id]) — без проксі й без збереження в нашій базі.
@@ -170,6 +179,16 @@ export default function SaleLotDetailPanel({
       setChatMessages((prev) => prev.slice(0, -1));
     } finally {
       setChatLoading(false);
+    }
+  }
+
+  async function addNote() {
+    if (!noteDraft.author || !noteDraft.text) return;
+    const { error } = await supabase.from("sale_lot_notes").insert({ lot_id: l.id, author_name: noteDraft.author, note_text: noteDraft.text });
+    if (!error) {
+      const { data: notesData } = await supabase.from("sale_lot_notes").select("*").eq("lot_id", l.id).order("created_at", { ascending: false });
+      setNotes(notesData ?? []);
+      setNoteDraft((prev) => ({ author: prev.author, text: "" }));
     }
   }
 
@@ -427,6 +446,32 @@ export default function SaleLotDetailPanel({
             style={{ background: GREEN, color: "#fff", border: "none", padding: "9px 18px", borderRadius: 8, fontSize: 13, fontWeight: 500, cursor: chatLoading || !chatInput.trim() ? "default" : "pointer", opacity: chatLoading || !chatInput.trim() ? 0.6 : 1 }}
           >
             Надіслати
+          </button>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 24, paddingTop: 24, borderTop: `1px solid ${LINE}` }}>
+        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>Нотатки команди</div>
+        {notes.map((n) => (
+          <div key={n.id} style={{ marginBottom: 10, fontSize: 14 }}>
+            <span style={{ fontWeight: 500 }}>{n.author_name}:</span> <span style={{ color: "#1C1B1A" }}>{n.note_text}</span>
+          </div>
+        ))}
+        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+          <input
+            placeholder="Твоє імʼя"
+            value={noteDraft.author}
+            onChange={(e) => setNoteDraft((prev) => ({ author: e.target.value, text: prev.text }))}
+            style={{ padding: "9px 13px", borderRadius: 8, border: `1px solid ${LINE}`, fontSize: 13.5, background: "white", width: 140 }}
+          />
+          <input
+            placeholder="Нотатка..."
+            value={noteDraft.text}
+            onChange={(e) => setNoteDraft((prev) => ({ author: prev.author, text: e.target.value }))}
+            style={{ padding: "9px 13px", borderRadius: 8, border: `1px solid ${LINE}`, fontSize: 13.5, background: "white", flex: 1, minWidth: 160 }}
+          />
+          <button onClick={addNote} style={{ background: GREEN, color: "white", border: "none", padding: "10px 18px", borderRadius: 8, fontSize: 13, cursor: "pointer" }}>
+            Додати
           </button>
         </div>
       </div>
