@@ -597,7 +597,14 @@ export default function SalesMapPage() {
     const PAGE = 1000;
     const MAX_LOTS = 20000;
 
-    async function loadAllGeocodedLots(): Promise<MapLot[]> {
+    // ПРОГРЕСИВНЕ завантаження (2026-09-26, запит користувача: "3 хвилини
+    // порожній екран — недопустимо, користувач піде"). Раніше setLots
+    // викликався ОДИН раз, лише після того, як ВСІ сторінки (тепер 8-10+,
+    // геокодування щогодини додає більше) довантажились — карта й легенда
+    // виглядали порожніми/зламаними весь цей час. Тепер кожна щойно
+    // прийшла сторінка одразу йде в setLots — карта заповнюється хвилями
+    // замість чекати на все одразу.
+    async function loadAllGeocodedLots(onBatch: (rowsSoFar: MapLot[]) => void): Promise<MapLot[]> {
       const all: MapLot[] = [];
       for (let from = 0; from < MAX_LOTS; from += PAGE) {
         const { data, error } = await supabase
@@ -611,24 +618,29 @@ export default function SalesMapPage() {
           console.error("Помилка завантаження лотів для карти:", error);
           break;
         }
-        all.push(...((data ?? []) as MapLot[]));
+        const rows = (data ?? []) as MapLot[];
+        all.push(...rows);
+        if (rows.length > 0) onBatch(all.slice());
         if (!data || data.length < PAGE) break; // остання сторінка
       }
       return all;
     }
 
+    // Лічильники (загальна к-сть/гео-кодовано) — окремо й одразу, не чекають
+    // на самі лоти, щоб інфо-панель показала реальні числа зразу.
     Promise.all([
-      loadAllGeocodedLots(),
-      // count: "estimated" (2026-09-25) — "exact" COUNT(*) по sale_lots
-      // без індексу на lat займав 8.9с напряму до бази (Seq Scan), той
-      // самий клас проблеми, що зламав /sales список того ж дня.
       supabase.from("sale_lots").select("id", { count: "estimated", head: true }),
       supabase.from("sale_lots").select("id", { count: "estimated", head: true }).not("lat", "is", null),
-    ]).then(([allLots, totalRes, geocodedTotalRes]) => {
-      setLots(allLots);
-      setTotalGeocoded(geocodedTotalRes.count ?? allLots.length);
+    ]).then(([totalRes, geocodedTotalRes]) => {
       setTotalLots(totalRes.count ?? 0);
-      setLoading(false);
+      setTotalGeocoded(geocodedTotalRes.count ?? 0);
+    });
+
+    loadAllGeocodedLots((rowsSoFar) => {
+      setLots(rowsSoFar);
+      setLoading(false); // ховаємо "Завантажую..." вже після ПЕРШОЇ пачки
+    }).then((allLots) => {
+      setTotalGeocoded((prev) => Math.max(prev, allLots.length));
     });
   }, []);
 
