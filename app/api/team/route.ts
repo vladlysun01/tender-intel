@@ -4,6 +4,12 @@
  * GET — команда поточного користувача (якщо є) + учасники + запрошення,
  * що очікують. Один запит для завантаження всього стану /team-сторінки.
  * POST — створити нову команду (власник = поточний користувач).
+ * DELETE — прибрати учасника або скасувати запрошення, що очікує (лише
+ * власник). Раніше цього не було взагалі (2026-09-26, знайдено при
+ * перегляді /team: "тут якось пусто") — реальна дірка, а не косметика:
+ * запрошення, що очікує, УЖЕ займає місце в ліміті команди
+ * (seatsUsed = members + pendingInvites), тож одна помилка в email
+ * назавжди займала б платне місце без способу це виправити.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -134,4 +140,40 @@ export async function POST(req: NextRequest) {
   if (memberError) return NextResponse.json({ error: memberError.message }, { status: 500 });
 
   return NextResponse.json({ team });
+}
+
+export async function DELETE(req: NextRequest) {
+  const user = await getUser(req);
+  if (!user) return NextResponse.json({ error: "Необхідна авторизація" }, { status: 401 });
+
+  const { data: membership } = await supabaseAdmin
+    .from("team_members")
+    .select("team_id, teams(owner_id)")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (!membership) return NextResponse.json({ error: "Немає команди" }, { status: 404 });
+
+  const team = membership.teams as any;
+  if (team.owner_id !== user.id) {
+    return NextResponse.json({ error: "Лише власник команди може прибирати учасників чи скасовувати запрошення" }, { status: 403 });
+  }
+
+  const { type, memberUserId, inviteId } = await req.json();
+
+  if (type === "invite") {
+    if (!inviteId) return NextResponse.json({ error: "Не вказано запрошення" }, { status: 400 });
+    const { error } = await supabaseAdmin.from("team_invites").delete().eq("id", inviteId).eq("team_id", membership.team_id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (type === "member") {
+    if (!memberUserId) return NextResponse.json({ error: "Не вказано учасника" }, { status: 400 });
+    if (memberUserId === user.id) return NextResponse.json({ error: "Не можна прибрати самого себе (власника)" }, { status: 400 });
+    const { error } = await supabaseAdmin.from("team_members").delete().eq("user_id", memberUserId).eq("team_id", membership.team_id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  return NextResponse.json({ error: "Невідома дія" }, { status: 400 });
 }

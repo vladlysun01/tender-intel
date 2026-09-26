@@ -73,6 +73,27 @@ export default function TeamSection() {
     setCreating(false);
   }
 
+  async function removeMember(userId: string) {
+    if (!token) return;
+    if (!confirm("Прибрати цього учасника з команди?")) return;
+    const res = await fetch("/api/team", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ type: "member", memberUserId: userId }),
+    });
+    if (res.ok) await load();
+  }
+
+  async function cancelInvite(inviteId: string) {
+    if (!token) return;
+    const res = await fetch("/api/team", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ type: "invite", inviteId }),
+    });
+    if (res.ok) await load();
+  }
+
   async function sendInvite(e: React.FormEvent) {
     e.preventDefault();
     if (!token) return;
@@ -152,9 +173,20 @@ export default function TeamSection() {
 
           <div style={{ marginBottom: 20, display: "flex", flexDirection: "column", gap: 2 }}>
             {state.members.map((m) => (
-              <div key={m.userId} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: `1px solid ${LINE}`, fontSize: 13 }}>
+              <div key={m.userId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "7px 0", borderBottom: `1px solid ${LINE}`, fontSize: 13 }}>
                 <span>{m.email ?? m.userId}</span>
-                <span style={{ color: MUTED }}>{m.role === "owner" ? "власник" : "учасник"}</span>
+                <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <span style={{ color: MUTED }}>{m.role === "owner" ? "власник" : "учасник"}</span>
+                  {state.team!.isOwner && m.role !== "owner" && (
+                    <button
+                      onClick={() => removeMember(m.userId)}
+                      title="Прибрати з команди"
+                      style={{ background: "none", border: "none", color: MUTED, cursor: "pointer", fontSize: 12 }}
+                    >
+                      Прибрати
+                    </button>
+                  )}
+                </span>
               </div>
             ))}
           </div>
@@ -199,8 +231,15 @@ export default function TeamSection() {
                     Очікують підтвердження
                   </div>
                   {state.pendingInvites.map((inv) => (
-                    <div key={inv.id} style={{ background: GRAY_BG, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, marginBottom: 5, color: MUTED }}>
-                      {inv.email}
+                    <div key={inv.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: GRAY_BG, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, marginBottom: 5, color: MUTED }}>
+                      <span>{inv.email}</span>
+                      <button
+                        onClick={() => cancelInvite(inv.id)}
+                        title="Скасувати запрошення"
+                        style={{ background: "none", border: "none", color: MUTED, cursor: "pointer", fontSize: 12, textDecoration: "underline" }}
+                      >
+                        Скасувати
+                      </button>
                     </div>
                   ))}
                 </div>
