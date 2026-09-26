@@ -1319,7 +1319,9 @@ export default function DashboardPage() {
           style={{
             position: "fixed",
             inset: 0,
-            background: "rgba(10,10,10,0.7)",
+            background: "rgba(10,10,10,0.5)",
+            backdropFilter: "blur(6px)",
+            WebkitBackdropFilter: "blur(6px)",
             zIndex: 100,
             display: "flex",
             alignItems: "center",

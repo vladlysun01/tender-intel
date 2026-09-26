@@ -363,7 +363,13 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
         </div>
       </header>
 
-      {sidebarOpen && <div className="shell-overlay" onClick={() => setSidebarOpen(false)} style={{ position: "fixed", inset: 0, top: 60, background: "rgba(0,0,0,0.3)", zIndex: 55 }} />}
+      {sidebarOpen && (
+        <div
+          className="shell-overlay"
+          onClick={() => setSidebarOpen(false)}
+          style={{ position: "fixed", inset: 0, top: 60, background: "rgba(0,0,0,0.2)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)", zIndex: 55 }}
+        />
+      )}
 
       <div className="shell-body">
         {/* Контекстна бокова панель — набір груп змінюється залежно від

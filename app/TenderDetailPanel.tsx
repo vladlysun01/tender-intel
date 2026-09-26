@@ -544,7 +544,7 @@ export default function TenderDetailPanel({
       </div>
 
       {previewDoc && (
-        <div onClick={() => setPreviewDoc(null)} style={{ position: "fixed", inset: 0, background: "rgba(10,10,10,0.7)", zIndex: 100, display: "flex", alignItems: "center", justifyContent: "center", padding: 40 }}>
+        <div onClick={() => setPreviewDoc(null)} style={{ position: "fixed", inset: 0, background: "rgba(10,10,10,0.5)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)", zIndex: 100, display: "flex", alignItems: "center", justifyContent: "center", padding: 40 }}>
           <div onClick={(e) => e.stopPropagation()} style={{ background: "white", borderRadius: 12, width: "100%", maxWidth: 900, height: "85vh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
             <div style={{ padding: "16px 24px", borderBottom: `1px solid ${LINE}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div style={{ fontWeight: 500, fontSize: 15 }}>{previewDoc.title}</div>

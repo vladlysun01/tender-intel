@@ -603,7 +603,7 @@ export default function PipelineSection() {
       {expandedItem?.tenders && (
         <div
           onClick={() => setExpandedItem(null)}
-          style={{ position: "fixed", inset: 0, background: "rgba(10,10,10,0.5)", zIndex: 90, display: "flex", justifyContent: "flex-end" }}
+          style={{ position: "fixed", inset: 0, background: "rgba(10,10,10,0.35)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)", zIndex: 90, display: "flex", justifyContent: "flex-end" }}
         >
           <div
             onClick={(e) => e.stopPropagation()}

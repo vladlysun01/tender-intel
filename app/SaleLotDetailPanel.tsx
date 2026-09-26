@@ -288,7 +288,7 @@ export default function SaleLotDetailPanel({
                   e.stopPropagation();
                   setLightboxIndex((i) => (i === null ? i : (i - 1 + photos.length) % photos.length));
                 }}
-                style={{ position: "absolute", left: 16, top: "50%", transform: "translateY(-50%)", width: 40, height: 40, borderRadius: "50%", border: "none", background: "rgba(255,255,255,0.12)", color: "#fff", fontSize: 18, cursor: "pointer" }}
+                style={{ position: "absolute", left: 16, top: "50%", transform: "translateY(-50%)", width: 40, height: 40, borderRadius: "50%", border: "1px solid rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.12)", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)", color: "#fff", fontSize: 18, cursor: "pointer" }}
               >
                 ‹
               </button>
@@ -297,11 +297,11 @@ export default function SaleLotDetailPanel({
                   e.stopPropagation();
                   setLightboxIndex((i) => (i === null ? i : (i + 1) % photos.length));
                 }}
-                style={{ position: "absolute", right: 16, top: "50%", transform: "translateY(-50%)", width: 40, height: 40, borderRadius: "50%", border: "none", background: "rgba(255,255,255,0.12)", color: "#fff", fontSize: 18, cursor: "pointer" }}
+                style={{ position: "absolute", right: 16, top: "50%", transform: "translateY(-50%)", width: 40, height: 40, borderRadius: "50%", border: "1px solid rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.12)", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)", color: "#fff", fontSize: 18, cursor: "pointer" }}
               >
                 ›
               </button>
-              <div style={{ position: "absolute", bottom: 20, left: "50%", transform: "translateX(-50%)", color: "rgba(255,255,255,0.8)", fontSize: 13, fontVariantNumeric: "tabular-nums" }}>
+              <div style={{ position: "absolute", bottom: 20, left: "50%", transform: "translateX(-50%)", background: "rgba(255,255,255,0.12)", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.18)", borderRadius: 100, padding: "5px 14px", color: "rgba(255,255,255,0.9)", fontSize: 13, fontVariantNumeric: "tabular-nums" }}>
                 {lightboxIndex + 1} / {photos.length}
               </div>
             </>
@@ -311,7 +311,7 @@ export default function SaleLotDetailPanel({
               e.stopPropagation();
               setLightboxIndex(null);
             }}
-            style={{ position: "absolute", top: 20, right: 20, width: 34, height: 34, borderRadius: "50%", border: "none", background: "rgba(255,255,255,0.12)", color: "#fff", fontSize: 15, cursor: "pointer" }}
+            style={{ position: "absolute", top: 20, right: 20, width: 34, height: 34, borderRadius: "50%", border: "1px solid rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.12)", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)", color: "#fff", fontSize: 15, cursor: "pointer" }}
           >
             ✕
           </button>
