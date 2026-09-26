@@ -1305,7 +1305,12 @@ export default function SalesMapPage() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Escape") closeSearch(); }}
                 placeholder="Місто, район, вулиця…"
-                style={{ flex: 1, border: "none", outline: "none", background: "transparent", fontSize: 13.5, padding: "6px 0" }}
+                // color не був заданий явно — без нього мобільний Safari
+                // рендерить текст інпута системним чорним, а не успадковує
+                // світлий колір з навколишнього темного скла (запит
+                // користувача 2026-09-26: "наче чорним по чорному пише").
+                // caretColor — щоб і сам курсор не губився так само.
+                style={{ flex: 1, border: "none", outline: "none", background: "transparent", fontSize: 13.5, padding: "6px 0", color: TEXT_LIGHT, caretColor: TEXT_LIGHT }}
               />
               <button
                 onClick={closeSearch}
