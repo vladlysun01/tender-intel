@@ -167,6 +167,11 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
           .shell-tabs { gap: 4px !important; }
           .shell-tabs a { padding: 7px 11px !important; font-size: 13px !important; }
           .shell-header { padding: 10px 12px !important; }
+          /* marginBottom:-19 на лого розрахований під padding-top:20px
+             (десктоп) — на мобільному padding вужчий (10px), тож той самий
+             відступ виштовхував би лого за межі шапки. Пропорційно менший
+             (-9) під менший padding. */
+          .shell-logo-anchor { margin-bottom: -9px !important; }
         }
         @media (min-width: 641px) { .shell-dropdown-utility { display: none !important; } }
       `}</style>
@@ -183,7 +188,13 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
           zIndex: 50,
           background: "rgba(255,255,255,0.94)",
           backdropFilter: "blur(12px)",
-          padding: "10px 20px",
+          // padding-top 20px — виміряно напряму на живому лендінгу
+          // (Playwright, 2026-09-26): саме цей відступ + marginBottom:-19
+          // на лого нижче дають ту саму позицію, що на лендінгу (низ лого
+          // лишається ~1px від межі шапки). Раніше було 10px — тому лого
+          // не могло сидіти на тому самому місці, хоч би який запас знизу
+          // не підбирався.
+          padding: "20px 20px",
         }}
       >
         {/* Лінія — дочірній елемент самої <header>, не центрованого рядка з
@@ -221,15 +232,17 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
             {sidebarOpen ? "✕" : "☰"}
           </button>
 
-          {/* size="nav" — той самий розмір, що на лендінгу (був занадто
-              дрібний "compact"), від'ємні відступи компенсують більшу
-              висоту мітки, щоб сама шапка не стала вищою (запит
-              користувача, 2026-09-26: "збільш емблему... але не збільшуй
-              сам навбар"). */}
+          {/* Точна копія техніки з лендінгу (app/page.tsx) — виміряно напряму
+              Playwright, 2026-09-26: alignItems:"flex-end" + marginBottom:-19
+              при padding-top шапки 20px дають те саме положення лого, що на
+              лендінгу (низ мітки ~1px від межі шапки). Попередні спроби
+              (center + довільні -10/-11, потім flex-end з -21) не були
+              виміряні, тому й не збігались. */}
           <a
             ref={logoRef}
             href="/"
-            style={{ display: "flex", alignItems: "center", textDecoration: "none", flexShrink: 0, marginTop: -10, marginBottom: -11 }}
+            className="shell-logo-anchor"
+            style={{ display: "flex", alignItems: "flex-end", marginBottom: -19, textDecoration: "none", flexShrink: 0 }}
           >
             <Logo size="nav" />
           </a>
