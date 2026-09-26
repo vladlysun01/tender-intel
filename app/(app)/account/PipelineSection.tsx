@@ -397,6 +397,13 @@ export default function PipelineSection() {
                         style={{
                           position: "relative",
                           overflow: "hidden",
+                          // Без цього flexbox стискав картки, щоб влізли всі одразу
+                          // в контейнер, що гортається (flex:1/overflowY:auto на
+                          // items-контейнері вище) — разом з overflow:hidden на
+                          // самій картці це ХОВАЛО весь вміст нижче заголовка, а не
+                          // просто стискало вигляд (знайдено користувачем
+                          // скріншотом, 2026-09-26).
+                          flexShrink: 0,
                           background: "#fff",
                           border: `1px solid ${isDead ? "#E8B4B4" : isExpanded ? GREEN : LINE}`,
                           borderRadius: 12,
