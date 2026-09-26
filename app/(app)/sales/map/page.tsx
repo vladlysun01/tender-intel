@@ -111,11 +111,22 @@ type MapLot = {
   currency: string | null;
   region: string | null;
   locality: string | null;
+  street_address: string | null;
   lat: number;
   lng: number;
   status: string | null;
   item_type: string | null;
 };
+
+// Ключ групування лотів "за тією самою точною адресою" — рівність lat/lng
+// з повною точністю double, без округлення. Перевірено на реальних даних
+// (2026-09-26): 1168 таких груп (6041 лотів сумарно, макс. 197 в одній) —
+// той самий об'єкт/адреса регулярно перевиставляється на торги повторно
+// (нова спроба після невдалого аукціону) чи один продавець виставляє
+// одразу кілька лотів під одним записом ЄДРПОУ+адресою.
+function coordKey(lot: { lat: number; lng: number }): string {
+  return `${lot.lat},${lot.lng}`;
+}
 
 // Переважна більшість архіву Prozorro.Продажі — давно завершені/скасовані/
 // невдалі торги (unsuccessful — 26К+ рядків проти лише сотень дійсних на
@@ -687,7 +698,7 @@ export default function SalesMapPage() {
       for (let from = 0; from < MAX_LOTS; from += PAGE) {
         const { data, error } = await supabase
           .from("sale_lots")
-          .select("id, title, selling_method, value_amount, currency, region, locality, lat, lng, status, item_type")
+          .select("id, title, selling_method, value_amount, currency, region, locality, street_address, lat, lng, status, item_type")
           .not("lat", "is", null)
           .not("lng", "is", null)
           .order("id")
@@ -734,6 +745,24 @@ export default function SalesMapPage() {
     return counts;
   }, [lots, activeOnly]);
 
+  // Групування "кілька лотів за тією самою точною адресою" — за ВСІМА
+  // лотами (lots, без фільтрів легенди), а не лише видимими зараз: сам
+  // факт "тут уже було N угод" не залежить від того, яку категорію
+  // користувач зараз показує/ховає. Запит користувача (2026-09-26):
+  // "потрібно вказувати відразу що там є збіг за кількома параметрами...
+  // і можна було відкрити даний список... перевірити всі лоти за даною
+  // адресою і зробити якісь дії".
+  const addressGroups = useMemo(() => {
+    const map = new Map<string, MapLot[]>();
+    for (const lot of lots) {
+      const key = coordKey(lot);
+      const arr = map.get(key);
+      if (arr) arr.push(lot);
+      else map.set(key, [lot]);
+    }
+    return map;
+  }, [lots]);
+
   const filteredFeatures = useMemo(
     () =>
       lots
@@ -748,10 +777,13 @@ export default function SalesMapPage() {
             color: isMovableProperty(lot.title) ? MOVABLE_PROPERTY_COLOR : classify(lot.selling_method).color,
             category: classify(lot.selling_method).key,
             itemType: lot.item_type,
+            // Скільки всього лотів (у всіх категоріях/статусах) сидить на
+            // цій самій точній адресі — для бейджа "×N" на маркері/будівлі.
+            groupSize: addressGroups.get(coordKey(lot))?.length ?? 1,
           },
           geometry: { type: "Point" as const, coordinates: [lot.lng, lot.lat] },
         })),
-    [lots, activeKeys, activeOnly]
+    [lots, activeKeys, activeOnly, addressGroups]
   );
 
   // Ініціалізація карти — один раз, щойно з'явились перші лоти.
@@ -838,6 +870,34 @@ export default function SalesMapPage() {
           "circle-radius": 7,
           "circle-stroke-width": 2,
           "circle-stroke-color": "#fff",
+        },
+      });
+
+      // "×N" — одразу видимий сигнал "тут кілька лотів за тією самою
+      // адресою" (запит користувача 2026-09-26: "потрібно вказувати
+      // відразу що там є збіг за декілкьома параметрами"), не лише після
+      // кліку. Читає groupSize напряму з того самого джерела "lots" —
+      // працює однаково і для звичайного кружечка, і для вже перефарбованої
+      // будівлі (кружечок під нею ховається окремим фільтром, але саме
+      // точкове джерело для symbol-шару лишається на місці).
+      map.addLayer({
+        id: "lot-group-badge",
+        type: "symbol",
+        source: "lots",
+        filter: ["all", ["!", ["has", "point_count"]], [">", ["get", "groupSize"], 1]],
+        layout: {
+          "text-field": ["concat", "×", ["get", "groupSize"]],
+          "text-size": 11,
+          "text-font": ["Noto Sans Bold"],
+          "text-offset": [0, -1.5],
+          "text-anchor": "bottom",
+          "text-allow-overlap": true,
+          "text-ignore-placement": true,
+        },
+        paint: {
+          "text-color": "#fff",
+          "text-halo-color": "#1C1B1A",
+          "text-halo-width": 1.4,
         },
       });
 
@@ -1294,6 +1354,10 @@ export default function SalesMapPage() {
               <span style={{ width: 10, height: 10, borderRadius: "50%", background: MOVABLE_PROPERTY_COLOR, flexShrink: 0 }} />
               <span style={{ lineHeight: 1.3 }}>Рухоме майно — точка це адреса продавця</span>
             </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "4px 0" }}>
+              <span style={{ width: 16, textAlign: "center", fontSize: 10.5, fontWeight: 700, color: MUTED, flexShrink: 0 }}>×N</span>
+              <span style={{ lineHeight: 1.3 }}>Кілька лотів за тією самою точною адресою — клікни, щоб побачити список</span>
+            </div>
             <div style={{ fontSize: 10.5, color: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? "#E3A542" : MUTED, marginTop: 8, paddingTop: 8, borderTop: `1px solid ${LINE}`, lineHeight: 1.4, maxWidth: 200, fontWeight: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? 600 : 400 }}>
               {currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM
                 ? "🔍 Забагато лотів для окремих будівель на цьому масштабі — клікни на кружечок-число або наблизь карту (двома пальцями / коліщатком), щоб побачити кольорові будівлі."
@@ -1405,6 +1469,32 @@ export default function SalesMapPage() {
           <div style={{ fontSize: 12.5, color: MUTED, marginBottom: 14 }}>
             {[selected.locality, selected.region].filter(Boolean).join(", ")}
           </div>
+          {(() => {
+            const group = addressGroups.get(coordKey(selected)) ?? [];
+            if (group.length <= 1) return null;
+            return (
+              <Link
+                href={`/sales/address?lat=${selected.lat}&lng=${selected.lng}`}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  fontSize: 12.5,
+                  color: GREEN,
+                  background: "rgba(31,122,77,0.1)",
+                  borderRadius: 8,
+                  padding: "8px 10px",
+                  marginBottom: 14,
+                  textDecoration: "none",
+                  fontWeight: 600,
+                }}
+              >
+                <span>🏢 Разом {group.length} лотів за цією адресою</span>
+                <span>Переглянути всі →</span>
+              </Link>
+            );
+          })()}
           <Link
             href={`/sales/${selected.id}`}
             onClick={() => {
