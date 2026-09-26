@@ -34,6 +34,7 @@ type PipelineItem = {
   status: string;
   team_id: string | null;
   status_updated_at: string | null;
+  assigned_to: string | null;
   calculated_profit: number | null;
   calculated_margin_pct: number | null;
   tenders: {
@@ -98,6 +99,9 @@ export default function PipelineSection() {
   const [draftedTenderIds, setDraftedTenderIds] = useState<Set<string>>(new Set());
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
   const [team, setTeam] = useState<{ id: string; name: string } | null>(null);
+  // Учасники команди — для вибору "Відповідальний" на картці (2026-09-26,
+  // продовження плану "CRM для команди": хто саме веде цей тендер).
+  const [teamMembers, setTeamMembers] = useState<{ userId: string; email: string | null }[]>([]);
   const [viewMode, setViewMode] = useState<"personal" | "team">("personal");
   // tender_id -> true, якщо цей тендер уже є копією в командному деску
   // (окремий рядок saved_tenders із team_id команди) — "поділитись" більше
@@ -148,13 +152,16 @@ export default function PipelineSection() {
     const teamBody = await teamRes.json();
     activeTeam = teamBody.team ? { id: teamBody.team.id, name: teamBody.team.name } : null;
     setTeam(activeTeam);
+    setTeamMembers(
+      activeTeam ? (teamBody.members ?? []).map((m: any) => ({ userId: m.userId, email: m.email })) : []
+    );
 
     const effectiveMode = activeTeam ? viewMode : "personal";
 
     let query = supabase
       .from("saved_tenders")
       .select(
-        "id, tender_id, status, team_id, status_updated_at, calculated_profit, calculated_margin_pct, tenders(id, title, status, estimated_value, currency, deadline, buyer_id, buyers(name, region))"
+        "id, tender_id, status, team_id, status_updated_at, assigned_to, calculated_profit, calculated_margin_pct, tenders(id, title, status, estimated_value, currency, deadline, buyer_id, buyers(name, region))"
       )
       .order("created_at", { ascending: false });
 
@@ -236,6 +243,12 @@ export default function PipelineSection() {
       setTimeout(() => setCelebrateId((c) => (c === item.id ? null : c)), 900);
     }
     const { error } = await supabase.from("saved_tenders").update({ status, status_updated_at: new Date().toISOString() }).eq("id", item.id);
+    if (error) load();
+  }
+
+  async function updateAssignee(item: PipelineItem, assignedTo: string) {
+    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, assigned_to: assignedTo || null } : i)));
+    const { error } = await supabase.from("saved_tenders").update({ assigned_to: assignedTo || null }).eq("id", item.id);
     if (error) load();
   }
 
@@ -486,6 +499,35 @@ export default function PipelineSection() {
                             </button>
                           )}
                         </div>
+
+                        {/* Відповідальний — лише в командному перегляді (2026-09-26,
+                            продовження "CRM для команди": хто саме веде цей тендер,
+                            щоб не губилось "хто цим займається" на спільній картці). */}
+                        {viewMode === "team" && teamMembers.length > 0 && (
+                          <select
+                            value={item.assigned_to ?? ""}
+                            onChange={(e) => updateAssignee(item, e.target.value)}
+                            onClick={(e) => e.stopPropagation()}
+                            style={{
+                              marginTop: 8,
+                              width: "100%",
+                              fontSize: 11,
+                              color: item.assigned_to ? "#1C1B1A" : MUTED,
+                              background: GRAY_BG,
+                              border: `1px solid ${LINE}`,
+                              borderRadius: 6,
+                              padding: "4px 6px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            <option value="">— відповідальний не призначений —</option>
+                            {teamMembers.map((m) => (
+                              <option key={m.userId} value={m.userId}>
+                                {m.email ?? m.userId}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </div>
                     );
                   })}

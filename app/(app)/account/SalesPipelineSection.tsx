@@ -32,6 +32,7 @@ type PipelineItem = {
   status: string;
   team_id: string | null;
   status_updated_at: string | null;
+  assigned_to: string | null;
   calculated_profit: number | null;
   calculated_margin_pct: number | null;
   sale_lots: {
@@ -107,6 +108,7 @@ export default function SalesPipelineSection() {
   const [loading, setLoading] = useState(true);
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
   const [team, setTeam] = useState<{ id: string; name: string } | null>(null);
+  const [teamMembers, setTeamMembers] = useState<{ userId: string; email: string | null }[]>([]);
   const [viewMode, setViewMode] = useState<"personal" | "team">("personal");
   const [expandedItem, setExpandedItem] = useState<PipelineItem | null>(null);
   const [celebrateId, setCelebrateId] = useState<string | null>(null);
@@ -146,13 +148,16 @@ export default function SalesPipelineSection() {
     const teamBody = await teamRes.json();
     activeTeam = teamBody.team ? { id: teamBody.team.id, name: teamBody.team.name } : null;
     setTeam(activeTeam);
+    setTeamMembers(
+      activeTeam ? (teamBody.members ?? []).map((m: any) => ({ userId: m.userId, email: m.email })) : []
+    );
 
     const effectiveMode = activeTeam ? viewMode : "personal";
 
     let query = supabase
       .from("saved_lots")
       .select(
-        "id, lot_id, status, team_id, status_updated_at, calculated_profit, calculated_margin_pct, sale_lots(id, title, description, status, selling_method, value_amount, currency, tender_period_end, auction_start, region, locality, street_address, cadastral_number, seller_name, seller_edrpou, auction_id, lot_group_id)"
+        "id, lot_id, status, team_id, status_updated_at, assigned_to, calculated_profit, calculated_margin_pct, sale_lots(id, title, description, status, selling_method, value_amount, currency, tender_period_end, auction_start, region, locality, street_address, cadastral_number, seller_name, seller_edrpou, auction_id, lot_group_id)"
       )
       .order("created_at", { ascending: false });
 
@@ -214,6 +219,12 @@ export default function SalesPipelineSection() {
       setTimeout(() => setCelebrateId((c) => (c === item.id ? null : c)), 900);
     }
     const { error } = await supabase.from("saved_lots").update({ status, status_updated_at: new Date().toISOString() }).eq("id", item.id);
+    if (error) load();
+  }
+
+  async function updateAssignee(item: PipelineItem, assignedTo: string) {
+    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, assigned_to: assignedTo || null } : i)));
+    const { error } = await supabase.from("saved_lots").update({ assigned_to: assignedTo || null }).eq("id", item.id);
     if (error) load();
   }
 
@@ -425,6 +436,32 @@ export default function SalesPipelineSection() {
                             </button>
                           )}
                         </div>
+
+                        {viewMode === "team" && teamMembers.length > 0 && (
+                          <select
+                            value={item.assigned_to ?? ""}
+                            onChange={(e) => updateAssignee(item, e.target.value)}
+                            onClick={(e) => e.stopPropagation()}
+                            style={{
+                              marginTop: 8,
+                              width: "100%",
+                              fontSize: 11,
+                              color: item.assigned_to ? "#1C1B1A" : MUTED,
+                              background: GRAY_BG,
+                              border: `1px solid ${LINE}`,
+                              borderRadius: 6,
+                              padding: "4px 6px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            <option value="">— відповідальний не призначений —</option>
+                            {teamMembers.map((m) => (
+                              <option key={m.userId} value={m.userId}>
+                                {m.email ?? m.userId}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </div>
                     );
                   })}
