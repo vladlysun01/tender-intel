@@ -406,7 +406,17 @@ export default function SaleLotDetailPanel({
       </div>
 
       <div>
-        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>💬 Запитай AI про лот</div>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500 }}>💬 Запитай AI про лот</div>
+          <a
+            href={`https://t.me/tender_intel_newsBot?start=saleask_${l.id}`}
+            target="_blank"
+            rel="noreferrer"
+            style={{ fontSize: 12, color: MUTED, textDecoration: "none", whiteSpace: "nowrap" }}
+          >
+            🤖 Запитати в Telegram
+          </a>
+        </div>
         {chatMessages.length === 0 && (
           <div style={{ color: MUTED, fontSize: 13, marginBottom: 12 }}>
             Наприклад: «Який строк оренди?», «Чи є обтяження?», «Хто переміг у попередній спробі?»

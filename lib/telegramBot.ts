@@ -70,6 +70,51 @@ export async function tgAnswerCallbackQuery(callbackQueryId: string, text?: stri
   });
 }
 
+// "друкує…" в чаті, поки чекаємо відповідь AI (ROADMAP-14, AI-чат у
+// Telegram) — без неї запит на кілька секунд виглядає як мовчазне
+// зависання бота. Не критично, тому не await'имо помилку окремо.
+export async function tgSendChatAction(chatId: number, action: "typing" = "typing") {
+  if (!BOT_TOKEN) return;
+  try {
+    await fetch(apiUrl("sendChatAction"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, action }),
+    });
+  } catch {
+    // не критично — просто не буде індикатора набору тексту
+  }
+}
+
+// Telegram обрізає/відхиляє повідомлення довші за 4096 UTF-16 code units —
+// AI-відповідь (до 1000 токенів у system-промпті чату) теоретично може
+// вилізти за межу, чого немає на сайті (там просто скрол). Ріжемо по
+// межі речення/переносу рядка там, де можливо, а не будь-де посеред слова.
+const TELEGRAM_MAX_MESSAGE = 4000; // трохи менше за 4096 — запас на HTML-теги/екранування
+export function splitForTelegram(text: string): string[] {
+  if (text.length <= TELEGRAM_MAX_MESSAGE) return [text];
+  const chunks: string[] = [];
+  let rest = text;
+  while (rest.length > TELEGRAM_MAX_MESSAGE) {
+    let cut = rest.lastIndexOf("\n", TELEGRAM_MAX_MESSAGE);
+    if (cut < TELEGRAM_MAX_MESSAGE * 0.5) cut = rest.lastIndexOf(" ", TELEGRAM_MAX_MESSAGE);
+    if (cut < TELEGRAM_MAX_MESSAGE * 0.5) cut = TELEGRAM_MAX_MESSAGE;
+    chunks.push(rest.slice(0, cut));
+    rest = rest.slice(cut).trimStart();
+  }
+  if (rest) chunks.push(rest);
+  return chunks;
+}
+
+export async function tgSendLongMessage(chatId: number, text: string, replyMarkup?: TgReplyMarkup) {
+  const chunks = splitForTelegram(text);
+  for (let i = 0; i < chunks.length; i++) {
+    // reply_markup (напр. кнопка "Завершити чат") — тільки на останньому
+    // шматку, інакше кнопка загубиться посеред довгої відповіді.
+    await tgSendMessage(chatId, chunks[i], i === chunks.length - 1 ? replyMarkup : undefined);
+  }
+}
+
 export function escapeTgHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }

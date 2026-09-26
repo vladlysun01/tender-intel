@@ -82,6 +82,50 @@ function getIdentifier(req: NextRequest, userId: string | null): string {
 }
 
 /**
+ * Варіант checkAndRecordAiUsage для Telegram-вебхука (ROADMAP-14) — там
+ * немає NextRequest реального кінцевого користувача (запит завжди йде від
+ * серверів Telegram, не від людини), тож "ip:x.x.x.x" з getIdentifier()
+ * рахував би ВСІХ користувачів бота як одного анонімного клієнта. Замість
+ * IP — chat_id Telegram-чату як ідентифікатор ("tg:123456"), той самий
+ * FREE_DAILY_LIMIT і та сама таблиця ai_feature_usage (одна спільна
+ * статистика/економіка AI-дій, не окрема система обліку лише для
+ * Telegram). Логін/тарифи для Telegram-контексту поки не існують — усі
+ * рахуються як free tier.
+ */
+export async function checkAndRecordTelegramAiUsage(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabaseAdmin: SupabaseClient<any, any, any>,
+  chatId: number,
+  feature: "generate_draft" | "analyze_documents" | "tender_chat"
+): Promise<UsageCheckResult> {
+  try {
+    const identifier = `tg:${chatId}`;
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+    const { count, error: countError } = await supabaseAdmin
+      .from("ai_feature_usage")
+      .select("id", { count: "exact", head: true })
+      .eq("identifier", identifier)
+      .gte("used_at", since);
+
+    if (countError) {
+      console.warn("checkAndRecordTelegramAiUsage: не вдалось перевірити ліміт, пропускаю (fail-open):", countError.message);
+      return { allowed: true, isPro: false, tier: "free", remaining: null, usageRowId: null };
+    }
+
+    if ((count ?? 0) >= FREE_DAILY_LIMIT) {
+      return { allowed: false, isPro: false, tier: "free", remaining: 0 };
+    }
+
+    const { data: inserted } = await supabaseAdmin.from("ai_feature_usage").insert({ identifier, feature, tier: "free" }).select("id").single();
+    return { allowed: true, isPro: false, tier: "free", remaining: FREE_DAILY_LIMIT - (count ?? 0) - 1, usageRowId: inserted?.id ?? null };
+  } catch (err) {
+    console.warn("checkAndRecordTelegramAiUsage: неочікувана помилка, пропускаю (fail-open):", err);
+    return { allowed: true, isPro: false, tier: "free", remaining: null, usageRowId: null };
+  }
+}
+
+/**
  * Перевіряє ліміт і, якщо дозволено, одразу записує використання (щоб не
  * робити окремий виклик "consume" — уникаємо гонки між перевіркою і
  * фактичною AI-генерацією, яка й так недешева).

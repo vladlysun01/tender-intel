@@ -27,12 +27,33 @@
  * повідомлення, оброблюється нарівні з /start, /filters, /stop. Плюс
  * setMyCommands (зареєстровано напряму через Telegram API, не з коду)
  * — дає "/" автодоповнення і кнопку ☰.
+ *
+ * ROADMAP-14 (2026-09-26) — AI-асистент прямо в цьому ж боті: сторінка
+ * тендера/лота на сайті дає посилання-deep-link (?start=ask_<id> чи
+ * saleask_<id>), бот запам'ятовує контекст у telegram_ai_context (один
+ * активний на chat_id) і далі трактує звичайний текст як питання до AI —
+ * той самий пайплайн, що /api/tender-chat й /api/sale-lot-chat, та сама
+ * спільна історія повідомлень. Причина зробити саме зараз — перевірка
+ * конкурентів показала, що Zakupivli.Pro вже має AI-асистента "Закупайко"
+ * в Telegram; наш бот до цього вмів лише сповіщення за критеріями.
  */
 
 import { createClient } from "@supabase/supabase-js";
 import { CPV_DIVISIONS } from "@/lib/cpvDivisions";
 import { REGIONS } from "@/lib/regions";
-import { tgSendMessage, tgEditMessageText, tgAnswerCallbackQuery, escapeTgHtml, type InlineKeyboard, type TgReplyMarkup } from "@/lib/telegramBot";
+import {
+  tgSendMessage,
+  tgEditMessageText,
+  tgAnswerCallbackQuery,
+  tgSendChatAction,
+  tgSendLongMessage,
+  escapeTgHtml,
+  type InlineKeyboard,
+  type TgReplyMarkup,
+} from "@/lib/telegramBot";
+import { getTenderDocumentText, getSaleLotDocumentText } from "@/lib/document-text";
+import { checkAndRecordTelegramAiUsage, updateAiUsageTokens, FREE_DAILY_LIMIT } from "@/lib/aiUsageLimit";
+import { callAiForTier } from "@/lib/ai-router";
 
 const supabase = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
@@ -197,6 +218,207 @@ async function handleMinValuePick(chatId: number, messageId: number, id: string,
   );
 }
 
+// ==========================================================================
+// ROADMAP-14: AI-асистент у Telegram ("Запитай AI про тендер/лот" прямо в
+// боті) — наздогнати "Закупайко" від Zakupivli.Pro. Вхід — deep-link із
+// сайту (t.me/tender_intel_newsBot?start=ask_<id> чи saleask_<id>), а не
+// вільний пошук: MVP свідомо прив'язаний до конкретного тендера/лота, який
+// користувач уже дивиться на сайті, а не намагається розпізнати довільний
+// текст. Один активний контекст на chat_id — telegram_ai_context.
+// ==========================================================================
+
+const AI_END_BUTTON: TgReplyMarkup = { inline_keyboard: [[{ text: "❌ Завершити AI-чат", callback_data: "aiend" }]] };
+
+async function getAiContext(chatId: number): Promise<{ kind: "tender" | "sale_lot"; targetId: string } | null> {
+  const { data } = await supabase.from("telegram_ai_context").select("kind, target_id").eq("chat_id", chatId).maybeSingle();
+  return data ? { kind: data.kind, targetId: data.target_id } : null;
+}
+
+async function setAiContext(chatId: number, kind: "tender" | "sale_lot", targetId: string) {
+  await supabase.from("telegram_ai_context").upsert({ chat_id: chatId, kind, target_id: targetId, updated_at: new Date().toISOString() });
+}
+
+async function clearAiContext(chatId: number) {
+  await supabase.from("telegram_ai_context").delete().eq("chat_id", chatId);
+}
+
+function saleMethodLabel(m: string | null): string {
+  if (!m) return "—";
+  if (/privatization/i.test(m)) return "Приватизація";
+  if (/landrental/i.test(m)) return "Оренда землі";
+  if (/lease/i.test(m)) return "Оренда майна";
+  if (/sell/i.test(m)) return "Продаж майна";
+  return m;
+}
+
+// deep-link payload з /start ask_<id> чи /start saleask_<id> — Telegram
+// передає його як текст "/start <payload>" (побудова посилання: сторінка
+// тендера/лота на сайті → кнопка "🤖 Запитати в Telegram").
+async function handleStartPayload(chatId: number, payload: string) {
+  if (payload.startsWith("ask_")) {
+    const tenderId = payload.slice(4);
+    const { data: tender } = await supabase.from("tenders").select("id, title").eq("id", tenderId).maybeSingle();
+    if (!tender) {
+      await tgSendMessage(chatId, "⚠️ Тендер не знайдено — можливо, посилання застаріло.", MAIN_MENU);
+      return;
+    }
+    await setAiContext(chatId, "tender", tenderId);
+    await tgSendMessage(
+      chatId,
+      `🤖 Готовий відповідати на питання про тендер:\n<b>${escapeTgHtml(tender.title)}</b>\n\nНапиши питання — умови оплати, вимоги, дедлайни тощо. Коли завершиш — тисни кнопку нижче чи просто /start.`,
+      AI_END_BUTTON
+    );
+    return;
+  }
+  if (payload.startsWith("saleask_")) {
+    const lotId = payload.slice(8);
+    const { data: lot } = await supabase.from("sale_lots").select("id, title").eq("id", lotId).maybeSingle();
+    if (!lot) {
+      await tgSendMessage(chatId, "⚠️ Лот не знайдено — можливо, посилання застаріло.", MAIN_MENU);
+      return;
+    }
+    await setAiContext(chatId, "sale_lot", lotId);
+    await tgSendMessage(
+      chatId,
+      `🤖 Готовий відповідати на питання про лот:\n<b>${escapeTgHtml(lot.title)}</b>\n\nНапиши питання — метод продажу, ставки учасників, документи тощо. Коли завершиш — тисни кнопку нижче чи просто /start.`,
+      AI_END_BUTTON
+    );
+    return;
+  }
+  // Невідомий payload — поводимось як звичайний /start.
+  await handleStart(chatId, true);
+}
+
+// Той самий пайплайн, що й /api/tender-chat та /api/sale-lot-chat (система-
+// промпт із даними тендера/лота + документи + спільна історія повідомлень
+// tender_chat_messages/sale_lot_chat_messages) — Telegram лише ще один
+// "клієнт" тієї самої розмови, історія спільна із сайтом. Дубльовано, а не
+// викликано HTTP-роут напряму: тут уже є supabase (service role) в цьому ж
+// процесі, зайвий self-fetch додав би затримку й крихкість без користі.
+async function handleAiQuestion(chatId: number, ctx: { kind: "tender" | "sale_lot"; targetId: string }, message: string) {
+  const usage = await checkAndRecordTelegramAiUsage(supabase, chatId, "tender_chat");
+  if (!usage.allowed) {
+    await tgSendMessage(chatId, `⏳ Досягнуто безкоштовний ліміт ${FREE_DAILY_LIMIT} AI-питань на добу для цього чату. Спробуй завтра.`, AI_END_BUTTON);
+    return;
+  }
+
+  await tgSendChatAction(chatId, "typing");
+
+  try {
+    if (ctx.kind === "tender") {
+      const { data: tender, error } = await supabase
+        .from("tenders")
+        .select("title, category, cpv_code, estimated_value, currency, buyers(name, region)")
+        .eq("id", ctx.targetId)
+        .single();
+      if (error || !tender) {
+        await tgSendMessage(chatId, "⚠️ Тендер більше не знайдено.", MAIN_MENU);
+        await clearAiContext(chatId);
+        return;
+      }
+      const buyerInfo: any = (tender as any).buyers;
+      const docText = await getTenderDocumentText(supabase, ctx.targetId);
+      const { data: history } = await supabase
+        .from("tender_chat_messages")
+        .select("role, content")
+        .eq("tender_id", ctx.targetId)
+        .order("created_at", { ascending: true });
+      const recentHistory = (history ?? []).slice(-20);
+
+      const systemInstruction = `Ти відповідаєш на питання про конкретний державний тендер з Prozorro. Відповідай СТИСЛО, українською, по суті. Спирайся тільки на дані нижче — якщо відповіді в них немає, чесно скажи "у документах/даних тендеру цього не вказано", не вигадуй.
+
+Дані тендеру:
+- Назва: ${tender.title}
+- Категорія: ${tender.category ?? "—"} (CPV ${tender.cpv_code ?? "—"})
+- Замовник: ${buyerInfo?.name ?? "—"}, регіон: ${buyerInfo?.region ?? "—"}
+- Очікувана вартість: ${tender.estimated_value ?? "—"} ${tender.currency ?? "UAH"}
+
+${docText ? `Текст документів тендеру:\n${docText.combinedText}` : "(текст документів тендеру недоступний для аналізу — скановані файли без текстового шару або документи відсутні; відповідай лише на основі полів тендеру вище)"}`;
+
+      const result = await callAiForTier(usage.tier, {
+        system: systemInstruction,
+        messages: [
+          ...recentHistory.map((m: any) => ({ role: m.role === "assistant" ? ("assistant" as const) : ("user" as const), content: m.content })),
+          { role: "user", content: message },
+        ],
+        maxTokens: 1000,
+      });
+      const reply = result.text || "Не вдалось згенерувати відповідь.";
+      await updateAiUsageTokens(supabase, usage.usageRowId, result.inputTokens, result.outputTokens, result.provider);
+      await supabase.from("tender_chat_messages").insert([
+        { tender_id: ctx.targetId, role: "user", content: message },
+        { tender_id: ctx.targetId, role: "assistant", content: reply },
+      ]);
+      await tgSendLongMessage(chatId, reply, AI_END_BUTTON);
+    } else {
+      const { data: lot, error } = await supabase
+        .from("sale_lots")
+        .select("title, description, selling_method, status, value_amount, currency, seller_name, region, locality, street_address, attempt_number, tender_period_end, auction_start")
+        .eq("id", ctx.targetId)
+        .single();
+      if (error || !lot) {
+        await tgSendMessage(chatId, "⚠️ Лот більше не знайдено.", MAIN_MENU);
+        await clearAiContext(chatId);
+        return;
+      }
+      const { data: bids } = await supabase
+        .from("sale_lot_bids")
+        .select("bidder_name, bid_amount, is_winner")
+        .eq("lot_id", ctx.targetId)
+        .order("bid_amount", { ascending: false });
+      const docText = await getSaleLotDocumentText(supabase, ctx.targetId);
+      const { data: history } = await supabase
+        .from("sale_lot_chat_messages")
+        .select("role, content")
+        .eq("lot_id", ctx.targetId)
+        .order("created_at", { ascending: true });
+      const recentHistory = (history ?? []).slice(-20);
+
+      const bidsText =
+        bids && bids.length > 0
+          ? bids.map((b: any) => `- ${b.bidder_name ?? "—"}: ${b.bid_amount ?? "—"} ${lot.currency ?? "UAH"}${b.is_winner ? " (переможець)" : ""}`).join("\n")
+          : "(ставок ще немає або торги не відбулись)";
+
+      const systemInstruction = `Ти відповідаєш на питання про конкретний лот аукціону з Prozorro.Продажі (продаж/оренда державного чи комунального майна, землі, майна банкрутів). Відповідай СТИСЛО, українською, по суті. Спирайся тільки на дані нижче — якщо відповіді в них немає, чесно скажи "у даних лота цього не вказано", не вигадуй.
+
+Дані лота:
+- Назва: ${lot.title}
+- Опис: ${lot.description ?? "—"}
+- Метод продажу: ${saleMethodLabel(lot.selling_method)}${lot.attempt_number ? ` (спроба №${lot.attempt_number})` : ""}
+- Статус: ${lot.status ?? "—"}
+- Стартова ціна: ${lot.value_amount ?? "—"} ${lot.currency ?? "UAH"}
+- Продавець: ${lot.seller_name ?? "—"}
+- Розташування: ${[lot.locality, lot.region].filter(Boolean).join(", ")} ${lot.street_address ?? ""}
+- Прийом заявок до: ${lot.tender_period_end ?? "—"}
+- Початок аукціону: ${lot.auction_start ?? "—"}
+
+Учасники торгу:
+${bidsText}
+
+${docText ? `Текст документів лота:\n${docText.combinedText}` : "(текст документів лота недоступний — документи відсутні чи без текстового шару; відповідай лише на основі полів лота вище)"}`;
+
+      const result = await callAiForTier(usage.tier, {
+        system: systemInstruction,
+        messages: [
+          ...recentHistory.map((m: any) => ({ role: m.role === "assistant" ? ("assistant" as const) : ("user" as const), content: m.content })),
+          { role: "user", content: message },
+        ],
+        maxTokens: 1000,
+      });
+      const reply = result.text || "Не вдалось згенерувати відповідь.";
+      await updateAiUsageTokens(supabase, usage.usageRowId, result.inputTokens, result.outputTokens, result.provider);
+      await supabase.from("sale_lot_chat_messages").insert([
+        { lot_id: ctx.targetId, role: "user", content: message },
+        { lot_id: ctx.targetId, role: "assistant", content: reply },
+      ]);
+      await tgSendLongMessage(chatId, reply, AI_END_BUTTON);
+    }
+  } catch (err) {
+    console.error("Помилка AI-чату в Telegram:", err);
+    await tgSendMessage(chatId, "⚠️ Помилка відповіді AI, спробуй ще раз.", AI_END_BUTTON);
+  }
+}
+
 export async function POST(req: Request) {
   if (WEBHOOK_SECRET) {
     const header = req.headers.get("x-telegram-bot-api-secret-token");
@@ -211,18 +433,42 @@ export async function POST(req: Request) {
     if (update.message?.text) {
       const chatId = update.message.chat.id;
       const text = (update.message.text as string).trim();
-      if (text === "/start") await handleStart(chatId, true);
-      else if (text === BTN_NEW) await handleStart(chatId, false);
-      else if (text === "/stop" || text === BTN_STOP) await handleStop(chatId);
-      else if (text === "/filters" || text === "/status" || text === BTN_FILTERS) await handleFilters(chatId);
-      else await tgSendMessage(chatId, "Не розумію цю команду — скористайся кнопками нижче.", MAIN_MENU);
+      // "/start payload" — deep-link із кнопки "🤖 Запитати в Telegram" на
+      // сайті; перевіряємо ДО точного "/start", інакше він ніколи не
+      // спрацює (text === "/start" не збігається з "/start ask_123").
+      if (text.startsWith("/start ")) {
+        await clearAiContext(chatId);
+        await handleStartPayload(chatId, text.slice("/start ".length).trim());
+      } else if (text === "/start") {
+        await clearAiContext(chatId);
+        await handleStart(chatId, true);
+      } else if (text === BTN_NEW) {
+        await clearAiContext(chatId);
+        await handleStart(chatId, false);
+      } else if (text === "/stop" || text === BTN_STOP) {
+        await clearAiContext(chatId);
+        await handleStop(chatId);
+      } else if (text === "/filters" || text === "/status" || text === BTN_FILTERS) {
+        await handleFilters(chatId);
+      } else {
+        // Нерозпізнаний вільний текст — якщо чат зараз "у режимі AI-чату"
+        // про конкретний тендер/лот (ROADMAP-14), це питання до AI, а не
+        // незрозуміла команда.
+        const ctx = await getAiContext(chatId);
+        if (ctx) await handleAiQuestion(chatId, ctx, text);
+        else await tgSendMessage(chatId, "Не розумію цю команду — скористайся кнопками нижче.", MAIN_MENU);
+      }
     } else if (update.callback_query) {
       const cq = update.callback_query;
       const chatId = cq.message.chat.id;
       const messageId = cq.message.message_id;
       const data: string = cq.data ?? "";
 
-      if (data === "newfilter") {
+      if (data === "aiend") {
+        await clearAiContext(chatId);
+        await tgEditMessageText(chatId, messageId, "✅ AI-чат завершено. Повертаю до звичайного меню.");
+        await tgSendMessage(chatId, "Чим ще можу допомогти?", MAIN_MENU);
+      } else if (data === "newfilter") {
         await tgSendMessage(chatId, "Обери категорію:", { inline_keyboard: categoryKeyboard(NEW) });
       } else if (data.startsWith("editstart:")) {
         await handleEditStart(chatId, messageId, data.slice("editstart:".length));

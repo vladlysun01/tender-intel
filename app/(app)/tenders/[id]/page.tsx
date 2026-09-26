@@ -353,8 +353,21 @@ export default function TenderDetailPage() {
 
       {/* Чат "Запитай AI про тендер" */}
       <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px", marginBottom: 32 }}>
-        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
-          💬 Запитай AI про тендер
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
+          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500 }}>
+            💬 Запитай AI про тендер
+          </div>
+          {/* ROADMAP-14 — той самий чат, але в Telegram: deep-link несе
+              tenderId у /start payload, бот запам'ятовує контекст і далі
+              звичайний текст трактує як питання (app/api/telegram-webhook). */}
+          <a
+            href={`https://t.me/tender_intel_newsBot?start=ask_${tenderId}`}
+            target="_blank"
+            rel="noreferrer"
+            style={{ fontSize: 12.5, color: MUTED, textDecoration: "none", whiteSpace: "nowrap" }}
+          >
+            🤖 Запитати в Telegram
+          </a>
         </div>
 
         {chatMessages.length === 0 && (
