@@ -485,6 +485,34 @@ export default function SalesPipelineSection() {
                             ))}
                           </select>
                         )}
+
+                        {/* Мобільна альтернатива drag-and-drop — той самий підхід,
+                            що в PipelineSection.tsx (тендери), .mobile-move-select
+                            в globals.css. */}
+                        <select
+                          className="mobile-move-select"
+                          value={item.status}
+                          onChange={(e) => moveToStatus(item, e.target.value)}
+                          onClick={(e) => e.stopPropagation()}
+                          style={{
+                            marginTop: 8,
+                            width: "100%",
+                            fontSize: 12,
+                            fontWeight: 500,
+                            color: GREEN,
+                            background: "#EAF3EE",
+                            border: `1px solid ${GREEN}`,
+                            borderRadius: 6,
+                            padding: "6px 8px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {COLUMNS.map((c) => (
+                            <option key={c.key} value={c.key}>
+                              Перемістити: {c.label}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     );
                   })}

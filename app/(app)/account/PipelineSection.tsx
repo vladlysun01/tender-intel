@@ -559,6 +559,37 @@ export default function PipelineSection() {
                             ))}
                           </select>
                         )}
+
+                        {/* Перемістити стадію — ЛИШЕ мобільна альтернатива (клас
+                            mobile-move-select, схований на десктопі медіа-запитом
+                            нижче). HTML5 drag-and-drop (draggable/onDragStart вище)
+                            не працює на дотик — на мобільному перетягнути картку
+                            між колонками неможливо взагалі без цього (2026-09-26,
+                            почато мобільну версію). */}
+                        <select
+                          className="mobile-move-select"
+                          value={item.status}
+                          onChange={(e) => moveToStatus(item, e.target.value)}
+                          onClick={(e) => e.stopPropagation()}
+                          style={{
+                            marginTop: 8,
+                            width: "100%",
+                            fontSize: 12,
+                            fontWeight: 500,
+                            color: GREEN,
+                            background: "#EAF3EE",
+                            border: `1px solid ${GREEN}`,
+                            borderRadius: 6,
+                            padding: "6px 8px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {COLUMNS.map((c) => (
+                            <option key={c.key} value={c.key}>
+                              Перемістити: {c.label}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     );
                   })}
