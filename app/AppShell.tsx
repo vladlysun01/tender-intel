@@ -86,6 +86,32 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
 
+  // Зелена лінія під шапкою, що не доходить до логотипу — той самий
+  // прийом, що на лендінгу/SiteNav.tsx (запит користувача, 2026-09-26:
+  // "збільши емблему як на лендінгу... і зроби таку штуку як і на
+  // лендінгу зелену полоску, щоб вона не доходила саме до логотипу").
+  // Вимірюємо правий край логотипу відносно рядка шапки, лінія починається
+  // трохи правіше (+22px повітря) і йде до кінця рядка.
+  const headerRowRef = useRef<HTMLDivElement>(null);
+  const logoRef = useRef<HTMLAnchorElement>(null);
+  const [lineLeft, setLineLeft] = useState(150);
+  const [lineIn, setLineIn] = useState(false);
+
+  useEffect(() => {
+    function measure() {
+      if (headerRowRef.current && logoRef.current) {
+        setLineLeft(logoRef.current.getBoundingClientRect().right - headerRowRef.current.getBoundingClientRect().left + 22);
+      }
+    }
+    measure();
+    window.addEventListener("resize", measure);
+    const raf = requestAnimationFrame(() => setLineIn(true));
+    return () => {
+      window.removeEventListener("resize", measure);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+
   const isSales = pathname?.startsWith("/sales") ?? false;
   const groups = isSales ? SALES_GROUPS : TENDER_GROUPS;
   // Деск — робоча зона (конвеєр + інструменти), контекстна за вкладкою.
@@ -156,11 +182,31 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
           zIndex: 50,
           background: "rgba(255,255,255,0.94)",
           backdropFilter: "blur(12px)",
-          borderBottom: `1px solid ${LINE}`,
           padding: "10px 20px",
         }}
       >
-        <div className="shell-header-row" style={{ display: "flex", alignItems: "center", gap: 20, maxWidth: 1400, margin: "0 auto" }}>
+        <div
+          ref={headerRowRef}
+          className="shell-header-row"
+          style={{ position: "relative", display: "flex", alignItems: "center", gap: 20, maxWidth: 1400, margin: "0 auto" }}
+        >
+          {/* Не суцільний border-bottom, а лінія, що не доходить до логотипу
+              (той самий прийом, що на лендінгу/SiteNav.tsx) — висить трохи
+              нижче рядка, щоб опинитись на місці нижньої межі шапки. */}
+          <div
+            aria-hidden
+            className="site-nav-line"
+            style={{
+              position: "absolute",
+              left: lineLeft,
+              right: 0,
+              bottom: -11,
+              height: 2,
+              background: GREEN,
+              transformOrigin: "right center",
+              transform: lineIn ? "scaleX(1)" : "scaleX(0)",
+            }}
+          />
           <button
             className="shell-sidebar-toggle"
             onClick={() => setSidebarOpen((v) => !v)}
@@ -173,8 +219,17 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
             {sidebarOpen ? "✕" : "☰"}
           </button>
 
-          <a href="/" style={{ display: "flex", alignItems: "center", textDecoration: "none", flexShrink: 0 }}>
-            <Logo size="compact" />
+          {/* size="nav" — той самий розмір, що на лендінгу (був занадто
+              дрібний "compact"), від'ємні відступи компенсують більшу
+              висоту мітки, щоб сама шапка не стала вищою (запит
+              користувача, 2026-09-26: "збільш емблему... але не збільшуй
+              сам навбар"). */}
+          <a
+            ref={logoRef}
+            href="/"
+            style={{ display: "flex", alignItems: "center", textDecoration: "none", flexShrink: 0, marginTop: -10, marginBottom: -11 }}
+          >
+            <Logo size="nav" />
           </a>
 
           <nav className="shell-tabs" style={{ display: "flex", gap: 6 }}>

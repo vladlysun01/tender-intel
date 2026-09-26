@@ -1161,9 +1161,19 @@ export default function DashboardPage() {
 
             {(() => {
               const totalPages = Math.max(1, Math.ceil(filteredCount / PAGE_SIZE));
+              // minWidth (не width) — на великих базах номер останньої сторінки
+              // може бути 4+ цифри (напр. 4716) і не влазив у фіксовані 36px
+              // (запит користувача, 2026-09-26: "остання сторінка вилазить з
+              // кнопки"); padding замість квадрата дає місце під ширші числа,
+              // не зачіпаючи звичайні 1-2-значні кнопки.
               const pageButtonStyle = (isActive: boolean): React.CSSProperties => ({
-                width: 36,
+                minWidth: 36,
                 height: 36,
+                padding: "0 8px",
+                boxSizing: "border-box",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
                 borderRadius: 8,
                 border: `1px solid ${isActive ? GREEN : LINE}`,
                 background: isActive ? GREEN : "white",

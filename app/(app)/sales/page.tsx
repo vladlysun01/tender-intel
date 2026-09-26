@@ -343,19 +343,63 @@ export default function SalesPage() {
         </div>
       )}
 
-      <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 28 }}>
+      {/* Пронумеровані кнопки сторінок — той самий підхід, що на /dashboard
+          (запит користувача, 2026-09-26: "в списку продажів... не має кнопок
+          пронумерованих сторінок, добав як на сторінці з тендерами"). */}
+      <div className="pager-row" style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 28 }}>
         <button
           disabled={page === 0}
           onClick={() => setPage((p) => p - 1)}
-          style={{ padding: "8px 16px", borderRadius: 8, border: `1px solid ${LINE}`, background: "#fff", fontSize: 13, opacity: page === 0 ? 0.4 : 1 }}
+          style={{ padding: "8px 16px", borderRadius: 8, border: `1px solid ${LINE}`, background: "#fff", fontSize: 13, opacity: page === 0 ? 0.4 : 1, cursor: page === 0 ? "default" : "pointer" }}
         >
           ← Назад
         </button>
-        <span style={{ color: MUTED, fontSize: 13 }}>Сторінка {page + 1} з {Math.max(1, Math.ceil(total / PAGE_SIZE))}</span>
+
+        {(() => {
+          const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+          const pageButtonStyle = (isActive: boolean): React.CSSProperties => ({
+            minWidth: 36,
+            height: 36,
+            padding: "0 8px",
+            boxSizing: "border-box",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            borderRadius: 8,
+            border: `1px solid ${isActive ? GREEN : LINE}`,
+            background: isActive ? GREEN : "white",
+            color: isActive ? "white" : "#1C1B1A",
+            fontSize: 13,
+            fontWeight: 500,
+            cursor: "pointer",
+          });
+
+          const pageNumbers: (number | "...")[] = [];
+          for (let i = 0; i < totalPages; i++) {
+            if (i === 0 || i === totalPages - 1 || Math.abs(i - page) <= 2) {
+              pageNumbers.push(i);
+            } else if (pageNumbers[pageNumbers.length - 1] !== "...") {
+              pageNumbers.push("...");
+            }
+          }
+
+          return pageNumbers.map((p, idx) =>
+            p === "..." ? (
+              <span key={`ellipsis-${idx}`} style={{ color: MUTED, padding: "0 4px" }}>
+                …
+              </span>
+            ) : (
+              <button key={p} onClick={() => setPage(p)} style={pageButtonStyle(p === page)}>
+                {p + 1}
+              </button>
+            )
+          );
+        })()}
+
         <button
           disabled={(page + 1) * PAGE_SIZE >= total}
           onClick={() => setPage((p) => p + 1)}
-          style={{ padding: "8px 16px", borderRadius: 8, border: `1px solid ${LINE}`, background: "#fff", fontSize: 13, opacity: (page + 1) * PAGE_SIZE >= total ? 0.4 : 1 }}
+          style={{ padding: "8px 16px", borderRadius: 8, border: `1px solid ${LINE}`, background: "#fff", fontSize: 13, opacity: (page + 1) * PAGE_SIZE >= total ? 0.4 : 1, cursor: (page + 1) * PAGE_SIZE >= total ? "default" : "pointer" }}
         >
           Далі →
         </button>
