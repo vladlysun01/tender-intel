@@ -3,6 +3,7 @@ import Link from "next/link";
 import EnterpriseLeadForm from "./EnterpriseLeadForm";
 import PricingShell from "./PricingNav";
 import PricingCheckoutButton from "./PricingCheckoutButton";
+import PageviewTracker from "../PageviewTracker";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -48,6 +49,7 @@ export default function PricingPage() {
   return (
     <PricingShell>
     <div style={{ background: WHITE, color: INK, fontFamily: "'Inter', sans-serif" }}>
+      <PageviewTracker />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
       <div style={{ maxWidth: 1100, margin: "0 auto", padding: "80px 32px 40px", textAlign: "center" }}>

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { useReveal, useCountUp, useParallax } from "./animHooks";
 import Logo from "./Logo";
+import PageviewTracker from "./PageviewTracker";
+import { track } from "@/lib/track";
 
 const WHITE = "#FFFFFF";
 const BLACK = "#0A0A0A";
@@ -281,6 +283,7 @@ export default function LandingPage() {
 
   return (
     <div>
+      <PageviewTracker />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
       {/* На вузькому екрані кнопка "Відкрити застосунок" (довгий текст,
@@ -339,10 +342,11 @@ export default function LandingPage() {
           <Logo size="nav" />
         </span>
         <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
-          <a href="/pricing" style={{ color: INK, fontSize: 14.5, textDecoration: "none" }}>Тарифи</a>
+          <a href="/pricing" onClick={() => track("cta_click", { label: "nav_pricing" })} style={{ color: INK, fontSize: 14.5, textDecoration: "none" }}>Тарифи</a>
           <a href="/news" style={{ color: INK, fontSize: 14.5, textDecoration: "none" }}>Новини</a>
           <a
             href="/desk"
+            onClick={() => track("cta_click", { label: "nav_open_app" })}
             className="landing-cta btn-pop"
           style={{
             background: BLACK,
@@ -387,6 +391,7 @@ export default function LandingPage() {
         <div style={{ marginTop: 34, display: "flex", gap: 24, alignItems: "center" }}>
           <a
             href="/desk"
+            onClick={() => track("cta_click", { label: "hero_start_free" })}
             className="btn-pop"
             style={{ background: BLACK, color: WHITE, padding: "15px 30px", borderRadius: 100, fontSize: 15, fontWeight: 500, textDecoration: "none" }}
           >
@@ -394,6 +399,7 @@ export default function LandingPage() {
           </a>
           <a
             href="/sales/map"
+            onClick={() => track("cta_click", { label: "hero_view_map" })}
             style={{ color: GREEN, fontSize: 15, fontWeight: 500, textDecoration: "none" }}
           >
             🗺 Дивитись карту аукціонів →

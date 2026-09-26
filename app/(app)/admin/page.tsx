@@ -306,6 +306,14 @@ export default function AdminPage() {
         >
           Лійка активації →
         </Link>
+        {/* ROADMAP-16 — трафік лендінгу/pricing/новин, до цього не було
+            жодної видимості за межами застосунку взагалі. */}
+        <Link
+          href="/admin/traffic"
+          style={{ padding: "10px 18px", borderRadius: 8, background: GREEN, color: "#fff", fontSize: 14, fontWeight: 500 }}
+        >
+          Трафік сайту →
+        </Link>
         {/* Забув додати цей лінк при першому білді "статейника" — сторінка
             /admin/articles існувала, але потрапити на неї можна було лише
             напряму по URL чи з листа (знайдено користувачем 2026-09-21). */}

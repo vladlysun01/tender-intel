@@ -4,6 +4,7 @@ import ws from "ws";
 import LegalPage from "../../LegalPage";
 import ArticleBody, { articlePreviewText } from "../../ArticleBody";
 import Link from "next/link";
+import PageviewTracker from "../../PageviewTracker";
 
 // Той самий патерн, що app/(app)/companies/[id]/page.tsx — сервер-рендер
 // для generateMetadata/JSON-LD, індексованої сторінки конкретної новини.
@@ -70,6 +71,7 @@ export default async function NewsArticlePage({ params }: { params: Promise<{ sl
 
   return (
     <>
+      <PageviewTracker />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <LegalPage eyebrow="TenderIntel · новини" title={article.title}>
         {article.published_at && (

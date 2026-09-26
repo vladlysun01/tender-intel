@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import ws from "ws";
 import PublicNav from "../PublicNav";
 import { articlePreviewText } from "../ArticleBody";
+import PageviewTracker from "../PageviewTracker";
 
 // Сервер-компонент (не "use client") — на відміну від більшості сторінок
 // застосунку, список новин не потребує інтерактивності, а серверний
@@ -43,6 +44,7 @@ export default async function NewsPage() {
 
   return (
     <PublicNav>
+      <PageviewTracker />
       <div className="page-pad" style={{ maxWidth: 760, margin: "0 auto", padding: "60px 32px 100px" }}>
         <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
           TenderIntel · новини

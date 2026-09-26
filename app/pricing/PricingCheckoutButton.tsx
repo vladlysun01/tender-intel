@@ -18,6 +18,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import { track } from "@/lib/track";
 
 const GREEN = "#1F7A4D";
 const WHITE = "#FFFFFF";
@@ -30,6 +31,7 @@ export default function PricingCheckoutButton({ plan, label }: { plan: "pro" | "
   async function handleClick() {
     setError(null);
     setLoading(true);
+    track("cta_click", { label: `pricing_checkout_${plan}` });
     try {
       const {
         data: { session },
