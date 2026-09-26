@@ -176,9 +176,14 @@ function matchRadar(c: Criterion, pool: RadarRow[], cpvByTenderId: Map<string, s
 
 const EXPANDED_LIMIT = 50;
 
-// Той самий рядок, що й у звичайній стрічці нижче (grid без зірочки-обраного —
-// тут вона зайва, бо рядок і так уже "обраний за критерієм").
-function TenderRow({ t }: { t: MatchTender }) {
+// Раніше зірочку-обране тут навмисно НЕ додавали ("рядок і так уже
+// обраний за критерієм") — але "відповідає критерію" й "збережено в
+// конвеєр" виявились різними речами для користувача (2026-09-26: "не
+// можу добавити в збережене тендери які знаходяться в блоці за моіми
+// критеріями"). Той самий toggleFavorite/favorites, що в основній
+// стрічці нижче — піднятий у батьківський page.tsx, сюди приходить
+// пропсами.
+function TenderRow({ t, isFavorite, onToggleFavorite }: { t: MatchTender; isFavorite: boolean; onToggleFavorite: (id: string) => void }) {
   return (
     <Link
       href={`/tenders/${t.id}`}
@@ -186,8 +191,19 @@ function TenderRow({ t }: { t: MatchTender }) {
     >
       <div
         className="row-collapse"
-        style={{ display: "grid", gridTemplateColumns: "1fr 160px 150px", gap: 20, padding: "16px 0", alignItems: "center" }}
+        style={{ display: "grid", gridTemplateColumns: "28px 1fr 160px 150px", gap: 16, padding: "16px 0", alignItems: "center" }}
       >
+        <button
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onToggleFavorite(t.id);
+          }}
+          style={{ background: "none", border: "none", cursor: "pointer", fontSize: 18, color: isFavorite ? "#D4A017" : LINE, padding: 0 }}
+          title={isFavorite ? "Прибрати з обраного" : "Додати в обране"}
+        >
+          ★
+        </button>
         <div>
           <div style={{ fontWeight: 500, fontSize: 15, marginBottom: 4, color: "#1C1B1A" }}>{t.title}</div>
           <div style={{ color: MUTED, fontSize: 13 }}>{t.buyers?.name ?? "Невідомий замовник"} · {t.buyers?.region ?? "—"}</div>
@@ -203,7 +219,13 @@ function TenderRow({ t }: { t: MatchTender }) {
   );
 }
 
-export default function SmartBlocks() {
+export default function SmartBlocks({
+  favorites,
+  onToggleFavorite,
+}: {
+  favorites: string[];
+  onToggleFavorite: (id: string) => void;
+}) {
   const [loading, setLoading] = useState(true);
   const [criteria, setCriteria] = useState<Criterion[]>([]);
   const [blocks, setBlocks] = useState<BlockResult[]>([]);
@@ -363,7 +385,7 @@ export default function SmartBlocks() {
                       </div>
                       <div style={isOpen ? { maxHeight: 520, overflowY: "auto" } : undefined}>
                         {shown.map((t) => (
-                          <TenderRow key={t.id} t={t} />
+                          <TenderRow key={t.id} t={t} isFavorite={favorites.includes(t.id)} onToggleFavorite={onToggleFavorite} />
                         ))}
                       </div>
                     </div>

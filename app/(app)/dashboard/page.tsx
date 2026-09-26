@@ -542,7 +542,7 @@ export default function DashboardPage() {
         />
       </div>
 
-      <SmartBlocks />
+      <SmartBlocks favorites={favorites} onToggleFavorite={toggleFavorite} />
 
       {/* Список тендерів — суцільне продовження стрічки після маркера-
           розділювача зі SmartBlocks (2026-09-25), без окремого якоря. */}
