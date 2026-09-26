@@ -310,6 +310,7 @@ function applyBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: str
     source!.setData({ type: "FeatureCollection", features: [] });
     map.setFilter("building", null);
     map.setFilter("building-3d", null);
+    map.setFilter("unclustered-point", ["!", ["has", "point_count"]]);
   }
 
   if (map.getZoom() < BUILDING_HIGHLIGHT_MIN_ZOOM) {
@@ -430,6 +431,20 @@ function applyBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: str
   const hideFilter: any = ["!", ["in", ["id"], ["literal", buildingIds]]];
   map.setFilter("building", hideFilter);
   map.setFilter("building-3d", hideFilter);
+
+  // Кружечок-маркер лота ховаємо ЛИШЕ для тих лотів, чию будівлю саме
+  // зараз перефарбовано — щоб уникнути накладення двох ефектів одразу
+  // (запит користувача 2026-09-26: "коли будівлі починають рендеритись,
+  // а точки не пропадають... зроби так щоб... точки відразу пропадали").
+  // Інші лоти (земля без будівлі під точкою, чи будівля ще не
+  // довантажилась з тайлу) лишаються кружечком — інакше зникали б з карти
+  // взагалі, поки геометрію не знайдено.
+  const highlightedLotIds = [...byCorpus.values()].map((v) => v.lot.id);
+  map.setFilter("unclustered-point", [
+    "all",
+    ["!", ["has", "point_count"]],
+    ["!", ["in", ["get", "id"], ["literal", highlightedLotIds]]],
+  ]);
 }
 
 // Спільний debounce для ВСІХ трьох тригерів підсвітки (idle, безпечний
