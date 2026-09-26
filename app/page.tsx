@@ -836,7 +836,7 @@ export default function LandingPage() {
                   rel="noopener noreferrer"
                   style={{ color: GREEN, fontWeight: 600, fontSize: 14, textDecoration: "none" }}
                 >
-                  github.com/vladlysun01/tender-intel-sdk →
+                  Переглянути на GitHub →
                 </a>
               </div>
             </Reveal>
