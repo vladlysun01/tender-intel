@@ -33,6 +33,7 @@ type PipelineItem = {
   team_id: string | null;
   status_updated_at: string | null;
   assigned_to: string | null;
+  loss_reason: string | null;
   calculated_profit: number | null;
   calculated_margin_pct: number | null;
   sale_lots: {
@@ -157,7 +158,7 @@ export default function SalesPipelineSection() {
     let query = supabase
       .from("saved_lots")
       .select(
-        "id, lot_id, status, team_id, status_updated_at, assigned_to, calculated_profit, calculated_margin_pct, sale_lots(id, title, description, status, selling_method, value_amount, currency, tender_period_end, auction_start, region, locality, street_address, cadastral_number, seller_name, seller_edrpou, auction_id, lot_group_id)"
+        "id, lot_id, status, team_id, status_updated_at, assigned_to, loss_reason, calculated_profit, calculated_margin_pct, sale_lots(id, title, description, status, selling_method, value_amount, currency, tender_period_end, auction_start, region, locality, street_address, cadastral_number, seller_name, seller_edrpou, auction_id, lot_group_id)"
       )
       .order("created_at", { ascending: false });
 
@@ -212,13 +213,25 @@ export default function SalesPipelineSection() {
 
   async function moveToStatus(item: PipelineItem, status: string) {
     if (item.status === status) return;
-    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, status, status_updated_at: new Date().toISOString() } : i)));
+
+    let lossReason: string | null = item.loss_reason ?? null;
+    if (status === "lost") {
+      const input = window.prompt("Коротко — чому програно? (напр.: ціна, дедлайн, передумали)", "");
+      if (input !== null && input.trim()) lossReason = input.trim();
+    }
+
+    setItems((prev) =>
+      prev.map((i) => (i.id === item.id ? { ...i, status, status_updated_at: new Date().toISOString(), loss_reason: lossReason } : i))
+    );
     track("sales_pipeline_status_change", { lotId: item.lot_id, from: item.status, to: status });
     if (status === "won") {
       setCelebrateId(item.id);
       setTimeout(() => setCelebrateId((c) => (c === item.id ? null : c)), 900);
     }
-    const { error } = await supabase.from("saved_lots").update({ status, status_updated_at: new Date().toISOString() }).eq("id", item.id);
+    const { error } = await supabase
+      .from("saved_lots")
+      .update({ status, status_updated_at: new Date().toISOString(), loss_reason: lossReason })
+      .eq("id", item.id);
     if (error) load();
   }
 
@@ -366,6 +379,11 @@ export default function SalesPipelineSection() {
                         {isDead && (
                           <div style={{ fontSize: 11, color: RED, fontWeight: 600, marginBottom: 6 }}>
                             ⚠️ Лот {l.status === "cancelled" ? "скасовано" : "не відбувся"}
+                          </div>
+                        )}
+                        {item.status === "lost" && item.loss_reason && (
+                          <div style={{ fontSize: 11, color: MUTED, fontStyle: "italic", marginBottom: 6 }}>
+                            Причина: {item.loss_reason}
                           </div>
                         )}
                         <div

@@ -35,6 +35,7 @@ type PipelineItem = {
   team_id: string | null;
   status_updated_at: string | null;
   assigned_to: string | null;
+  loss_reason: string | null;
   calculated_profit: number | null;
   calculated_margin_pct: number | null;
   tenders: {
@@ -161,7 +162,7 @@ export default function PipelineSection() {
     let query = supabase
       .from("saved_tenders")
       .select(
-        "id, tender_id, status, team_id, status_updated_at, assigned_to, calculated_profit, calculated_margin_pct, tenders(id, title, status, estimated_value, currency, deadline, buyer_id, buyers(name, region))"
+        "id, tender_id, status, team_id, status_updated_at, assigned_to, loss_reason, calculated_profit, calculated_margin_pct, tenders(id, title, status, estimated_value, currency, deadline, buyer_id, buyers(name, region))"
       )
       .order("created_at", { ascending: false });
 
@@ -236,13 +237,31 @@ export default function PipelineSection() {
 
   async function moveToStatus(item: PipelineItem, status: string) {
     if (item.status === status) return;
-    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, status, status_updated_at: new Date().toISOString() } : i)));
+
+    // Причина програшу (2026-09-26, пункт 3 плану "CRM для команди") —
+    // просимо коротку причину саме при переході в "Програно/відмова", щоб
+    // з часом накопичити дані "чому найчастіше програємо" (ціна/дедлайн/
+    // передумали тощо). window.prompt — навмисно мінімально, без окремого
+    // модального вікна, щоб не гальмувати з простою фічею; скасування
+    // (Cancel) не блокує сам перехід стадії, просто без причини.
+    let lossReason: string | null = item.loss_reason ?? null;
+    if (status === "lost") {
+      const input = window.prompt("Коротко — чому програно? (напр.: ціна, дедлайн, передумали)", "");
+      if (input !== null && input.trim()) lossReason = input.trim();
+    }
+
+    setItems((prev) =>
+      prev.map((i) => (i.id === item.id ? { ...i, status, status_updated_at: new Date().toISOString(), loss_reason: lossReason } : i))
+    );
     track("pipeline_status_change", { tenderId: item.tender_id, from: item.status, to: status });
     if (status === "won") {
       setCelebrateId(item.id);
       setTimeout(() => setCelebrateId((c) => (c === item.id ? null : c)), 900);
     }
-    const { error } = await supabase.from("saved_tenders").update({ status, status_updated_at: new Date().toISOString() }).eq("id", item.id);
+    const { error } = await supabase
+      .from("saved_tenders")
+      .update({ status, status_updated_at: new Date().toISOString(), loss_reason: lossReason })
+      .eq("id", item.id);
     if (error) load();
   }
 
@@ -397,6 +416,11 @@ export default function PipelineSection() {
                         {isDead && (
                           <div style={{ fontSize: 11, color: RED, fontWeight: 600, marginBottom: 6 }}>
                             ⚠️ Тендер {t.status === "cancelled" ? "скасовано" : "не відбувся"}
+                          </div>
+                        )}
+                        {item.status === "lost" && item.loss_reason && (
+                          <div style={{ fontSize: 11, color: MUTED, fontStyle: "italic", marginBottom: 6 }}>
+                            Причина: {item.loss_reason}
                           </div>
                         )}
                         <div
