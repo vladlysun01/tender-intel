@@ -180,7 +180,12 @@ function classify(method: string | null): { key: CategoryKey; label: string; col
 // базі майже завжди порожній (перевірено), покладатись нема на що, крім
 // ключових слів у заголовку. Не претендує на 100% точність, ловить
 // найпоширеніші випадки.
-const MOVABLE_PROPERTY_COLOR = "#9C7A3C";
+// Було "#9C7A3C" (брунатний) — зливався з "Оренда майна" (#D98E04,
+// теж жовто-брунатний відтінок), користувач не міг відрізнити на карті
+// (2026-09-26). Рожевий — єдиний відтінок, якого нема серед CATEGORIES
+// (фіолетовий/бірюзовий/жовтогарячий/зелений), тож не плутається з жодною
+// категорією одразу.
+const MOVABLE_PROPERTY_COLOR = "#D6336C";
 function isMovableProperty(title: string | null): boolean {
   const t = title ?? "";
   return /транспортний засіб|автомобіль|легков[ий]{1,2}\s+авто|вантаж(ний|івка)|причіп|напівпричіп|трактор|екскаватор|брухт|металобрухт|вагон[ії]?в?\b|рухом(ого|ий)\s+складу?|локомотив|цистерн[аи]/i.test(
@@ -243,6 +248,33 @@ function findContainingPolygon(pt: [number, number], geometry: any): [number, nu
     if (!inHole) return rings;
   }
   return null;
+}
+
+// Прямокутник, що охоплює ВСЮ геометрію будівлі (усі корпуси разом) — щоб
+// відсіювати явно "не туди" будівлі 4 порівняннями чисел замість повного
+// ray-casting по кожному з до 49 корпусів (запит користувача 2026-09-26:
+// "довго рендериться карта"). applyBuildingHighlights раніше для КОЖНОГО
+// лота перебирав УСІ будівлі кадру й для кожної викликав findContainingPolygon
+// (в гіршому випадку — ray-casting по всіх корпусах, поки не знайде збіг
+// чи не вичерпає список) — O(лоти × будівлі × вершини). Більшість тих пар
+// "лот, будівля" геометрично навіть близько одна від одної не лежать,
+// тож дешева bbox-перевірка перед дорогим тестом відсікає їх майже
+// миттєво.
+function bboxOfGeometry(geometry: any): [number, number, number, number] {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const polygons: [number, number][][][] =
+    geometry.type === "Polygon" ? [geometry.coordinates] : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
+  for (const rings of polygons) {
+    for (const ring of rings) {
+      for (const [x, y] of ring) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  return [minX, minY, maxX, maxY];
 }
 
 // Знаходить будівлю базової карти під кожним видимим (некластеризованим)
@@ -365,6 +397,12 @@ function applyBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: str
   // цикл, див. коментар при створенні шару). Увесь видимий кадр одразу
   // (без точки) — один запит замість одного на кожен лот.
   const buildings = map.queryRenderedFeatures(undefined, { layers: ["building-query"] });
+  // bbox — один раз на будівлю за виклик (не на кожен лот), див. коментар
+  // біля bboxOfGeometry. Без стабільного id підсвітити безпечно все одно
+  // не можемо (нижче), тож одразу відсіюємо такі — не рахуємо bbox дарма.
+  const buildingsWithBox = buildings
+    .filter((b) => b.id != null)
+    .map((b) => ({ b, box: bboxOfGeometry(b.geometry) }));
 
   // Один будинок може мати кілька лотів РІЗНИХ категорій одночасно
   // (кілька приміщень на продаж І оренду в тій самій держустанові — реальний
@@ -395,7 +433,8 @@ function applyBuildingHighlights(map: maplibregl.Map, lastKeyRef: { current: str
     const coords: [number, number] = [lot.lng, lot.lat];
     let matchedBuilding: any = null;
     let matchedPolygon: [number, number][][] | null = null;
-    for (const b of buildings) {
+    for (const { b, box } of buildingsWithBox) {
+      if (coords[0] < box[0] || coords[0] > box[2] || coords[1] < box[1] || coords[1] > box[3]) continue;
       const poly = findContainingPolygon(coords, b.geometry);
       if (poly) {
         matchedBuilding = b;
@@ -1452,7 +1491,7 @@ export default function SalesMapPage() {
               style={{
                 fontSize: 11.5,
                 color: MOVABLE_PROPERTY_COLOR,
-                background: "rgba(156,122,60,0.15)",
+                background: "rgba(214,51,108,0.12)",
                 borderRadius: 8,
                 padding: "6px 10px",
                 marginBottom: 10,
