@@ -680,7 +680,11 @@ export default function SalesMapPage() {
       attributionControl: { compact: true },
     });
     mapRef.current = map;
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+    // "bottom-right" (не "top-right") — верхній правий кут уже зайнятий
+    // нашими власними кнопками (легенда "Тип лота", перемикач 2D/3D),
+    // рідний контрол зуму/компаса накладався просто на них (запит
+    // користувача, 2026-09-26: "кнопка 3д закриває інші кнопки справа вгорі").
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
 
     map.on("load", () => {
       applyDarkMapTheme(map);
