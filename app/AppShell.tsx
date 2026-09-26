@@ -167,11 +167,12 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
           .shell-tabs { gap: 4px !important; }
           .shell-tabs a { padding: 7px 11px !important; font-size: 13px !important; }
           .shell-header { padding: 10px 12px !important; }
-          /* marginBottom:-19 на лого розрахований під padding-top:20px
-             (десктоп) — на мобільному padding вужчий (10px), тож той самий
-             відступ виштовхував би лого за межі шапки. Пропорційно менший
-             (-9) під менший padding. */
-          .shell-logo-anchor { margin-bottom: -9px !important; }
+          /* Лого тепер position:absolute (top:20/left:32 — десктопні
+             значення) — на мобільному вужчий padding (10/12) і видимий
+             гамбургер (36px) перед лого, тож і top, і left треба зменшити,
+             інакше лого виштовхне за межі коротшої шапки або накладеться
+             на гамбургер. */
+          .shell-logo-anchor { top: 8px !important; left: 58px !important; }
         }
         @media (min-width: 641px) { .shell-dropdown-utility { display: none !important; } }
       `}</style>
@@ -216,9 +217,31 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
             transform: lineIn ? "scaleX(1)" : "scaleX(0)",
           }}
         />
+        {/* Лого — ПОЗА центрованим рядком (position:absolute напряму на
+            <header>), інакше на моніторах ширших за 1400+px рядок
+            (maxWidth:1400, margin:auto) центрується й зсуває лого до
+            середини екрана — на лендінгу (без maxWidth на самому nav) лого
+            завжди рівно 32px від СПРАВЖНЬОГО краю. Саме тому попередній
+            фікс "збігався" лише на тестовому вʼюпорті 1400px і розходився
+            на реальних ширших моніторах (знайдено користувачем, 2026-09-26:
+            "горизонтальна позиція"). top/left — ті самі виміряні значення,
+            що на лендінгу (20/32), без потреби в marginBottom-хаку, бо
+            елемент повністю поза потоком.
+            shell-logo-placeholder нижче в рядку — невидимий "розпірка" того
+            самого розміру, щоб інший вміст рядка (вкладки/аватар) не
+            з'їжджав туди, де візуально стоїть лого. */}
+        <a
+          ref={logoRef}
+          href="/"
+          className="shell-logo-anchor"
+          style={{ position: "absolute", top: 20, left: 32, display: "flex", textDecoration: "none", zIndex: 1 }}
+        >
+          <Logo size="nav" />
+        </a>
+
         <div
           className="shell-header-row"
-          style={{ display: "flex", alignItems: "center", gap: 20, maxWidth: 1400, margin: "0 auto" }}
+          style={{ display: "flex", alignItems: "center", gap: 20, minHeight: 42.5, maxWidth: 1400, margin: "0 auto" }}
         >
           <button
             className="shell-sidebar-toggle"
@@ -232,20 +255,10 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
             {sidebarOpen ? "✕" : "☰"}
           </button>
 
-          {/* Точна копія техніки з лендінгу (app/page.tsx) — виміряно напряму
-              Playwright, 2026-09-26: alignItems:"flex-end" + marginBottom:-19
-              при padding-top шапки 20px дають те саме положення лого, що на
-              лендінгу (низ мітки ~1px від межі шапки). Попередні спроби
-              (center + довільні -10/-11, потім flex-end з -21) не були
-              виміряні, тому й не збігались. */}
-          <a
-            ref={logoRef}
-            href="/"
-            className="shell-logo-anchor"
-            style={{ display: "flex", alignItems: "flex-end", marginBottom: -19, textDecoration: "none", flexShrink: 0 }}
-          >
-            <Logo size="nav" />
-          </a>
+          {/* Розпірка на місці лого — та сама ширина, що логотип "nav"
+              (виміряно: ~100px), щоб вкладки/аватар не з'їжджали в те
+              місце, де лого стоїть абсолютно поверх. */}
+          <div className="shell-logo-placeholder" style={{ width: 100, flexShrink: 0 }} aria-hidden />
 
           <nav className="shell-tabs" style={{ display: "flex", gap: 6 }}>
             {[{ href: "/desk", label: "Тендери", active: !isSales }, { href: "/sales/desk", label: "Продажі", active: isSales }].map((t) => (
