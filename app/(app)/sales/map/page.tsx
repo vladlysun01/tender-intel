@@ -1151,6 +1151,30 @@ export default function SalesMapPage() {
     scheduleHighlightRefresh(map, highlightKeyRef, visibleLotsRef, highlightDebounceRef);
   }, [filteredFeatures, mapReady]);
 
+  // На вузькому екрані (мобільний) інфо-панель і легенда розгорнуті
+  // одночасно вже не влазять поруч (перевірено Playwright-тестом на
+  // 320-375px, 2026-09-26) — розгортання однієї згортає іншу. На
+  // десктопі місця вистачає для обох одразу, тому перевірка через
+  // matchMedia лише в момент кліку (не окремий реактивний стан
+  // isMobile — нема потреби ре-рендерити все дерево через це).
+  function isNarrowViewport() {
+    return typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches;
+  }
+  function toggleInfoCollapsed() {
+    setInfoCollapsed((v) => {
+      const next = !v;
+      if (!next && isNarrowViewport()) setLegendCollapsed(true);
+      return next;
+    });
+  }
+  function toggleLegendCollapsed() {
+    setLegendCollapsed((v) => {
+      const next = !v;
+      if (!next && isNarrowViewport()) setInfoCollapsed(true);
+      return next;
+    });
+  }
+
   function toggleCategory(key: CategoryKey) {
     setActiveKeys((prev) => {
       const next = new Set(prev);
@@ -1171,6 +1195,7 @@ export default function SalesMapPage() {
   return (
     <div style={{ position: "relative", height: "calc(100vh - 65px)", color: TEXT_LIGHT }}>
       <div
+        className="map-info-panel"
         style={{
           position: "absolute",
           top: 16,
@@ -1186,9 +1211,11 @@ export default function SalesMapPage() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Link href="/sales" style={{ color: MUTED, fontSize: 12.5 }}>← Список лотів</Link>
+          <Link href="/sales" style={{ color: MUTED, fontSize: 12.5 }}>
+            ←<span className="map-panel-label"> Список лотів</span>
+          </Link>
           <button
-            onClick={() => setInfoCollapsed((v) => !v)}
+            onClick={toggleInfoCollapsed}
             title={infoCollapsed ? "Розгорнути" : "Згорнути"}
             style={{ marginLeft: "auto", background: "none", border: "none", color: MUTED, cursor: "pointer", fontSize: 13, lineHeight: 1, padding: 2 }}
           >
@@ -1211,9 +1238,10 @@ export default function SalesMapPage() {
       </div>
 
       {/* Пошук за адресою — лише лупа, поле вводу розгортається за кліком */}
-      <div style={{ position: "absolute", top: 16, left: "50%", transform: "translateX(-50%)", zIndex: 7 }}>
+      <div className="map-search-wrap" style={{ position: "absolute", top: 16, left: "50%", transform: "translateX(-50%)", zIndex: 7 }}>
         {!searchOpen ? (
           <button
+            className="map-search-btn"
             onClick={() => setSearchOpen(true)}
             title="Пошук за адресою"
             style={{
@@ -1232,6 +1260,7 @@ export default function SalesMapPage() {
           </button>
         ) : (
           <div
+            className="map-search-box"
             style={{
               background: GLASS_BG,
               ...GLASS_BLUR,
@@ -1289,6 +1318,7 @@ export default function SalesMapPage() {
 
       {/* Легенда з категоріями — клік по пункту вмикає/вимикає категорію на карті */}
       <div
+        className="map-legend-panel"
         style={{
           position: "absolute",
           top: 16,
@@ -1312,7 +1342,7 @@ export default function SalesMapPage() {
               з рамкою й фоном, той самий розмір/стиль, що toggle сайдбару
               в AppShell.tsx, для впізнаваності. */}
           <button
-            onClick={() => setLegendCollapsed((v) => !v)}
+            onClick={toggleLegendCollapsed}
             title={legendCollapsed ? "Розгорнути" : "Згорнути"}
             style={{
               marginLeft: "auto",
@@ -1408,6 +1438,7 @@ export default function SalesMapPage() {
 
       {/* Перемикач 2D/3D — 3D нахиляє камеру й вмикає об'ємні будівлі базової карти (видно при наближенні на рівень міста) */}
       <button
+        className="map-3d-toggle"
         onClick={toggle3D}
         style={{
           position: "absolute",
@@ -1460,6 +1491,7 @@ export default function SalesMapPage() {
 
       {selected && (
         <div
+          className="map-lot-popup"
           style={{
             position: "absolute",
             left: 16,

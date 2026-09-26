@@ -78,6 +78,74 @@
 }
 
 /**
+ * 3D-карта продажів (app/(app)/sales/map/page.tsx) — на вузькому екрані
+ * 4 плаваючі панелі (інфо зліва / пошук по центру / легенда справа /
+ * перемикач 3D) у ЗГОРНУТОМУ вигляді все одно займали разом ширше за
+ * екран і накладались одна на одну (перевірено емпіричним
+ * Playwright-тестом на 320/360/375px, 2026-09-26 — при оригінальних
+ * розмірах "Список лотів"/"Тип лота" info-панель і легенда перекривали
+ * і одна одну, і кнопку пошуку). !important — єдиний спосіб перебити
+ * inline fontSize/padding з коду компонента для конкретного брейкпоінту.
+ * Кнопка пошуку й перемикач 3D теж злегка звужені для однаковості ряду.
+ */
+@media (max-width: 640px) {
+  .map-info-panel,
+  .map-legend-panel {
+    padding: 7px 10px !important;
+  }
+  .map-info-panel a {
+    font-size: 11px !important;
+  }
+  .map-info-panel button {
+    font-size: 11px !important;
+  }
+  /* Перша, "рігід" версія цього фіксу ховала лише padding/font-size і
+     досі перекривалась (перевірено СПРАВЖНЬОЮ DOM-структурою включно з
+     фіксованою 28×28 кнопкою-шевроном легенди — раніша перевірка
+     наближеним макетом цю деталь пропустила й помилково показала "ОК").
+     Тепер на мобільному ховаємо самі текстові підписи ("Список лотів",
+     "Тип лота") і лишаємо тільки стрілку/іконку — 4 однакові 34×34
+     кнопки в ряд, як пошук і 3D. */
+  .map-panel-label,
+  .map-legend-panel > div > div:first-child {
+    display: none !important;
+  }
+  .map-legend-panel button {
+    width: 34px !important;
+    height: 34px !important;
+    margin-left: 0 !important;
+  }
+  .map-legend-panel {
+    right: 52px !important;
+  }
+  .map-3d-toggle {
+    right: 12px !important;
+    top: 12px !important;
+    width: 34px !important;
+    height: 34px !important;
+  }
+  .map-search-wrap {
+    top: 12px !important;
+  }
+  .map-search-btn {
+    width: 34px !important;
+    height: 34px !important;
+  }
+  .map-search-box {
+    width: calc(100vw - 24px) !important;
+    max-width: 320px !important;
+  }
+  /* Картка вибраного лота (bottom-left) — фіксовані 360px на екрані
+     вужчому за ~390px залишали б менше ніж 16px запасу з обох боків. */
+  .map-lot-popup {
+    left: 8px !important;
+    right: 8px !important;
+    bottom: 8px !important;
+    max-width: none !important;
+  }
+}
+
+/**
  * Анімації — швидкі й чіткі (200-450мс), у стилі тонкого шрифту сайту:
  * ніякого "затягнутого" повільного руху, тільки короткий crisp fade/slide.
  * Все вимикається при prefers-reduced-motion (частина логіки — в JS-хуках
