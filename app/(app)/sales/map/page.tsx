@@ -1232,7 +1232,32 @@ export default function SalesMapPage() {
         {is3D ? "3D" : "2D"}
       </button>
 
-      <div ref={mapContainer} style={{ position: "absolute", inset: 0 }} />
+      <div ref={mapContainer} style={{ position: "absolute", inset: 0, background: "#171A21" }} />
+
+      {/* Раніше "Завантаження…" був лише текстом у ЗГОРНУТІЙ за замовчуванням
+          інфо-панелі — під час першого завантаження (кілька секунд, пагінація
+          по 1000 лотів, а гео-кодованих лотів стає щогодини більше) мапа
+          просто виглядала порожньою/зламаною, ніхто не бачив, що щось
+          вантажиться (знайдено користувачем скріншотом, 2026-09-26: "лоти по
+          нулям"). Тепер видимий індикатор прямо на карті. */}
+      {loading && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: TEXT_LIGHT,
+            fontSize: 14,
+            gap: 10,
+            background: "#171A21",
+          }}
+        >
+          <span className="dot-pulse" style={{ width: 6, height: 6, borderRadius: "50%", background: GREEN }} />
+          Завантажую лоти на карту…
+        </div>
+      )}
 
       {selected && (
         <div
