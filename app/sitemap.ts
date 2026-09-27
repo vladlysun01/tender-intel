@@ -42,7 +42,11 @@ const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env
 });
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const base = "https://tender-intel.com";
+  // www, НЕ apex — apex редіректить сюди (308), і sitemap з apex-адресами
+  // змушував Google індексувати "сторінку з редіректом" замість реального
+  // контенту. Знайдено 2026-09-27 через Search Console Page indexing:
+  // 671 з 709 сторінок мали статус "Page with redirect" саме через це.
+  const base = "https://www.tender-intel.com";
   const now = new Date();
 
   const staticPages: MetadataRoute.Sitemap = [

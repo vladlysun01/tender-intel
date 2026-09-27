@@ -14,7 +14,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin, adminSupabaseAdmin } from "@/lib/admin";
 import { buildLiqPayCheckout, isLiqPayConfigured } from "@/lib/liqpay";
 
-const SITE_URL = process.env.SITE_URL ?? "https://tender-intel.com";
+const SITE_URL = process.env.SITE_URL ?? "https://www.tender-intel.com";
 const TEST_AMOUNT_UAH = 2;
 
 export async function POST(req: NextRequest) {

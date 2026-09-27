@@ -39,7 +39,7 @@ const supabase = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SE
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const FROM_EMAIL = process.env.ALERT_FROM_EMAIL ?? "onboarding@resend.dev";
-const SITE_URL = process.env.SITE_URL ?? "https://tender-intel.com";
+const SITE_URL = process.env.SITE_URL ?? "https://www.tender-intel.com";
 const ADMIN_EMAILS = (process.env.ADMIN_EMAILS ?? "")
   .split(",")
   .map((e) => e.trim())

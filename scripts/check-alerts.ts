@@ -40,7 +40,7 @@ const supabase = createClient(
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY!;
 const FROM_EMAIL = process.env.ALERT_FROM_EMAIL ?? "onboarding@resend.dev";
-const SITE_URL = process.env.SITE_URL ?? "https://tender-intel.com";
+const SITE_URL = process.env.SITE_URL ?? "https://www.tender-intel.com";
 
 // ROADMAP-03: не турбувати алертами про тендери, які Fit Score позначив
 // "Ризиковано" (get_fit_score < 35) — замовник закритий і/або шалена

@@ -13,7 +13,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin, adminSupabaseAdmin } from "@/lib/admin";
 import { postArticleToTelegram } from "@/lib/telegram";
 
-const SITE_URL = process.env.SITE_URL ?? "https://tender-intel.com";
+const SITE_URL = process.env.SITE_URL ?? "https://www.tender-intel.com";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAdmin(req);

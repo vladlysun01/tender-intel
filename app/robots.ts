@@ -1,7 +1,9 @@
 import type { MetadataRoute } from "next";
 
 export default function robots(): MetadataRoute.Robots {
-  const base = "https://tender-intel.com";
+  // www, НЕ apex — той самий фікс, що в sitemap.ts (2026-09-27): apex
+  // редіректить на www, вказувати apex тут лише додавало зайвий стрибок.
+  const base = "https://www.tender-intel.com";
   return {
     rules: [
       {

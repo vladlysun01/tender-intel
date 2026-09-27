@@ -2,10 +2,14 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import Footer from "./Footer";
 
-// Поки немає власного домену — сайт живе на цій адресі Vercel. Якщо
-// підключите кастомний домен, поміняти тільки тут (metadataBase керує
-// абсолютними URL в og:image, canonical тощо для пошукових систем).
-const SITE_URL = "https://tender-intel.com";
+// www, НЕ apex (2026-09-27, знайдено через Search Console Page indexing:
+// 671 з 709 сторінок мали статус "Page with redirect"). Apex-домен
+// редіректить на www (308) — а metadataBase керує тим, у яку АБСОЛЮТНУ
+// адресу резолвиться ВІДНОСНИЙ canonical ("/") на кожній сторінці сайту
+// (Next.js metadataBase). Тобто apex тут означав, що ВСІ canonical-теги
+// сайту вказували на адресу, яка сама ж редіректить — найбільший внесок
+// у ту саму проблему, ще суттєвіший за sitemap.ts.
+const SITE_URL = "https://www.tender-intel.com";
 const SITE_TITLE = "TenderIntel — моніторинг тендерів Prozorro";
 const SITE_DESCRIPTION =
   "Моніторинг державних закупівель Prozorro в реальному часі: пошук тендерів за категорією і регіоном, аналітика замовників, досьє компаній-конкурентів, радар переторгів, динаміка цін і AI-чернетка тендерної заявки.";

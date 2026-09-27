@@ -32,7 +32,7 @@ function randomCode(): string {
   return code;
 }
 
-const SITE_URL = process.env.SITE_URL ?? "https://tender-intel.com";
+const SITE_URL = process.env.SITE_URL ?? "https://www.tender-intel.com";
 
 export function referralLinkFor(code: string): string {
   // На /login?mode=signup, а не на головну — той самий принцип, що вже

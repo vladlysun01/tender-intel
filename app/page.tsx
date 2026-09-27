@@ -268,7 +268,7 @@ export default function LandingPage() {
           "API для тендерів, компаній і лотів продажу",
         ],
         offers: { "@type": "Offer", price: "0", priceCurrency: "UAH" },
-        url: "https://tender-intel.com",
+        url: "https://www.tender-intel.com",
       },
       {
         "@type": "FAQPage",

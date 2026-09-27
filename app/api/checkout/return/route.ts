@@ -19,7 +19,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-const SITE_URL = process.env.SITE_URL ?? "https://tender-intel.com";
+const SITE_URL = process.env.SITE_URL ?? "https://www.tender-intel.com";
 
 // Білий список — щоб query-параметр "to" не міг стати відкритим
 // редіректом на довільний зовнішній сайт.

@@ -30,7 +30,7 @@ const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
 const LINE = "#E4E3DF";
 const GRAY_BG = "#F3F3F1";
-const SITE_URL = process.env.SITE_URL ?? "https://tender-intel.com";
+const SITE_URL = process.env.SITE_URL ?? "https://www.tender-intel.com";
 const SAMPLE_SIZE = 15;
 
 const STATUS_LABELS: Record<string, string> = {

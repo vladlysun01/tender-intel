@@ -25,7 +25,7 @@ const supabase = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SE
   realtime: { transport: ws as any },
 });
 
-const SITE_URL = process.env.SITE_URL ?? "https://tender-intel.com";
+const SITE_URL = process.env.SITE_URL ?? "https://www.tender-intel.com";
 
 // CORS — розширення технічно не потребує цього завдяки host_permissions
 // у manifest.json, але додаємо для сумісності (background service worker
