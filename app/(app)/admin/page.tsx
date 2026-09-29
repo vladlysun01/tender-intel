@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import Script from "next/script";
 import { supabase } from "@/lib/supabaseClient";
 
 const GREEN = "#1F7A4D";
@@ -40,6 +41,11 @@ export default function AdminPage() {
   // просто поверне 503 з lib/liqpay.ts, поки немає реальних ключів.
   const [testPayLiqPayLoading, setTestPayLiqPayLoading] = useState(false);
   const [testPayLiqPayError, setTestPayLiqPayError] = useState<string | null>(null);
+  // 2026-09-30: справжня причина переходу на LiqPay — вбудований
+  // checkout.js-віджет БЕЗ редіректу на liqpay.ua (на відміну від
+  // WayForPay-форми вище). liqpayScriptReady чекає на завантаження
+  // static.liqpay.ua/libjs/checkout.js, перш ніж дозволити .init().
+  const [liqpayScriptReady, setLiqpayScriptReady] = useState(false);
 
   useEffect(() => {
     load();
@@ -149,21 +155,29 @@ export default function AdminPage() {
         setTestPayLiqPayError(body.error ?? "Не вдалось почати тестовий платіж.");
         return;
       }
-      // LiqPay: лише два поля (data/signature), не масив fields, як у
-      // WayForPay — public_key уже закодований усередині data.
-      const form = document.createElement("form");
-      form.method = "POST";
-      form.action = body.action;
-      form.acceptCharset = "utf-8";
-      for (const [key, value] of [["data", body.data], ["signature", body.signature]]) {
-        const input = document.createElement("input");
-        input.type = "hidden";
-        input.name = key;
-        input.value = String(value);
-        form.appendChild(input);
+      // 2026-09-30: замінено form-post-редірект на вбудований віджет —
+      // саме заради цього UX (без переходу на liqpay.ua) і переходимо з
+      // WayForPay на LiqPay. Документація: checkout.js, LiqPayCheckout.init.
+      const w = window as any;
+      if (!w.LiqPayCheckout) {
+        setTestPayLiqPayError("Віджет LiqPay ще завантажується, спробуй ще раз за секунду.");
+        return;
       }
-      document.body.appendChild(form);
-      form.submit();
+      const container = document.getElementById("liqpay-embed-widget");
+      if (container) container.innerHTML = "";
+      w.LiqPayCheckout.init({
+        data: body.data,
+        signature: body.signature,
+        embedTo: "#liqpay-embed-widget",
+        mode: "embed",
+        language: "uk",
+      })
+        .on("liqpay.callback", (d: any) => {
+          console.log("liqpay.callback", d);
+        })
+        .on("liqpay.close", () => {
+          if (container) container.innerHTML = "";
+        });
     } catch {
       setTestPayLiqPayError("Не вдалось звʼязатись із сервером оплати.");
     } finally {
@@ -194,6 +208,11 @@ export default function AdminPage() {
 
   return (
     <div className="page-pad" style={{ maxWidth: 1000, margin: "0 auto", padding: "60px 32px" }}>
+      <Script
+        src="https://static.liqpay.ua/libjs/checkout.js"
+        strategy="afterInteractive"
+        onLoad={() => setLiqpayScriptReady(true)}
+      />
       <div style={{ fontSize: 13, letterSpacing: 3, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
         TenderIntel · адмінка
       </div>
@@ -358,11 +377,15 @@ export default function AdminPage() {
         </button>
         {testPayLiqPayError && <span style={{ color: "#B33", fontSize: 13 }}>{testPayLiqPayError}</span>}
       </div>
-      <div style={{ color: MUTED, fontSize: 12.5, marginTop: -28, marginBottom: 40 }}>
-        Та сама форма й вебхук, що й реальна підписка (899 ₴/міс) — тільки сума 2 ₴ і без regularMode,
-        щоб перевірити весь ланцюжок (3DS → вебхук → payment_events), не оформлюючи собі реальну щомісячну підписку.
-        LiqPay поки неактивний (немає public_key/private_key) — кнопка поверне зрозумілу помилку, а не зламається мовчки.
+      <div style={{ color: MUTED, fontSize: 12.5, marginTop: -28, marginBottom: 16 }}>
+        WayForPay-кнопка — form-редірект на secure.wayforpay.com (як і зараз на живому /pricing). LiqPay-кнопка
+        монтує checkout.js-віджет прямо тут, нижче, без переходу на інший домен — це і є UX, заради якого переходимо.
+        Обидві перевіряють той самий ланцюжок (оплата → вебхук → payment_events) на суму 2 ₴, без regularMode.
       </div>
+      {/* Контейнер для вбудованого LiqPay-віджета (checkout.js, mode:
+          "embed") — порожній, доки не натиснута кнопка "Тестовий платіж
+          LiqPay". min-height, щоб не стрибав layout після монтування. */}
+      <div id="liqpay-embed-widget" style={{ maxWidth: 460, marginBottom: 40 }} />
 
       {/* Заявки з форми на /pricing (EnterpriseLeadForm) раніше тихо
           лягали в api_leads без жодного сповіщення чи місця, де їх
