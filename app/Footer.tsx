@@ -132,7 +132,22 @@ export default function Footer() {
         }}
       >
         <span>© {new Date().getFullYear()} TenderIntel. Дані держзакупівель — з відкритого API Prozorro.</span>
-        <span>Незалежний сервіс, не афілійований з ДП «Прозорро»</span>
+        <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          Незалежний сервіс, не афілійований з ДП «Прозорро»
+          {/* Вимога LiqPay до сайту мерчанта (2026-09-29): показати актуальний
+              логотип LiqPay (офіційний SVG з їхнього brand book, не намальований
+              заново). Лого темно-сіре/градієнтне — розраховане на світлий фон,
+              тому в білій "плашці", а не прямо на темному футері. */}
+          <a
+            href="https://www.liqpay.ua"
+            target="_blank"
+            rel="noreferrer"
+            style={{ display: "inline-flex", alignItems: "center", background: "white", borderRadius: 6, padding: "5px 10px", lineHeight: 0 }}
+            aria-label="Оплата через LiqPay"
+          >
+            <img src="/liqpay-logo.svg" alt="LiqPay" width={78} height={16} style={{ display: "block" }} />
+          </a>
+        </span>
       </div>
     </footer>
   );
