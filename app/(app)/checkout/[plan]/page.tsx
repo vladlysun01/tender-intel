@@ -72,6 +72,27 @@ export default function CheckoutPlanPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // 2026-09-30: якщо checkout.js уже був завантажений раніше на іншій
+  // сторінці (напр. /admin) в тій самій вкладці, next/script дедуплікує
+  // <script>-тег і НЕ гарантує повторний виклик onLoad для нового
+  // монтування компонента — scriptReady лишався б false назавжди, і
+  // віджет мовчки не монтувався (знайдено користувачем: порожній блок
+  // оплати, без помилки й без "Готую оплату…"). Перевіряємо напряму при
+  // монтуванні + короткий polling, незалежно від onLoad.
+  useEffect(() => {
+    if ((window as any).LiqPayCheckout) {
+      setScriptReady(true);
+      return;
+    }
+    const id = setInterval(() => {
+      if ((window as any).LiqPayCheckout) {
+        setScriptReady(true);
+        clearInterval(id);
+      }
+    }, 200);
+    return () => clearInterval(id);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     async function run() {
