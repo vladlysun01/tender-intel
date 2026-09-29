@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Script from "next/script";
 import { supabase } from "@/lib/supabaseClient";
+import LiqPayCheckoutModal from "@/app/LiqPayCheckoutModal";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -46,6 +47,13 @@ export default function AdminPage() {
   // WayForPay-форми вище). liqpayScriptReady чекає на завантаження
   // static.liqpay.ua/libjs/checkout.js, перш ніж дозволити .init().
   const [liqpayScriptReady, setLiqpayScriptReady] = useState(false);
+  // Прев'ю реального checkout-флоу (не 2₴-тест) для Pro/Enterprise окремо
+  // — стилізована модалка TenderIntel навколо того самого віджета
+  // (запит користувача, 2026-09-30: "окремі вікна для про та інтерпрайс").
+  const [planModal, setPlanModal] = useState<"pro" | "enterprise" | null>(null);
+  const [planCheckout, setPlanCheckout] = useState<{ data: string; signature: string } | null>(null);
+  const [planLoading, setPlanLoading] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
 
   useEffect(() => {
     load();
@@ -183,6 +191,48 @@ export default function AdminPage() {
     } finally {
       setTestPayLiqPayLoading(false);
     }
+  }
+
+  // Той самий роут, що вже реально обслуговує Pro/Enterprise checkout
+  // (app/api/checkout/create-liqpay) — на відміну від test-liqpay вище,
+  // рахує справжні 899/3900 ₴ і справжній опис, тому це чесне прев'ю
+  // того, що побачить платний клієнт, коли кнопку підключимо на /pricing.
+  // Sandbox-ключі — списання не реальне.
+  async function openPlanPreview(plan: "pro" | "enterprise") {
+    setPlanModal(plan);
+    setPlanCheckout(null);
+    setPlanError(null);
+    setPlanLoading(true);
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) {
+        setPlanError("Спочатку увійди в акаунт.");
+        return;
+      }
+      const res = await fetch("/api/checkout/create-liqpay", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ plan }),
+      });
+      const body = await res.json();
+      if (res.status !== 200) {
+        setPlanError(body.error ?? "Не вдалось почати оплату.");
+        return;
+      }
+      setPlanCheckout({ data: body.data, signature: body.signature });
+    } catch {
+      setPlanError("Не вдалось звʼязатись із сервером оплати.");
+    } finally {
+      setPlanLoading(false);
+    }
+  }
+
+  function closePlanPreview() {
+    setPlanModal(null);
+    setPlanCheckout(null);
+    setPlanError(null);
   }
 
   if (loading) {
@@ -385,7 +435,38 @@ export default function AdminPage() {
       {/* Контейнер для вбудованого LiqPay-віджета (checkout.js, mode:
           "embed") — порожній, доки не натиснута кнопка "Тестовий платіж
           LiqPay". min-height, щоб не стрибав layout після монтування. */}
-      <div id="liqpay-embed-widget" style={{ maxWidth: 460, marginBottom: 40 }} />
+      <div id="liqpay-embed-widget" style={{ maxWidth: 460, marginBottom: 24 }} />
+
+      <div style={{ display: "flex", gap: 12, marginBottom: 8 }}>
+        <button
+          onClick={() => openPlanPreview("pro")}
+          style={{ padding: "10px 18px", borderRadius: 8, background: "#0A0A0A", color: "#fff", border: "none", fontSize: 14, cursor: "pointer" }}
+        >
+          Прев'ю оплати: Pro (899 ₴)
+        </button>
+        <button
+          onClick={() => openPlanPreview("enterprise")}
+          style={{ padding: "10px 18px", borderRadius: 8, background: "#123726", color: "#fff", border: "none", fontSize: 14, cursor: "pointer" }}
+        >
+          Прев'ю оплати: Enterprise (3 900 ₴)
+        </button>
+      </div>
+      <div style={{ color: MUTED, fontSize: 12.5, marginBottom: 40 }}>
+        Реальний роут /api/checkout/create-liqpay (той самий, що зрештою підключимо на /pricing) — справжня сума й
+        опис тарифу, у стилізованій під TenderIntel модалці. Sandbox-ключі — списання несправжнє.
+      </div>
+
+      <LiqPayCheckoutModal
+        open={planModal !== null}
+        title={planModal === "enterprise" ? "Оплата Enterprise" : "Оплата Pro"}
+        subtitle={planModal === "enterprise" ? "Команда без обмежень, повний API, персональний онбординг" : "Необмежені AI-чернетки, AI-чат і ризик-сигнали"}
+        priceLabel={planModal === "enterprise" ? "3 900 ₴ / місяць" : "899 ₴ / місяць"}
+        checkout={planCheckout}
+        loading={planLoading}
+        error={planError}
+        scriptReady={liqpayScriptReady}
+        onClose={closePlanPreview}
+      />
 
       {/* Заявки з форми на /pricing (EnterpriseLeadForm) раніше тихо
           лягали в api_leads без жодного сповіщення чи місця, де їх
