@@ -35,10 +35,9 @@ export default function ContactsPage() {
         <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500 }}>
           Email
         </div>
-        <a href="mailto:teacher_plan_ai@proton.me" style={{ color: "#1C1B1A", fontSize: 17, fontWeight: 500, textDecoration: "none" }}>
-          teacher_plan_ai@proton.me
+        <a href="mailto:support@tender-intel.com" style={{ color: "#1C1B1A", fontSize: 17, fontWeight: 500, textDecoration: "none" }}>
+          support@tender-intel.com
         </a>
-        <div style={{ color: MUTED, fontSize: 13 }}>Тимчасова адреса — незабаром перейдемо на власну корпоративну пошту.</div>
       </div>
 
       {/* Реквізити продавця — обов'язкові для публічної оферти й вимог

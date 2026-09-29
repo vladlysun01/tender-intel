@@ -94,12 +94,12 @@ export default function Footer() {
           <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: MUTED_LIGHT, marginBottom: 14 }}>
             Звʼязок
           </div>
-          {/* Особистий email навмисно прибраний зі сторінки — тимчасово, до
-              підключення корпоративної пошти. Сторінка /contacts пояснює це
-              й лишається робочою точкою входу для звернень. */}
+          {/* support@tender-intel.com — брендована адреса на власному домені
+              (безкоштовний форвардинг Porkbun → реальна скринька), 2026-09-30.
+              Раніше тут навмисно не показували особистий proton.me email. */}
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <a href="/contacts" className="footer-link" style={{ color: "white", fontSize: 13.5, textDecoration: "none" }}>
-              Написати нам
+            <a href="mailto:support@tender-intel.com" className="footer-link" style={{ color: "white", fontSize: 13.5, textDecoration: "none" }}>
+              support@tender-intel.com
             </a>
             {/* Бот сповіщень за критеріями тендерів роками працював без жодного
                 посилання на сайті (запит користувача, 2026-09-26) — тепер видно
