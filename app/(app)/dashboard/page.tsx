@@ -196,6 +196,10 @@ export default function DashboardPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<Record<string, any>>({});
   const [analyticsLoading, setAnalyticsLoading] = useState<string | null>(null);
+  // "Хто зазвичай конкурує в цій категорії" (2026-09-30) — кешується по
+  // category, не по tender.id: багато тендерів ділять одну категорію,
+  // немає сенсу питати get_category_competitors по кілька разів.
+  const [competitors, setCompetitors] = useState<Record<string, any[]>>({});
   const [documents, setDocuments] = useState<Record<string, any[]>>({});
   const [stages, setStages] = useState<Record<string, any>>({});
   const [winners, setWinners] = useState<Record<string, any>>({});
@@ -321,6 +325,11 @@ export default function DashboardPage() {
       setAnalytics((prev) => ({ ...prev, [tender.buyer_id!]: data[0] }));
     }
     setAnalyticsLoading(null);
+
+    if (tender.category && !competitors[tender.category]) {
+      const { data: compData } = await supabase.rpc("get_category_competitors", { p_category: tender.category });
+      if (compData) setCompetitors((prev) => ({ ...prev, [tender.category!]: compData }));
+    }
 
     if (!winners[tender.id]) {
       const { data: winnerData } = await supabase.rpc("get_tender_winner", { p_tender_id: tender.id });
@@ -864,6 +873,56 @@ export default function DashboardPage() {
                       {analytics[t.buyer_id].unique_winners / analytics[t.buyer_id].total_tenders < 0.5
                         ? "⚠️ Схоже на \"закритого\" замовника — невелика кількість різних переможців відносно кількості тендерів."
                         : "Замовник регулярно змінює переможців — конкуренція відкрита."}
+                    </div>
+                  )}
+                  {/* "Надійність замовника" (2026-09-30) — % власних
+                      тендерів, скасованих уже після подання заявок. Той
+                      самий reliability_flag, що на /buyer/[id]. */}
+                  {t.buyer_id && analytics[t.buyer_id]?.reliability_flag && analytics[t.buyer_id].reliability_flag !== "reliable" && (
+                    <div
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 8,
+                        marginTop: 10,
+                        background: analytics[t.buyer_id].reliability_flag === "risky" ? "#FBEEEE" : "#FBF6E8",
+                        color: analytics[t.buyer_id].reliability_flag === "risky" ? "#B33" : "#8A6D1F",
+                        fontSize: 12.5,
+                        fontWeight: 500,
+                        padding: "6px 14px",
+                        borderRadius: 100,
+                      }}
+                    >
+                      <span>{analytics[t.buyer_id].reliability_flag === "risky" ? "🔴" : "🟡"}</span>
+                      <span>
+                        {analytics[t.buyer_id].reliability_flag === "risky" ? "Часто скасовує тендери" : "Підвищений ризик скасувань"}
+                        {analytics[t.buyer_id].cancel_pct != null && ` — ${analytics[t.buyer_id].cancel_pct}%`}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* "Хто зазвичай конкурує в цій категорії" (2026-09-30) —
+                      склад учасників саме цього тендеру ще прихований до
+                      кваліфікації/аукціону, тому показуємо історичну
+                      статистику по категорії загалом. */}
+                  {t.category && competitors[t.category] && competitors[t.category].length > 0 && (
+                    <div style={{ marginTop: 24, paddingTop: 24, borderTop: `1px solid ${LINE}` }}>
+                      <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 4 }}>
+                        Хто зазвичай конкурує в цій категорії
+                      </div>
+                      <div style={{ color: MUTED, fontSize: 12.5, marginBottom: 14 }}>
+                        Склад учасників саме цього тендеру ще прихований — це найактивніші гравці за всю історію тендерів такої категорії.
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        {competitors[t.category].map((c: any) => (
+                          <div key={c.company_id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, fontSize: 13.5 }}>
+                            <span style={{ color: "#1C1B1A" }}>{c.company_name}</span>
+                            <span style={{ color: MUTED, whiteSpace: "nowrap" }}>
+                              {c.total_wins}/{c.total_bids} перемог ({c.win_rate}%)
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
 

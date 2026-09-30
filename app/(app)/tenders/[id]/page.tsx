@@ -59,6 +59,7 @@ export default function TenderDetailPage() {
   const [tender, setTender] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [analytics, setAnalytics] = useState<any>(null);
+  const [competitors, setCompetitors] = useState<any[]>([]);
   const [bids, setBids] = useState<any[]>([]);
   const [otherTenders, setOtherTenders] = useState<any[]>([]);
   const [priceTrend, setPriceTrend] = useState<any[]>([]);
@@ -141,6 +142,15 @@ export default function TenderDetailPage() {
         p_category: tenderData.category,
       });
       setPriceTrend(trendData ?? []);
+
+      // "Хто зазвичай конкурує в цій категорії" (2026-09-30) — лише як
+      // запасний варіант для СЕ бачення в bids.length === 0 нижче: коли
+      // реальний список учасників цього тендеру ще прихований (активний
+      // тендер), показуємо типових гравців категорії замість порожнечі.
+      const { data: compData } = await supabase.rpc("get_category_competitors", {
+        p_category: tenderData.category,
+      });
+      setCompetitors(compData ?? []);
     }
 
     setLoading(false);
@@ -483,6 +493,31 @@ export default function TenderDetailPage() {
             </div>
           </div>
 
+          {/* "Надійність замовника" (2026-09-30) — той самий
+              reliability_flag, що на /buyer/[id]. */}
+          {analytics.reliability_flag && analytics.reliability_flag !== "reliable" && (
+            <div
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                marginBottom: 20,
+                background: analytics.reliability_flag === "risky" ? "#FBEEEE" : "#FBF6E8",
+                color: analytics.reliability_flag === "risky" ? "#B33" : "#8A6D1F",
+                fontSize: 13,
+                fontWeight: 500,
+                padding: "7px 16px",
+                borderRadius: 100,
+              }}
+            >
+              <span>{analytics.reliability_flag === "risky" ? "🔴" : "🟡"}</span>
+              <span>
+                {analytics.reliability_flag === "risky" ? "Часто скасовує тендери" : "Підвищений ризик скасувань"}
+                {analytics.cancel_pct != null && ` — скасовано ${analytics.cancel_pct}% тендерів`}
+              </span>
+            </div>
+          )}
+
           {/* Інші тендери цього замовника — клікабельно */}
           {otherTenders.length > 0 && (
             <div>
@@ -520,7 +555,25 @@ export default function TenderDetailPage() {
           Учасники тендеру {bids.length > 0 ? `(${bids.length})` : ""}
         </div>
         {bids.length === 0 ? (
-          <div style={{ color: MUTED, fontSize: 14 }}>Даних про заявки учасників немає.</div>
+          competitors.length > 0 ? (
+            <div>
+              <div style={{ color: MUTED, fontSize: 13.5, marginBottom: 14 }}>
+                Склад учасників саме цього тендеру ще прихований (зазвичай — до кваліфікації чи аукціону). Ось найактивніші гравці за всю історію тендерів такої категорії:
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {competitors.map((c: any) => (
+                  <div key={c.company_id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, fontSize: 13.5, padding: "8px 0", borderBottom: `1px solid ${LINE_COLOR}` }}>
+                    <span>{c.company_name}</span>
+                    <span style={{ color: MUTED, whiteSpace: "nowrap" }}>
+                      {c.total_wins}/{c.total_bids} перемог ({c.win_rate}%)
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div style={{ color: MUTED, fontSize: 14 }}>Даних про заявки учасників немає.</div>
+          )
         ) : (
           <div style={{ display: "flex", flexDirection: "column" }}>
             {bids.map((b: any) => (

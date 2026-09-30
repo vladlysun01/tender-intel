@@ -104,3 +104,9 @@ language sql stable as $$
     end as reliability_flag
   from base
 $$;
+
+-- DROP FUNCTION скидає раніше надані гранти — на відміну від звичайних
+-- таблиць, Postgres за замовчуванням дає EXECUTE на нову функцію PUBLIC,
+-- тож анонімний доступ фактично не зламався, але явний grant лишаємо
+-- заради того самого патерну, що і в initial_schema.sql/win_score_overdue.sql.
+grant execute on function get_buyer_analytics(uuid, text) to anon, authenticated;

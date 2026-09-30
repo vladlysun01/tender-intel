@@ -46,6 +46,7 @@ type PipelineItem = {
     currency: string | null;
     deadline: string | null;
     buyer_id: string | null;
+    category: string | null;
     buyers: { name: string; region: string | null } | null;
   } | null;
 };
@@ -162,7 +163,7 @@ export default function PipelineSection() {
     let query = supabase
       .from("saved_tenders")
       .select(
-        "id, tender_id, status, team_id, status_updated_at, assigned_to, loss_reason, calculated_profit, calculated_margin_pct, tenders(id, title, status, estimated_value, currency, deadline, buyer_id, buyers(name, region))"
+        "id, tender_id, status, team_id, status_updated_at, assigned_to, loss_reason, calculated_profit, calculated_margin_pct, tenders(id, title, status, estimated_value, currency, deadline, buyer_id, category, buyers(name, region))"
       )
       .order("created_at", { ascending: false });
 
@@ -633,6 +634,7 @@ export default function PipelineSection() {
                 estimated_value: expandedItem.tenders.estimated_value,
                 currency: expandedItem.tenders.currency,
                 buyer_id: expandedItem.tenders.buyer_id,
+                category: expandedItem.tenders.category,
               }}
               pipelineItemId={expandedItem.id}
             />

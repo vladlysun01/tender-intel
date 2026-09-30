@@ -91,6 +91,7 @@ export type TenderDetailPanelTender = {
   estimated_value: number | null;
   currency: string | null;
   buyer_id: string | null;
+  category?: string | null;
 };
 
 export default function TenderDetailPanel({
@@ -105,6 +106,7 @@ export default function TenderDetailPanel({
   const [loaded, setLoaded] = useState(false);
   const [analytics, setAnalytics] = useState<any>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [competitors, setCompetitors] = useState<any[]>([]);
   const [documents, setDocuments] = useState<any[]>([]);
   const [stages, setStages] = useState<any>(null);
   const [winner, setWinner] = useState<any>(null);
@@ -155,6 +157,16 @@ export default function TenderDetailPanel({
       const { data } = await supabase.rpc("get_buyer_analytics", { p_buyer_id: t.buyer_id });
       if (data?.[0]) setAnalytics(data[0]);
       setAnalyticsLoading(false);
+    }
+
+    // "Хто зазвичай конкурує в цій категорії" (2026-09-30) — склад
+    // учасників САМЕ ЦЬОГО тендеру здебільшого прихований до етапу
+    // кваліфікації/аукціону (щоб уникнути змови), тому замість "хто
+    // подався сюди" показуємо "хто зазвичай бере участь у тендерах
+    // такої категорії" — доступно вже на етапі рішення "чи братись".
+    if (t.category) {
+      const { data: compData } = await supabase.rpc("get_category_competitors", { p_category: t.category });
+      if (compData) setCompetitors(compData);
     }
 
     const { data: winnerData } = await supabase.rpc("get_tender_winner", { p_tender_id: t.id });
@@ -440,6 +452,27 @@ export default function TenderDetailPanel({
               <div style={{ fontWeight: 100, fontSize: 24 }}>{winner.top_category ?? "—"}</div>
               <div style={{ color: MUTED, fontSize: 12 }}>їхня топ-категорія</div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {competitors.length > 0 && (
+        <div style={{ marginTop: 24, paddingTop: 24, borderTop: `1px solid ${LINE}` }}>
+          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 4 }}>
+            Хто зазвичай конкурує в цій категорії
+          </div>
+          <div style={{ color: MUTED, fontSize: 12.5, marginBottom: 14 }}>
+            Склад учасників саме цього тендеру ще прихований — це найактивніші гравці за всю історію тендерів такої категорії.
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {competitors.map((c) => (
+              <div key={c.company_id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, fontSize: 13.5 }}>
+                <span style={{ color: "#1C1B1A" }}>{c.company_name}</span>
+                <span style={{ color: MUTED, whiteSpace: "nowrap" }}>
+                  {c.total_wins}/{c.total_bids} перемог ({c.win_rate}%)
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       )}
