@@ -31,6 +31,7 @@ import "dotenv/config";
 import { createClient } from "@supabase/supabase-js";
 import ws from "ws";
 import { tgSendMessage, escapeTgHtml } from "../lib/telegramBot";
+import { getUserPlan } from "../lib/getUserPlan";
 
 const supabase = createClient(
   process.env.SUPABASE_URL!,
@@ -113,6 +114,46 @@ function buildTelegramText(title: string, tenders: any[]) {
     .join("\n\n");
   const more = tenders.length > shown.length ? `\n\n…і ще ${tenders.length - shown.length}, на сайті.` : "";
   return `<b>${escapeTgHtml(title)}</b>\n\n${list}${more}`;
+}
+
+// Webhook-доставка (ROADMAP-18, 2026-09-30, Enterprise-only) — той
+// самий пайплайн алертів, ще один канал. `text` — щоб спрацювало і як
+// Slack Incoming Webhook (рендерить лише поле "text", решту ігнорує),
+// і як звичайний JSON для CRM/Zapier/власного інтеграційного сервера
+// (повний масив tenders) — одна форма payload'у покриває обидва
+// сценарії без визначення типу URL.
+async function sendWebhook(url: string, title: string, tenders: any[]) {
+  const payload = {
+    event: "new_tenders_matched",
+    text: `${title} — ${tenders.length} шт. на TenderIntel`,
+    count: tenders.length,
+    tenders: tenders.map((t: any) => ({
+      id: t.id,
+      title: t.title,
+      buyer_name: t.buyers?.name ?? null,
+      region: t.buyers?.region ?? null,
+      estimated_value: t.estimated_value,
+      currency: t.currency,
+      url: `${SITE_URL}/tenders/${t.id}`,
+    })),
+  };
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) throw new Error(`Webhook ${res.status}: ${(await res.text()).slice(0, 300)}`);
+}
+
+// Перевіряємо план ЗАРАЗ (не лише на момент, коли вебхук був
+// збережений) — якщо юзер downgrade'ivsya з Enterprise, вебхук просто
+// мовчки не летить (webhook_url НЕ видаляємо — щоб не губити
+// налаштування, якщо людина повернеться на Enterprise).
+async function isStillEnterprise(userId: string | null): Promise<boolean> {
+  if (!userId) return false;
+  const plan = await getUserPlan(supabase, userId);
+  return plan === "enterprise";
 }
 
 function buildWatchEmailHtml(companyName: string, items: any[]) {
@@ -386,6 +427,17 @@ async function main() {
           if (sub.telegram_chat_id) {
             await tgSendMessage(sub.telegram_chat_id, buildTelegramText("📬 Твій тижневий дайджест тендерів", tenders));
           }
+          if (sub.webhook_url && (await isStillEnterprise(sub.user_id))) {
+            // Окремий try/catch — щоб флакі стороннiй ендпоінт НЕ зупиняв
+            // last_digest_sent_at нижче (інакше вже успішно надіслані
+            // email/Telegram дублювались би наступного разу лише через
+            // збій вебхука, побічної фічі).
+            try {
+              await sendWebhook(sub.webhook_url, "📬 Твій тижневий дайджест тендерів", tenders);
+            } catch (webhookErr) {
+              console.error(`  Webhook не доставлено:`, webhookErr);
+            }
+          }
           console.log(`  Дайджест надіслано: ${tenders.length} тендерів`);
           totalSent++;
           await supabase
@@ -412,6 +464,13 @@ async function main() {
           }
           if (sub.telegram_chat_id) {
             await tgSendMessage(sub.telegram_chat_id, buildTelegramText("🆕 Нові тендери за твоїми критеріями", newOnes));
+          }
+          if (sub.webhook_url && (await isStillEnterprise(sub.user_id))) {
+            try {
+              await sendWebhook(sub.webhook_url, "🆕 Нові тендери за твоїми критеріями", newOnes);
+            } catch (webhookErr) {
+              console.error(`  Webhook не доставлено:`, webhookErr);
+            }
           }
           console.log(`  Надіслано: ${newOnes.length} тендерів`);
           totalSent++;

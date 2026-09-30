@@ -52,6 +52,12 @@ export default function DeskPage() {
   const [alerts, setAlerts] = useState<{ tenderAlerts: any[]; saleLotAlerts: any[]; saleCompanyWatches: any[]; companyWatches: any[] } | null>(null);
   const [alertsLoading, setAlertsLoading] = useState(true);
   const [removingAlert, setRemovingAlert] = useState<string | null>(null);
+  // ROADMAP-18 (2026-09-30) — Enterprise-вебхук на алерт: id рядка, який
+  // зараз редагується (щоб не тримати окремий інпут-стан на кожен з них).
+  const [webhookEditing, setWebhookEditing] = useState<string | null>(null);
+  const [webhookDraft, setWebhookDraft] = useState("");
+  const [webhookSaving, setWebhookSaving] = useState(false);
+  const [webhookError, setWebhookError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -116,6 +122,32 @@ export default function DeskPage() {
     setRemovingAlert(null);
   }
 
+  async function saveWebhook(id: string) {
+    setWebhookSaving(true);
+    setWebhookError(null);
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) {
+      setWebhookSaving(false);
+      return;
+    }
+    const res = await fetch("/api/account/alerts", {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ id, webhook_url: webhookDraft.trim() }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setWebhookError(body.error ?? "Не вдалось зберегти.");
+      setWebhookSaving(false);
+      return;
+    }
+    setWebhookEditing(null);
+    setWebhookSaving(false);
+    await loadAlerts();
+  }
+
   async function removeSaved(tenderId: string) {
     setSavedTenders((prev) => prev.filter((s) => s.tender_id !== tenderId));
     await supabase.from("saved_tenders").delete().eq("tender_id", tenderId);
@@ -123,7 +155,7 @@ export default function DeskPage() {
 
   const allAlerts = alerts
     ? [
-        ...alerts.tenderAlerts.map((a: any) => ({ id: a.id, table: "email_subscriptions", icon: "📄", text: `Тендери: ${a.category ?? "усі категорії"} · ${a.region ?? "усі регіони"}`, freq: a.frequency })),
+        ...alerts.tenderAlerts.map((a: any) => ({ id: a.id, table: "email_subscriptions", icon: "📄", text: `Тендери: ${a.category ?? "усі категорії"} · ${a.region ?? "усі регіони"}`, freq: a.frequency, webhookUrl: a.webhook_url ?? null })),
         ...alerts.saleLotAlerts.map((a: any) => ({ id: a.id, table: "sale_lot_subscriptions", icon: "🏛", text: `Продажі: ${a.selling_method ?? "усі типи"} · ${a.region ?? "усі регіони"}`, freq: a.frequency })),
         ...alerts.saleCompanyWatches.map((a: any) => ({ id: a.id, table: "sale_watches", icon: "🔔", text: `Продавець/учасник: ${a.entity_name ?? a.edrpou}`, freq: a.frequency })),
         ...alerts.companyWatches.map((a: any) => ({ id: a.id, table: "company_watches", icon: "🏢", text: `Компанія: ${a.companies?.name ?? a.company_id}`, freq: a.frequency })),
@@ -262,16 +294,55 @@ export default function DeskPage() {
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", maxHeight: 420, overflowY: "auto" }}>
-              {allAlerts.map((a) => (
-                <div key={`${a.table}-${a.id}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "11px 0", borderBottom: `1px solid ${LINE}` }}>
-                  <div style={{ fontSize: 13.5 }}>
-                    <span style={{ marginRight: 8 }}>{a.icon}</span>
-                    {a.text}
-                    <span style={{ color: MUTED, fontSize: 11.5 }}> · {a.freq === "weekly" ? "раз на тиждень" : "миттєво"}</span>
+              {allAlerts.map((a: any) => (
+                <div key={`${a.table}-${a.id}`} style={{ padding: "11px 0", borderBottom: `1px solid ${LINE}` }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                    <div style={{ fontSize: 13.5 }}>
+                      <span style={{ marginRight: 8 }}>{a.icon}</span>
+                      {a.text}
+                      <span style={{ color: MUTED, fontSize: 11.5 }}> · {a.freq === "weekly" ? "раз на тиждень" : "миттєво"}</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0 }}>
+                      {/* Webhook — лише для тендер-алертів (email_subscriptions),
+                          ROADMAP-18, Enterprise-only (перевіряється на сервері
+                          при збереженні, не тут). */}
+                      {a.table === "email_subscriptions" && (
+                        <button
+                          onClick={() => {
+                            setWebhookEditing(webhookEditing === a.id ? null : a.id);
+                            setWebhookDraft(a.webhookUrl ?? "");
+                            setWebhookError(null);
+                          }}
+                          style={{ background: "none", border: "none", color: a.webhookUrl ? GREEN : MUTED, cursor: "pointer", fontSize: 12 }}
+                        >
+                          🔗 {a.webhookUrl ? "Webhook увімкнено" : "Webhook"}
+                        </button>
+                      )}
+                      <button onClick={() => removeAlert(a.table, a.id)} disabled={removingAlert === a.id} style={{ background: "none", border: "none", color: MUTED, cursor: "pointer", fontSize: 12, flexShrink: 0 }}>
+                        {removingAlert === a.id ? "..." : "Прибрати"}
+                      </button>
+                    </div>
                   </div>
-                  <button onClick={() => removeAlert(a.table, a.id)} disabled={removingAlert === a.id} style={{ background: "none", border: "none", color: MUTED, cursor: "pointer", fontSize: 12, flexShrink: 0 }}>
-                    {removingAlert === a.id ? "..." : "Прибрати"}
-                  </button>
+                  {webhookEditing === a.id && (
+                    <div style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "flex-start" }}>
+                      <div style={{ flex: 1 }}>
+                        <input
+                          value={webhookDraft}
+                          onChange={(e) => setWebhookDraft(e.target.value)}
+                          placeholder="https://hooks.slack.com/... або URL твого CRM (лише Enterprise)"
+                          style={{ width: "100%", boxSizing: "border-box", padding: "8px 10px", border: `1px solid ${LINE}`, borderRadius: 8, fontSize: 12.5, fontFamily: "'Inter', sans-serif" }}
+                        />
+                        {webhookError && <div style={{ color: "#C0392B", fontSize: 11.5, marginTop: 6 }}>{webhookError}</div>}
+                      </div>
+                      <button
+                        onClick={() => saveWebhook(a.id)}
+                        disabled={webhookSaving}
+                        style={{ background: GREEN, color: "white", border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 500, cursor: webhookSaving ? "default" : "pointer" }}
+                      >
+                        {webhookSaving ? "..." : "Зберегти"}
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

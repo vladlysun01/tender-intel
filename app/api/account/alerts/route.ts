@@ -16,6 +16,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { getUserPlan } from "@/lib/getUserPlan";
 
 const supabaseAdmin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest) {
     email
       ? supabaseAdmin
           .from("email_subscriptions")
-          .select("id, category, region, min_value, frequency, is_active, created_at")
+          .select("id, category, region, min_value, frequency, is_active, created_at, webhook_url")
           .eq("email", email)
       : Promise.resolve({ data: [] }),
     email
@@ -87,6 +88,43 @@ export async function DELETE(req: NextRequest) {
       : supabaseAdmin.from(t).delete().eq("id", id).eq("email", user.email ?? "__no_email__");
 
   const { error } = await query;
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ success: true });
+}
+
+// ROADMAP-18 (2026-09-30) — webhook-доставка алертів, Enterprise-only.
+// Лише для email_subscriptions (tender-алерти) — саме ті вже шлються
+// через scripts/check-alerts.ts, той самий пайплайн, ще один канал.
+export async function PATCH(req: NextRequest) {
+  const user = await requireUser(req);
+  if (!user) return NextResponse.json({ error: "Потрібно увійти в акаунт" }, { status: 401 });
+
+  const { id, webhook_url } = await req.json().catch(() => ({}));
+  if (!id) return NextResponse.json({ error: "Некоректний запит" }, { status: 400 });
+
+  // Порожній рядок/null — це "вимкнути вебхук", дозволено на будь-якому
+  // тарифі (не хочемо блокувати ВИМИКАННЯ вже налаштованого вебхука,
+  // якщо хтось тим часом downgrade'ivsya).
+  if (webhook_url) {
+    const plan = await getUserPlan(supabaseAdmin, user.id);
+    if (plan !== "enterprise") {
+      return NextResponse.json({ error: "Webhook-сповіщення доступні лише на тарифі Enterprise" }, { status: 403 });
+    }
+    try {
+      const u = new URL(webhook_url);
+      if (u.protocol !== "https:") throw new Error("not https");
+    } catch {
+      return NextResponse.json({ error: "Webhook-адреса має бути коректним https:// URL" }, { status: 400 });
+    }
+  }
+
+  // Той самий патерн звірення власності, що в DELETE вище — email, не id.
+  const { error } = await supabaseAdmin
+    .from("email_subscriptions")
+    .update({ webhook_url: webhook_url || null, user_id: user.id })
+    .eq("id", id)
+    .eq("email", user.email ?? "__no_email__");
+
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ success: true });
 }
