@@ -4,6 +4,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+
+// maplibre-gl@6.x (2026-09-30, оновлено через критичну XSS-вразливість) —
+// воркер шукає свій сусідній модуль через import.meta.url, який не
+// резолвиться через Next.js-бандлер ("Worker failed to load", знайдено
+// живим тестом карти — кластери лотів взагалі не малювались, хоча build
+// і tsc проходили чисто). Файли лежать у public/maplibre/ (копіюються
+// автоматично через postinstall, scripts/copy-maplibre-worker.js).
+if (typeof window !== "undefined") {
+  maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
+}
 import { supabase } from "@/lib/supabaseClient";
 import { track } from "@/lib/track";
 
