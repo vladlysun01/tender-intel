@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import ReferralSection from "./ReferralSection";
 import TeamSection from "./TeamSection";
+import CalendarSection from "./CalendarSection";
 import { supabase } from "@/lib/supabaseClient";
 
 const GREEN = "#1F7A4D";
@@ -392,8 +393,12 @@ export default function AccountPage() {
         <TeamSection />
       </div>
 
-      <div style={cardStyle}>
+      <div style={{ ...cardStyle, marginBottom: 20 }}>
         <ReferralSection />
+      </div>
+
+      <div style={cardStyle}>
+        <CalendarSection />
       </div>
     </div>
   );
