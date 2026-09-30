@@ -32,6 +32,7 @@ import { createClient } from "@supabase/supabase-js";
 import ws from "ws";
 import { tgSendMessage, escapeTgHtml } from "../lib/telegramBot";
 import { getUserPlan } from "../lib/getUserPlan";
+import { checkUrlNotInternal } from "../lib/ssrfGuard";
 
 const supabase = createClient(
   process.env.SUPABASE_URL!,
@@ -123,6 +124,16 @@ function buildTelegramText(title: string, tenders: any[]) {
 // (повний масив tenders) — одна форма payload'у покриває обидва
 // сценарії без визначення типу URL.
 async function sendWebhook(url: string, title: string, tenders: any[]) {
+  // SSRF-захист — та сама перевірка, що при збереженні в PATCH-роуті
+  // (app/api/account/alerts/route.ts), ПОВТОРЕНА тут: DNS для того
+  // самого hostname могли змінити вже ПІСЛЯ збереження URL (DNS
+  // rebinding) — перевірка лише при save недостатня для запиту, який
+  // сервер реально виконає місяцями пізніше й регулярно.
+  const check = await checkUrlNotInternal(url);
+  if (!check.safe) {
+    throw new Error(`Webhook заблоковано (SSRF-захист): ${check.reason}`);
+  }
+
   const payload = {
     event: "new_tenders_matched",
     text: `${title} — ${tenders.length} шт. на TenderIntel`,

@@ -17,6 +17,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getUserPlan } from "@/lib/getUserPlan";
+import { checkUrlNotInternal } from "@/lib/ssrfGuard";
 
 const supabaseAdmin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
@@ -110,11 +111,14 @@ export async function PATCH(req: NextRequest) {
     if (plan !== "enterprise") {
       return NextResponse.json({ error: "Webhook-сповіщення доступні лише на тарифі Enterprise" }, { status: 403 });
     }
-    try {
-      const u = new URL(webhook_url);
-      if (u.protocol !== "https:") throw new Error("not https");
-    } catch {
-      return NextResponse.json({ error: "Webhook-адреса має бути коректним https:// URL" }, { status: 400 });
+    // SSRF-захист (2026-09-30, знайдено власним пентестом): резолвить
+    // hostname і забороняє приватні/внутрішні адреси, не лише перевіряє
+    // протокол. Та сама перевірка ПОВТОРЮЄТЬСЯ в scripts/check-alerts.ts
+    // безпосередньо перед запитом — DNS могли змінити вже ПІСЛЯ
+    // збереження тут, одної перевірки при save недостатньо.
+    const check = await checkUrlNotInternal(webhook_url);
+    if (check.safe === false) {
+      return NextResponse.json({ error: check.reason }, { status: 400 });
     }
   }
 
