@@ -395,6 +395,33 @@ export default function TenderDetailPanel({
             : "Замовник регулярно змінює переможців — конкуренція відкрита."}
         </div>
       )}
+      {/* "Надійність замовника" v1 (2026-09-30) — % власних тендерів
+          замовника, скасованих уже після подання заявок (не оплата
+          договору — цих даних немає в публічному Prozorro API, перевірено
+          напряму). Той самий reliability_flag, що на /buyer/[id], тут же,
+          де людина реально вирішує "чи братись за цей тендер". */}
+      {analytics?.reliability_flag && analytics.reliability_flag !== "reliable" && (
+        <div
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 8,
+            marginTop: 10,
+            background: analytics.reliability_flag === "risky" ? "#FBEEEE" : "#FBF6E8",
+            color: analytics.reliability_flag === "risky" ? "#B33" : "#8A6D1F",
+            fontSize: 12.5,
+            fontWeight: 500,
+            padding: "6px 14px",
+            borderRadius: 100,
+          }}
+        >
+          <span>{analytics.reliability_flag === "risky" ? "🔴" : "🟡"}</span>
+          <span>
+            {analytics.reliability_flag === "risky" ? "Часто скасовує тендери" : "Підвищений ризик скасувань"}
+            {analytics.cancel_pct != null && ` — ${analytics.cancel_pct}%`}
+          </span>
+        </div>
+      )}
 
       {winner && (
         <div style={{ marginTop: 24, paddingTop: 24, borderTop: `1px solid ${LINE}` }}>

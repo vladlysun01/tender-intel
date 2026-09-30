@@ -108,6 +108,19 @@ export default async function BuyerPage({ params }: { params: Promise<{ id: stri
 
   const openness = analytics && analytics.total_tenders > 1 ? analytics.unique_winners / analytics.total_tenders : null;
 
+  // "Надійність замовника" v1 (2026-09-30) — % власних тендерів
+  // замовника, що скінчились "cancelled" (не оплата чи виконання
+  // договору — цих даних немає в публічному Prozorro API, перевірено
+  // напряму, тому міряємо саме це: як часто замовник оголошує тендер і
+  // скасовує його вже після подання заявок). reliability_flag = null,
+  // якщо тендерів замовника < 10 — недостатньо даних, не показуємо.
+  const RELIABILITY_INFO: Record<string, { emoji: string; label: string; color: string; bg: string }> = {
+    reliable: { emoji: "🟢", label: "Надійний", color: "#1F7A4D", bg: "#EFF9F3" },
+    elevated: { emoji: "🟡", label: "Підвищений ризик скасувань", color: "#8A6D1F", bg: "#FBF6E8" },
+    risky: { emoji: "🔴", label: "Часто скасовує тендери", color: "#B33", bg: "#FBEEEE" },
+  };
+  const reliability = analytics?.reliability_flag ? RELIABILITY_INFO[analytics.reliability_flag] : null;
+
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
@@ -160,11 +173,34 @@ export default async function BuyerPage({ params }: { params: Promise<{ id: stri
             </div>
 
             {openness != null && (
-              <p style={{ color: MUTED, fontSize: 13.5, marginBottom: 32, marginTop: -16 }}>
+              <p style={{ color: MUTED, fontSize: 13.5, marginBottom: reliability ? 12 : 32, marginTop: -16 }}>
                 {openness < 0.5
                   ? '⚠️ Схоже на "закритого" замовника — невелика кількість різних переможців відносно кількості тендерів.'
                   : "Замовник регулярно змінює переможців — конкуренція відкрита."}
               </p>
+            )}
+
+            {reliability && (
+              <div
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  background: reliability.bg,
+                  color: reliability.color,
+                  fontSize: 13.5,
+                  fontWeight: 500,
+                  padding: "8px 16px",
+                  borderRadius: 100,
+                  marginBottom: 32,
+                }}
+              >
+                <span>{reliability.emoji}</span>
+                <span>
+                  Надійність замовника: {reliability.label}
+                  {analytics.cancel_pct != null && ` — скасовано ${analytics.cancel_pct}% тендерів`}
+                </span>
+              </div>
             )}
 
             <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
