@@ -82,8 +82,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     const dt = new Date(row.deadline);
     const uid = `tender-${row.tender_id}@tender-intel.com`;
     const summary = escapeIcsText(`Дедлайн подачі: ${row.title}`);
-    const descriptionParts = [row.buyer_name ? `Замовник: ${row.buyer_name}` : null, `${SITE_URL}/tenders/${row.tender_id}`].filter(Boolean);
-    const description = escapeIcsText(descriptionParts.join("\\n"));
+    // Кожну частину екрануємо ОКРЕМО, а тоді склеюємо буквальним "\n" —
+    // якщо екранувати ПІСЛЯ join("\\n"), escapeIcsText() ще раз екранує
+    // вже вставлений бекслеш ("\n" → "\\n" — подвійне екранування, реальний
+    // баг, знайдений на живому деплої: календарний клієнт показав би
+    // буквальний текст "\n" замість переносу рядка).
+    const descriptionParts = [row.buyer_name ? `Замовник: ${row.buyer_name}` : null, `${SITE_URL}/tenders/${row.tender_id}`].filter(
+      (p): p is string => !!p
+    );
+    const description = descriptionParts.map(escapeIcsText).join("\\n");
 
     lines.push(
       "BEGIN:VEVENT",
