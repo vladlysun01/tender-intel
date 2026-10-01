@@ -766,14 +766,14 @@ export default function LandingPage() {
                       placeholder="Компанія"
                       value={apiCompany}
                       onChange={(e) => setApiCompany(e.target.value)}
-                      style={{ padding: "12px 14px", borderRadius: 10, border: `1px solid ${LINE}`, fontSize: 14 }}
+                      style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px", borderRadius: 10, border: `1px solid ${LINE}`, fontSize: 14 }}
                     />
                     <input
                       required
                       placeholder="Контактна особа"
                       value={apiContact}
                       onChange={(e) => setApiContact(e.target.value)}
-                      style={{ padding: "12px 14px", borderRadius: 10, border: `1px solid ${LINE}`, fontSize: 14 }}
+                      style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px", borderRadius: 10, border: `1px solid ${LINE}`, fontSize: 14 }}
                     />
                   </div>
                   <input
