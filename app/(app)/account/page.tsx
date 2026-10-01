@@ -228,7 +228,12 @@ export default function AccountPage() {
   const isActive = subscription?.status === "active";
   const isCancelledGrace =
     subscription?.status === "cancelled" && subscription?.current_period_end && new Date(subscription.current_period_end) > new Date();
-  const hasPaidAccess = isActive || isCancelledGrace;
+  // 7-денний безкоштовний Pro-трайл при реєстрації (2026-10-01) — окремий
+  // статус від реальної оплати, щоб нижче НЕ показувати кнопку "Скасувати
+  // підписку" (нема чого скасовувати через платіжного провайдера).
+  const isTrialing =
+    subscription?.status === "trialing" && subscription?.current_period_end && new Date(subscription.current_period_end) > new Date();
+  const hasPaidAccess = isActive || isCancelledGrace || isTrialing;
 
   return (
     <div className="page-pad" style={{ maxWidth: 1000, margin: "0 auto", padding: "60px 24px" }}>
@@ -285,11 +290,11 @@ export default function AccountPage() {
           <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>Тариф</div>
           <div style={{ fontWeight: 500, fontSize: 22, marginBottom: 6 }}>{TIER_LABELS[subscription?.plan] ?? "Basic"}</div>
           <div style={{ fontSize: 13, color: MUTED, marginBottom: 4 }}>
-            {isActive ? "Активна підписка" : isCancelledGrace ? "Скасовано — не поновиться" : "Безкоштовний тариф"}
+            {isActive ? "Активна підписка" : isCancelledGrace ? "Скасовано — не поновиться" : isTrialing ? "Пробний період" : "Безкоштовний тариф"}
           </div>
           {hasPaidAccess && subscription?.current_period_end && (
             <div style={{ fontSize: 13, color: MUTED }}>
-              {isCancelledGrace ? "Доступ діє до " : "Наступне списання "}
+              {isCancelledGrace ? "Доступ діє до " : isTrialing ? "Трайл діє до " : "Наступне списання "}
               {new Date(subscription.current_period_end).toLocaleDateString("uk-UA")}
             </div>
           )}
@@ -309,6 +314,19 @@ export default function AccountPage() {
               ) : (
                 <div style={{ fontSize: 12.5, color: MUTED }}>Ключ видається автоматично протягом хвилини після оплати — онови сторінку.</div>
               )}
+            </div>
+          )}
+
+          {isTrialing && (
+            <div style={{ marginTop: 16, paddingTop: 16, borderTop: `1px solid ${LINE}` }}>
+              <button
+                onClick={() => startCheckout("pro")}
+                disabled={checkoutLoading !== null}
+                style={{ background: GREEN, color: "white", border: "none", borderRadius: 8, padding: "10px 20px", fontSize: 13, fontWeight: 500, cursor: checkoutLoading ? "default" : "pointer", opacity: checkoutLoading ? 0.6 : 1 }}
+              >
+                {checkoutLoading === "pro" ? "Зачекай..." : "Оформити Pro зараз, не чекати кінця трайлу"}
+              </button>
+              {checkoutError && <div style={{ color: "#991B1B", fontSize: 13, marginTop: 8 }}>{checkoutError}</div>}
             </div>
           )}
 

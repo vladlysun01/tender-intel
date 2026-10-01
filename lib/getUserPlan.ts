@@ -22,8 +22,12 @@ export async function getUserPlan(supabaseAdmin: SupabaseClient<any, any, any>, 
     .limit(1)
     .maybeSingle();
 
+  // 'trialing' — 7-денний безкоштовний Pro-трайл при реєстрації
+  // (20261001000000_pro_trial_on_signup.sql), той самий принцип "активний,
+  // доки не минув current_period_end", що й 'cancelled' у стані грейс-періоду.
   const isPaid =
     sub?.status === "active" ||
+    (sub?.status === "trialing" && !!sub.current_period_end && new Date(sub.current_period_end) > new Date()) ||
     (sub?.status === "cancelled" && !!sub.current_period_end && new Date(sub.current_period_end) > new Date());
 
   if (!isPaid) return "free";

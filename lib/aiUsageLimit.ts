@@ -154,8 +154,13 @@ export async function checkAndRecordAiUsage(
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
+      // 'trialing' — 7-денний безкоштовний Pro-трайл при реєстрації
+      // (20261001000000_pro_trial_on_signup.sql), той самий патерн
+      // "активний, доки не минув current_period_end", що й грейс-період
+      // 'cancelled' нижче.
       const isPaid =
         sub?.status === "active" ||
+        (sub?.status === "trialing" && !!sub.current_period_end && new Date(sub.current_period_end) > new Date()) ||
         (sub?.status === "cancelled" && !!sub.current_period_end && new Date(sub.current_period_end) > new Date());
       if (isPaid) {
         tier = sub?.plan === "enterprise" ? "enterprise" : "pro";
