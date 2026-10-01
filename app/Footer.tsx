@@ -16,6 +16,16 @@ const PRODUCT_LINKS = [
   { href: "/calculator", label: "Калькулятор прибутку" },
 ];
 
+// Персона-лендінги (2026-10-01) — реальні внутрішні посилання, не лише
+// запис у sitemap.xml (той самий урок з попереднього SEO-аудиту: Google
+// довіряє сторінці більше, коли на неї ведуть реальні посилання на сайті).
+const FOR_LINKS = [
+  { href: "/for/construction", label: "Будівельним компаніям" },
+  { href: "/for/it", label: "ІТ-компаніям" },
+  { href: "/for/suppliers", label: "Постачальникам товарів" },
+  { href: "/for/agencies", label: "Тендерним агенціям" },
+];
+
 const LEGAL_LINKS = [
   { href: "/contacts", label: "Контакти" },
   { href: "/privacy", label: "Політика конфіденційності" },
@@ -70,6 +80,19 @@ export default function Footer() {
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {PRODUCT_LINKS.map((l) => (
+              <a key={l.href} href={l.href} className="footer-link" style={{ color: "white", fontSize: 13.5, textDecoration: "none" }}>
+                {l.label}
+              </a>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: MUTED_LIGHT, marginBottom: 14 }}>
+            Для кого
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {FOR_LINKS.map((l) => (
               <a key={l.href} href={l.href} className="footer-link" style={{ color: "white", fontSize: 13.5, textDecoration: "none" }}>
                 {l.label}
               </a>

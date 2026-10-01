@@ -52,6 +52,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticPages: MetadataRoute.Sitemap = [
     { url: `${base}/`, lastModified: now, changeFrequency: "daily", priority: 1 },
     { url: `${base}/pricing`, lastModified: now, changeFrequency: "monthly", priority: 0.9 },
+    // Персона-лендінги (2026-10-01, конкурентний аналіз — та сама сегментація,
+    // що в /audience Влучно) — окремі сторінки під кожен сегмент клієнтів.
+    { url: `${base}/for/construction`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${base}/for/it`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${base}/for/suppliers`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${base}/for/agencies`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
     { url: `${base}/category`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
     { url: `${base}/news`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
     { url: `${base}/login`, lastModified: now, changeFrequency: "monthly", priority: 0.5 },
