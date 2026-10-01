@@ -162,6 +162,16 @@ export default function DigestSection({ currentUserId }: { currentUserId: string
 
   return (
     <div>
+      {/* ⭐/👥/🗑 кнопки — 30x30 (запит користувача, 2026-10-01: "маленькі
+          кнопки трішки промазують" на мобільному). Apple HIG рекомендує
+          мінімум 44x44pt для дотику — на десктопі мишею 30px не проблема
+          (сам користувач: "на декстопі залиш як було"), тож збільшуємо
+          лише на мобільному медіа-запитом, не чіпаючи вигляд на десктопі. */}
+      <style>{`
+        @media (max-width: 640px) {
+          .digest-action-btn { width: 40px !important; height: 40px !important; font-size: 16px !important; }
+        }
+      `}</style>
       <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
         📋 Тижневий дайджест
       </div>
@@ -214,8 +224,9 @@ export default function DigestSection({ currentUserId }: { currentUserId: string
                               <span style={{ color: MUTED, fontStyle: "italic" }}>Дані не знайдено (можливо, видалено)</span>
                             )}
                           </div>
-                          <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0 }}>
+                          <div style={{ display: "flex", gap: 8, alignItems: "center", flexShrink: 0 }}>
                             <button
+                              className="digest-action-btn"
                               onClick={() => updateItem(item.id, { is_marked: !item.is_marked })}
                               title={item.is_marked ? "Прибрати позначку" : "Позначити важливим"}
                               style={{
@@ -232,6 +243,7 @@ export default function DigestSection({ currentUserId }: { currentUserId: string
                             </button>
                             {isOwner && team && (
                               <button
+                                className="digest-action-btn"
                                 onClick={() => updateItem(item.id, { team_id: item.team_id ? null : team.id })}
                                 title={item.team_id ? "Прибрати зі спільного доступу" : `Поділитись з командою "${team.name}"`}
                                 style={{
@@ -249,6 +261,7 @@ export default function DigestSection({ currentUserId }: { currentUserId: string
                               </button>
                             )}
                             <button
+                              className="digest-action-btn"
                               onClick={() => removeItem(item.id)}
                               title="Прибрати з дайджесту"
                               style={{

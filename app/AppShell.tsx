@@ -173,6 +173,17 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
              інакше лого виштовхне за межі коротшої шапки або накладеться
              на гамбургер. */
           .shell-logo-anchor { top: 8px !important; left: 58px !important; }
+          /* minHeight:84 на .shell-header (inline, нижче) калібрований під
+             ДЕСКТОПНИЙ відступ лого (top:20) — на мобільному лого й так
+             підняте вище (top:8 вище), тож 84px стає зайвим порожнім
+             простором (запит користувача, 2026-10-01: "навбар став дуже
+             високим"). 76px — виміряно живим Playwright-тестом: якраз
+             вистачає під logoBottom ~70px на 390px-вʼюпорті, без зайвого
+             повітря. Зелену лінію на мобільному просто прибираємо (той
+             самий запит) — вона оформлена під ширший рядок вкладок/лого,
+             на вузькому екрані лише займає місце. */
+          .shell-header { min-height: 76px !important; }
+          .site-nav-line { display: none !important; }
         }
         @media (min-width: 641px) { .shell-dropdown-utility { display: none !important; } }
       `}</style>
