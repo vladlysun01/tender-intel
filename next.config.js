@@ -14,6 +14,21 @@ const nextConfig = {
   // до origin — звідси нулі в /admin, хоча дані на місці). 308 — постійний
   // редірект, зберігає шлях і метод, консолідує SEO на єдиний канонічний
   // домен.
+  // Apple Pay верифікація домену (2026-10-01) — файл у public/.well-known/
+  // не має розширення, тому Vercel/Next за замовчуванням віддає його як
+  // application/octet-stream. Офіційна вимога Apple до цього файлу —
+  // text/plain; LiqPay видав помилку на кроці верифікації, ймовірна
+  // причина саме це (інших відмінностей від очікуваного вмісту/шляху
+  // немає — перевірено напряму curl, вміст і шлях коректні).
+  async headers() {
+    return [
+      {
+        source: "/.well-known/apple-developer-merchantid-domain-association",
+        headers: [{ key: "Content-Type", value: "text/plain" }],
+      },
+    ];
+  },
+
   async redirects() {
     return [
       {
