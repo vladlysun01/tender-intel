@@ -335,12 +335,31 @@ export default function PipelineSection() {
           <Link href="/dashboard" style={{ color: GREEN }}>списку тендерів</Link> — він з'явиться тут.
         </div>
       ) : (
-        <div style={{ display: "flex", gap: 14, overflowX: "auto", paddingBottom: 12 }}>
+        <>
+          {/* Мобільний хінт + вужчі колонки з "пеком" наступної (2026-10-01,
+              запит користувача: з телефону не видно, що це дошка з кількома
+              стадіями, яку можна гортати вбік — фіксована ширина 320px майже
+              повністю займала весь екран, не лишаючи натяку на продовження). */}
+          <style>{`
+            .pipeline-mobile-hint { display: none; }
+            .pipeline-column { flex: 0 0 320px; }
+            @media (max-width: 640px) {
+              .pipeline-mobile-hint { display: flex; }
+              .pipeline-board { scroll-snap-type: x mandatory; }
+              .pipeline-column { flex: 0 0 82vw; scroll-snap-align: start; }
+            }
+          `}</style>
+          <div className="pipeline-mobile-hint" style={{ alignItems: "center", gap: 6, color: MUTED, fontSize: 12.5, marginBottom: 10 }}>
+            <span>👉</span>
+            <span>Гортай вбік — тут кілька етапів: {COLUMNS.map((c) => c.label).join(" → ")}</span>
+          </div>
+        <div className="pipeline-board" style={{ display: "flex", gap: 14, overflowX: "auto", paddingBottom: 12 }}>
           {COLUMNS.map((col) => {
             const colItems = items.filter((i) => i.status === col.key);
             return (
               <div
                 key={col.key}
+                className="pipeline-column"
                 onDragOver={(e) => {
                   e.preventDefault();
                   setDragOverColumn(col.key);
@@ -354,7 +373,6 @@ export default function PipelineSection() {
                   if (item) moveToStatus(item, col.key);
                 }}
                 style={{
-                  flex: "0 0 320px",
                   background: dragOverColumn === col.key ? "#E8F3EC" : GRAY_BG,
                   borderRadius: 14,
                   padding: "14px 12px",
@@ -599,6 +617,7 @@ export default function PipelineSection() {
             );
           })}
         </div>
+        </>
       )}
 
       {expandedItem?.tenders && (
