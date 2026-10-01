@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import ReferralSection from "./ReferralSection";
 import TeamSection from "./TeamSection";
 import CalendarSection from "./CalendarSection";
@@ -46,6 +46,7 @@ const cardStyle: React.CSSProperties = {
 };
 
 export default function AccountPage() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState("");
@@ -145,47 +146,12 @@ export default function AccountPage() {
     setSavingProfile(false);
   }
 
-  async function startCheckout(plan: "pro" | "enterprise") {
-    setCheckoutError(null);
-    setCheckoutLoading(plan);
-    try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session) {
-        setCheckoutError("Спочатку увійди в акаунт.");
-        return;
-      }
-      const res = await fetch("/api/checkout/create", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ plan }),
-      });
-      const body = await res.json();
-      if (res.status !== 200) {
-        setCheckoutError(body.error ?? "Не вдалось почати оплату.");
-        return;
-      }
-      const form = document.createElement("form");
-      form.method = "POST";
-      form.action = body.action;
-      for (const [key, value] of Object.entries(body.fields)) {
-        const values = Array.isArray(value) ? value : [value];
-        for (const v of values) {
-          const input = document.createElement("input");
-          input.type = "hidden";
-          input.name = key;
-          input.value = String(v);
-          form.appendChild(input);
-        }
-      }
-      document.body.appendChild(form);
-      form.submit();
-    } catch (err) {
-      setCheckoutError("Не вдалось звʼязатись із сервером оплати.");
-    } finally {
-      setCheckoutLoading(null);
-    }
+  // 2026-10-01 (явний запит користувача: "вей фор пей... так не працює,
+  // будем використовувати лише лік пей") — замість form-POST на
+  // WayForPay ведемо на /checkout/[plan] (вбудований LiqPay-віджет, уже
+  // перевірений реальним платежем).
+  function startCheckout(plan: "pro" | "enterprise") {
+    router.push(`/checkout/${plan}`);
   }
 
   async function cancelSubscription() {

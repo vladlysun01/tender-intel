@@ -163,6 +163,25 @@ export default function PricingPage() {
                 <li><Check />Спільний Bid Pipeline для всієї команди</li>
                 <li><Check />Персональна підтримка й онбординг</li>
               </ul>
+              {/* 2026-10-01 (запит користувача: "в тарифі інтерпрайс добав
+                  також платіжку... а оплатити людина не може") — раніше тут
+                  була лише форма заявки, без способу реально заплатити
+                  самостійно. Додано пряму кнопку на /checkout/enterprise
+                  (той самий LiqPay-віджет, що й Pro) ПОРЯД із формою — не
+                  замість неї, обидва шляхи лишаються. */}
+              <Link
+                href="/checkout/enterprise"
+                className="btn-pop"
+                style={{
+                  display: "block", textAlign: "center", padding: "13px", borderRadius: 100,
+                  background: GREEN, color: WHITE, fontWeight: 700, fontSize: 14, textDecoration: "none", marginBottom: 14,
+                }}
+              >
+                Сплатити Enterprise зараз
+              </Link>
+              <div style={{ textAlign: "center", color: "#9FC7AE", fontSize: 12.5, margin: "0 0 16px" }}>
+                або залиш заявку — обговоримо команду разом
+              </div>
               <EnterpriseLeadForm />
             </div>
           </div>
