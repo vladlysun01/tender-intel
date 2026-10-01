@@ -182,7 +182,12 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
              повітря. Зелену лінію на мобільному просто прибираємо (той
              самий запит) — вона оформлена під ширший рядок вкладок/лого,
              на вузькому екрані лише займає місце. */
-          .shell-header { min-height: 76px !important; }
+          /* box-sizing:border-box тут обовʼязковий — без нього min-height
+             рахується лише для content-box, і padding (10+10) додається
+             ПОВЕРХ, даючи 96px замість задуманих ~74 (знайдено живим
+             виміром: computedMinHeight справді був 76px, але реальна
+             висота рамки — 96px). */
+          .shell-header { min-height: 74px !important; box-sizing: border-box !important; }
           .site-nav-line { display: none !important; }
         }
         @media (min-width: 641px) { .shell-dropdown-utility { display: none !important; } }
