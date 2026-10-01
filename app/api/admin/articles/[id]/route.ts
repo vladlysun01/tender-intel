@@ -82,3 +82,32 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   return NextResponse.json({ ok: true });
 }
+
+/**
+ * Видалення статті (2026-10-02, запит користувача: "добав кнопку щоб
+ * видаляти статті бо зараз опублікував майже таку саму як в нас була
+ * тиждень тому") — справжнє DELETE, не позначка статусу: weekly_digest
+ * і buyer_spotlight не мають isNearDuplicateOfLast-захисту навколо себе
+ * (weekly_digest — бо дані мали б лишатись свіжими; зараз тимчасово ні,
+ * бо синк вимкнений), тож інколи треба прибрати вже опубліковану
+ * майже-дублюючу статтю вручну. Справжнє видалення рядка, а не
+ * status='rejected' — щоб наступний isNearDuplicateOfLast-запит для
+ * risk_investigation/bankrupt_winners коректно порівнював з
+ * ПОПЕРЕДНЬОЮ (не видаленою) статтею, а не з щойно прибраним дублем.
+ */
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAdmin(req);
+  if (auth.ok === false) return auth.response;
+  const { id } = await params;
+
+  const { data, error } = await adminSupabaseAdmin.from("articles").delete().eq("id", id).select("slug").maybeSingle();
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  if (data?.slug) {
+    revalidatePath("/news");
+    revalidatePath(`/news/${data.slug}`);
+    revalidatePath("/sitemap.xml");
+  }
+
+  return NextResponse.json({ ok: true });
+}

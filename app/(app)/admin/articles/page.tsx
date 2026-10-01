@@ -30,6 +30,7 @@ const GENERATOR_LABELS: Record<string, string> = {
   weekly_digest: "Тижневий огляд",
   risk_investigation: "Ризик-розслідування",
   bankrupt_winners: "Банкрути-переможці",
+  buyer_spotlight: "Замовник під лупою",
 };
 
 type Article = {
@@ -55,6 +56,7 @@ export default function AdminArticlesPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [filter, setFilter] = useState<"draft" | "all">("draft");
+  const [deleteConfirming, setDeleteConfirming] = useState<string | null>(null);
 
   useEffect(() => {
     load();
@@ -97,6 +99,18 @@ export default function AdminArticlesPage() {
     });
     if (res.ok) await load();
     setBusy(null);
+  }
+
+  async function remove(id: string) {
+    if (!token) return;
+    setBusy(id);
+    const res = await fetch(`/api/admin/articles/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) await load();
+    setBusy(null);
+    setDeleteConfirming(null);
   }
 
   if (loading) return <div style={{ maxWidth: 900, margin: "0 auto", padding: "60px 32px", color: MUTED }}>Завантаження...</div>;
@@ -180,41 +194,74 @@ export default function AdminArticlesPage() {
                     {a.excerpt && <div style={{ color: MUTED, fontStyle: "italic", marginBottom: 12 }}>{a.excerpt}</div>}
                     <ArticleBody content={a.content} />
                   </div>
-                  {a.status === "draft" && (
-                    <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+                  <div style={{ display: "flex", gap: 10, marginTop: 14, alignItems: "center" }}>
+                    {a.status === "draft" && (
+                      <>
+                        <button
+                          onClick={() => act(a.id, "approve")}
+                          disabled={busy === a.id}
+                          style={{
+                            background: GREEN,
+                            color: "white",
+                            border: "none",
+                            padding: "9px 20px",
+                            borderRadius: 8,
+                            fontSize: 13.5,
+                            fontWeight: 500,
+                            cursor: busy === a.id ? "default" : "pointer",
+                          }}
+                        >
+                          {busy === a.id ? "..." : "✓ Опублікувати"}
+                        </button>
+                        <button
+                          onClick={() => act(a.id, "reject")}
+                          disabled={busy === a.id}
+                          style={{
+                            background: "white",
+                            color: RED,
+                            border: `1px solid ${RED}`,
+                            padding: "9px 20px",
+                            borderRadius: 8,
+                            fontSize: 13.5,
+                            cursor: busy === a.id ? "default" : "pointer",
+                          }}
+                        >
+                          Відхилити
+                        </button>
+                      </>
+                    )}
+                    {/* Видалення — для будь-якого статусу, не лише чернетки
+                        (2026-10-02, запит користувача: вже ОПУБЛІКОВАНУ
+                        майже-дублюючу статтю теж треба було прибрати, а
+                        кнопки для цього не було взагалі). Справжній DELETE
+                        рядка (не status), щоб наступна перевірка на дублі
+                        порівнювала з попередньою, не вже прибраною, статтею. */}
+                    {deleteConfirming === a.id ? (
+                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        <span style={{ fontSize: 12.5, color: MUTED }}>Видалити назавжди?</span>
+                        <button
+                          onClick={() => remove(a.id)}
+                          disabled={busy === a.id}
+                          style={{ background: RED, color: "white", border: "none", padding: "7px 14px", borderRadius: 8, fontSize: 12.5, fontWeight: 500, cursor: "pointer" }}
+                        >
+                          {busy === a.id ? "..." : "Так, видалити"}
+                        </button>
+                        <button
+                          onClick={() => setDeleteConfirming(null)}
+                          style={{ background: "white", color: "#1C1B1A", border: `1px solid ${LINE}`, padding: "7px 14px", borderRadius: 8, fontSize: 12.5, cursor: "pointer" }}
+                        >
+                          Передумав
+                        </button>
+                      </div>
+                    ) : (
                       <button
-                        onClick={() => act(a.id, "approve")}
-                        disabled={busy === a.id}
-                        style={{
-                          background: GREEN,
-                          color: "white",
-                          border: "none",
-                          padding: "9px 20px",
-                          borderRadius: 8,
-                          fontSize: 13.5,
-                          fontWeight: 500,
-                          cursor: busy === a.id ? "default" : "pointer",
-                        }}
+                        onClick={() => setDeleteConfirming(a.id)}
+                        style={{ background: "none", color: MUTED, border: "none", padding: "9px 4px", fontSize: 13, cursor: "pointer" }}
                       >
-                        {busy === a.id ? "..." : "✓ Опублікувати"}
+                        🗑 Видалити
                       </button>
-                      <button
-                        onClick={() => act(a.id, "reject")}
-                        disabled={busy === a.id}
-                        style={{
-                          background: "white",
-                          color: RED,
-                          border: `1px solid ${RED}`,
-                          padding: "9px 20px",
-                          borderRadius: 8,
-                          fontSize: 13.5,
-                          cursor: busy === a.id ? "default" : "pointer",
-                        }}
-                      >
-                        Відхилити
-                      </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               )}
             </div>
