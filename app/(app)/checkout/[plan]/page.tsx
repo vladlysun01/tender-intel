@@ -155,6 +155,16 @@ export default function CheckoutPlanPage() {
 
   return (
     <div style={{ maxWidth: 980, margin: "0 auto", padding: "48px 32px 80px" }}>
+      {/* checkout-grid: minmax(260px,380px) + 1fr не влазить на вузькому
+          екрані (260px+gap+віджет ширше за viewport) — знайдено
+          скріншотом користувача: сторінка зсунута вбік, сам LiqPay-віджет
+          стиснутий у вузьку колонку, текст "TenderIntel Pro" розбився по
+          літерах. На мобільному — одна колонка. */}
+      <style>{`
+        @media (max-width: 760px) {
+          .checkout-grid { grid-template-columns: 1fr !important; }
+        }
+      `}</style>
       <Script src="https://static.liqpay.ua/libjs/checkout.js" strategy="afterInteractive" onLoad={() => setScriptReady(true)} />
 
       <button
@@ -171,7 +181,7 @@ export default function CheckoutPlanPage() {
         Підключення тарифу {info.title}
       </h1>
 
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, 380px) 1fr", gap: 28 }}>
+      <div className="checkout-grid" style={{ display: "grid", gridTemplateColumns: "minmax(260px, 380px) 1fr", gap: 28 }}>
         {/* Картка тарифу — той самий вигляд, що на /pricing, для впізнаваності */}
         <div style={{ background: info.gradient, color: WHITE, borderRadius: 24, padding: "32px 28px", height: "fit-content" }}>
           <div style={{ fontFamily: "'Italiana', serif", fontWeight: 400, fontSize: 25, letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>
