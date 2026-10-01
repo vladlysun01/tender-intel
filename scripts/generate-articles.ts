@@ -9,7 +9,7 @@
  * в жодного конкурента: 2-3 статті/тиждень, кожна прив'язана до реальних
  * цифр із нашої бази, не вигадана.
  *
- * Три генератори (kind='news' — усі часо-залежні, "евергрін"-пояснювалки
+ * Чотири генератори (kind='news' — усі часо-залежні, "евергрін"-пояснювалки
  * (kind='article') поки не генеруємо):
  *  - weeklyDigest: тендерний тиждень у цифрах (завжди свіжі дані)
  *  - riskInvestigation: постачальники, що системно перемагають як єдиний
@@ -19,6 +19,9 @@
  *    те поле здебільшого ловить звичайну реорганізацію, не банкрутство;
  *    знайдено емпірично 2026-09-20 перед першим запуском), які досі
  *    виграють держтендери.
+ *  - buyerSpotlight (2026-10-02): ротація по замовниках з високим %
+ *    скасувань тендерів ПІСЛЯ подання заявок — працює на вже наявній
+ *    історії, не залежить від свіжого синку (той навмисно вимкнений).
  *
  * Кожна знайдена стаття зберігається зі status='draft' — на сайт НІЧОГО
  * не йде напряму (запит користувача: "щоб мені прийшло повідомлення і я
@@ -308,6 +311,57 @@ ${list}
   return generateOne("news", "bankrupt_winners", prompt, { companies: data });
 }
 
+// Четвертий генератор (2026-10-02, запит користувача: "додай інший
+// генератор статей також") — ротує по ЗАМОВНИКАХ з високим % скасувань
+// (get_buyer_spotlight_candidate, та сама метрика, що на /buyer/[id]),
+// а не по "топ-списку на цей тиждень" — тому НЕ залежить від
+// свіжих даних Prozorro-синку (він навмисно вимкнений з 25.09) і не
+// підпадає під isNearDuplicateOfLast-захист risk_investigation/
+// bankrupt_winners: кожен запуск виключає вже висвітлених замовників
+// (data_snapshot.buyer_id минулих статей цього генератора), тож просто
+// переходить до наступного кандидата.
+async function buyerSpotlight() {
+  const { data: covered } = await supabase.from("articles").select("data_snapshot").eq("generator", "buyer_spotlight");
+  const excludeIds = (covered ?? [])
+    .map((a: any) => a.data_snapshot?.buyer_id)
+    .filter((id: unknown): id is string => typeof id === "string");
+
+  const { data, error } = await supabase.rpc("get_buyer_spotlight_candidate", { p_exclude_ids: excludeIds });
+  if (error || !data || data.length === 0) {
+    console.log("[buyer_spotlight] немає нових кандидатів (усі вже висвітлені чи замало даних) — пропускаю");
+    return null;
+  }
+  const buyer = data[0];
+
+  // Пара конкретних скасованих тендерів — для живого прикладу в тексті,
+  // не лише сухий відсоток.
+  const { data: cancelledSample } = await supabase
+    .from("tenders")
+    .select("title, estimated_value, currency")
+    .eq("buyer_id", buyer.buyer_id)
+    .eq("status", "cancelled")
+    .order("date_published", { ascending: false })
+    .limit(3);
+
+  const examples = (cancelledSample ?? [])
+    .map((t: any) => `- "${t.title}"${t.estimated_value ? ` (${formatUahScale(t.estimated_value)})` : ""}`)
+    .join("\n");
+
+  const prompt = `Дані з нашої бази про замовника держзакупівель на Prozorro:
+Замовник: ${buyer.name} (${buyer.region ?? "регіон не вказано"})
+Всього тендерів в нашій базі: ${buyer.total_tenders}
+З них скасовано вже ПІСЛЯ публікації (тобто після того, як постачальники встигли підготувати й подати заявки): ${buyer.cancelled_tenders} (${buyer.cancel_pct}%)
+
+Приклади скасованих тендерів цього замовника:
+${examples || "(конкретні приклади недоступні)"}
+
+Для порівняння: середній показник скасувань по всіх замовниках системи — менше 1%, тож ${buyer.cancel_pct}% — помітний викид.
+
+Напиши статтю на основі ЛИШЕ цих даних — поясни, чому скасування тендеру ПІСЛЯ подання заявок є реальною проблемою для постачальників (витрачений час і ресурси на підготовку документів), і чому такий високий відсоток у цього конкретного замовника вартий уваги. Без звинувачень — це статистичний сигнал, причини можуть бути різні (бюджетні зміни, зміна потреби тощо), просто привід бути уважнішим, подаючись на тендери саме цього замовника.`;
+
+  return generateOne("news", "buyer_spotlight", prompt, { buyer_id: buyer.buyer_id, ...buyer });
+}
+
 async function notifyAdmin(generated: string[]) {
   if (generated.length === 0 || !RESEND_API_KEY || ADMIN_EMAILS.length === 0) return;
   try {
@@ -329,7 +383,7 @@ async function notifyAdmin(generated: string[]) {
 
 async function main() {
   console.log("Генерую чернетки статей...");
-  const results = await Promise.all([weeklyDigest(), riskInvestigation(), bankruptWinners()]);
+  const results = await Promise.all([weeklyDigest(), riskInvestigation(), bankruptWinners(), buyerSpotlight()]);
   const generated = results.filter((r): r is string => r !== null);
   await notifyAdmin(generated);
   console.log(`Готово. Згенеровано чернеток: ${generated.length}/3.`);
