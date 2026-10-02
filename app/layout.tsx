@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import Footer from "./Footer";
+import AffiliateCapture from "./AffiliateCapture";
 
 // www, НЕ apex (2026-09-27, знайдено через Search Console Page indexing:
 // 671 з 709 сторінок мали статус "Page with redirect"). Apex-домен
@@ -98,6 +99,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           flexDirection: "column",
         }}
       >
+        <AffiliateCapture />
         <div style={{ flex: 1 }}>{children}</div>
         <Footer />
       </body>

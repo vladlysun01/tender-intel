@@ -50,6 +50,19 @@ function attributeReferralIfAny(accessToken: string) {
   }).catch(() => {});
 }
 
+// Грошова партнерська програма (lib/affiliates.ts) — окрема cookie
+// (ti_aff, app/AffiliateCapture.tsx) від peer-реферальної (ti_ref) вище.
+function attributeAffiliateIfAny(accessToken: string) {
+  const match = document.cookie.match(/(?:^|; )ti_aff=([^;]+)/);
+  if (!match) return;
+  const affCode = decodeURIComponent(match[1]);
+  fetch("/api/affiliates/attribute", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ affCode }),
+  }).catch(() => {});
+}
+
 // useSearchParams() вимагає Suspense-межу (інакше next build падає з
 // "should be wrapped in a suspense boundary") — сама форма винесена в
 // LoginForm, а default-експорт лише огортає її.
@@ -88,7 +101,10 @@ function LoginForm() {
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_IN") {
         track("login_success", { method: session?.user?.app_metadata?.provider ?? "unknown" });
-        if (session?.access_token) attributeReferralIfAny(session.access_token);
+        if (session?.access_token) {
+          attributeReferralIfAny(session.access_token);
+          attributeAffiliateIfAny(session.access_token);
+        }
         router.replace(redirectTo);
       }
     });

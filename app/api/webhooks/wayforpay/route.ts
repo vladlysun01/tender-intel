@@ -22,6 +22,7 @@ import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import { verifyCallbackSignature, buildAckResponse, type CallbackPayload } from "@/lib/wayforpay";
 import { maybeRewardReferral } from "@/lib/referrals";
+import { recordAffiliateCommission } from "@/lib/affiliates";
 
 const supabaseAdmin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
@@ -164,6 +165,14 @@ export async function POST(req: NextRequest) {
     } catch (err) {
       // Нагорода не критична для самого факту оплати — не провалюємо вебхук.
       console.error("wayforpay webhook: реферальна нагорода не видана:", err);
+    }
+
+    // Грошова партнерська програма — на КОЖЕН успішний платіж, поки
+    // клієнт платить (recurring), на відміну від одноразового referral.
+    try {
+      await recordAffiliateCommission(supabaseAdmin, sub.user_id, payload.orderReference, payload.amount ?? 0, sub.plan);
+    } catch (err) {
+      console.error("wayforpay webhook: комісія партнеру не нарахована:", err);
     }
   } else if (["Declined", "Expired", "RefundInProcessing", "Refunded"].includes(payload.transactionStatus)) {
     await supabaseAdmin

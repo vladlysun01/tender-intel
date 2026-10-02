@@ -342,6 +342,15 @@ export default function AdminPage() {
         >
           Статейник (чернетки на апрув) →
         </Link>
+        {/* Грошова партнерська програма (2026-10-02) — посередники (тендерні
+            консультанти, автори курсів з Prozorro) отримують % з кожного
+            платежу приведеного клієнта, lib/affiliates.ts. */}
+        <Link
+          href="/admin/affiliates"
+          style={{ padding: "10px 18px", borderRadius: 8, background: GREEN, color: "#fff", fontSize: 14, fontWeight: 500 }}
+        >
+          Партнерська програма →
+        </Link>
         <button
           onClick={startTestPayment}
           disabled={testPayLoading}

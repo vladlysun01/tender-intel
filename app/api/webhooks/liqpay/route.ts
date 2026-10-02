@@ -20,6 +20,7 @@ import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import { verifyAndDecodeLiqPayCallback } from "@/lib/liqpay";
 import { maybeRewardReferral } from "@/lib/referrals";
+import { recordAffiliateCommission } from "@/lib/affiliates";
 
 const supabaseAdmin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
@@ -154,6 +155,15 @@ export async function POST(req: NextRequest) {
       await maybeRewardReferral(supabaseAdmin, sub.user_id);
     } catch (err) {
       console.error("liqpay webhook: реферальна нагорода не видана:", err);
+    }
+
+    // Грошова партнерська програма — на ВІДМІНУ від referral-бонусу (лише
+    // перша оплата), комісія нараховується на КОЖЕН успішний платіж, поки
+    // клієнт платить (recurring).
+    try {
+      await recordAffiliateCommission(supabaseAdmin, sub.user_id, payload.order_id, payload.amount ?? 0, sub.plan);
+    } catch (err) {
+      console.error("liqpay webhook: комісія партнеру не нарахована:", err);
     }
   } else if (FAILURE_STATUSES.includes(payload.status)) {
     await supabaseAdmin
