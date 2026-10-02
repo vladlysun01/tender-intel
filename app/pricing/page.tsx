@@ -170,7 +170,7 @@ export default function PricingPage() {
               <div style={{ fontSize: 42, fontWeight: 200, letterSpacing: -0.5, fontVariantNumeric: "tabular-nums", marginBottom: 24 }}>3 900 ₴<span style={{ fontSize: 15, color: "#9FC7AE", fontWeight: 400 }}> / міс</span></div>
               <ul style={{ listStyle: "none", padding: 0, margin: 0, fontSize: 14.5, lineHeight: 2.1, marginBottom: 20 }}>
                 <li><Check />Усе з Pro</li>
-                <li><Check />Команда <b>без обмежень</b> на кількість учасників</li>
+                <li><Check />Команда до <b>10 учасників</b></li>
                 <li><Check />Повний доступ до API (без окремої оплати)</li>
                 <li><Check />Спільний Bid Pipeline для всієї команди</li>
                 <li><Check />Персональна підтримка й онбординг</li>
@@ -222,8 +222,8 @@ export default function PricingPage() {
           <div>
             <div style={{ fontWeight: 600, fontSize: 14.5, marginBottom: 4 }}>Чим Enterprise відрізняється від Pro?</div>
             <div style={{ color: MUTED, fontSize: 14, lineHeight: 1.6 }}>
-              Pro — необмежений AI у веб-інтерфейсі для однієї людини. Enterprise додає команду без обмежень на
-              кількість учасників і повний доступ до API (структуровані дані тендерів, компаній і лотів Prozorro.Продажі
+              Pro — необмежений AI у веб-інтерфейсі для однієї людини. Enterprise додає команду до 10 учасників
+              і повний доступ до API (структуровані дані тендерів, компаній і лотів Prozorro.Продажі
               напряму у вашу CRM чи внутрішній сервіс) — уже включений, без окремої оплати.
             </div>
           </div>
