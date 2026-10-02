@@ -1530,152 +1530,101 @@ export default function SalesMapPage() {
         </div>
       )}
 
-      {selected && (() => {
-        const movable = isMovableProperty(selected.title);
-        const categoryColor = movable ? MOVABLE_PROPERTY_COLOR : classify(selected.selling_method).color;
-        const group = addressGroups.get(coordKey(selected)) ?? [];
-        return (
-          <div
-            className="map-lot-popup"
-            style={{
-              position: "absolute",
-              left: 16,
-              bottom: 16,
-              zIndex: 6,
-              width: 300,
-              background: GLASS_BG,
-              ...GLASS_BLUR,
-              border: `1px solid ${LINE}`,
-              borderRadius: 18,
-              padding: 18,
-              boxShadow: "0 -8px 32px rgba(0,0,0,0.18)",
-            }}
+      {selected && (
+        <div
+          className="map-lot-popup"
+          style={{
+            position: "absolute",
+            left: 16,
+            bottom: 16,
+            zIndex: 6,
+            maxWidth: 360,
+            background: GLASS_BG,
+            ...GLASS_BLUR,
+            border: `1px solid ${LINE}`,
+            borderRadius: 16,
+            padding: "18px 20px",
+            boxShadow: "0 -8px 32px rgba(0,0,0,0.18)",
+          }}
+        >
+          <button
+            onClick={() => setSelected(null)}
+            style={{ position: "absolute", top: 12, right: 12, background: "none", border: "none", color: MUTED, cursor: "pointer", fontSize: 16 }}
           >
-            {/* 2026-10-02 (запит користувача: "оранжевий текст розтяни на всю
-                довжину картки" → "взагалі зрупуй якось ту картку краще") —
-                категорія тепер повноцінний chip на всю ширину картки замість
-                тонкого напису з купою порожнього місця поруч із хрестиком;
-                хрестик переїхав у той самий рядок справа, не поверх контенту. */}
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-              <div
+            ✕
+          </button>
+          <div style={{ fontSize: 11, color: isMovableProperty(selected.title) ? MOVABLE_PROPERTY_COLOR : classify(selected.selling_method).color, fontWeight: 600, textTransform: "uppercase", marginBottom: 6 }}>
+            {methodLabel(selected.selling_method)}
+          </div>
+          <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 8, lineHeight: 1.4, paddingRight: 20 }}>
+            {selected.title.length > 90 ? selected.title.slice(0, 90) + "…" : selected.title}
+          </div>
+          {isMovableProperty(selected.title) && (
+            <div
+              style={{
+                fontSize: 11.5,
+                color: MOVABLE_PROPERTY_COLOR,
+                background: "rgba(214,51,108,0.12)",
+                borderRadius: 8,
+                padding: "6px 10px",
+                marginBottom: 10,
+                lineHeight: 1.4,
+              }}
+            >
+              ⚠️ Рухоме майно — точка на карті це адреса ПРОДАВЦЯ (за
+              документами), а не фактичне місцезнаходження майна.
+            </div>
+          )}
+          <div style={{ fontSize: 15, fontWeight: 700, color: GREEN, marginBottom: 4 }}>
+            {formatMoney(selected.value_amount, selected.currency)}
+          </div>
+          <div style={{ fontSize: 12.5, color: MUTED, marginBottom: 14 }}>
+            {[selected.locality, selected.region].filter(Boolean).join(", ")}
+          </div>
+          {(() => {
+            const group = addressGroups.get(coordKey(selected)) ?? [];
+            if (group.length <= 1) return null;
+            return (
+              <Link
+                href={`/sales/address?lat=${selected.lat}&lng=${selected.lng}`}
                 style={{
-                  flex: 1,
-                  fontSize: 11,
-                  color: categoryColor,
-                  background: `${categoryColor}1F`,
-                  fontWeight: 700,
-                  textTransform: "uppercase",
-                  letterSpacing: 1.1,
-                  textAlign: "center",
-                  borderRadius: 8,
-                  padding: "6px 10px",
-                }}
-              >
-                {methodLabel(selected.selling_method)}
-              </div>
-              <button
-                onClick={() => setSelected(null)}
-                title="Закрити"
-                style={{
-                  flexShrink: 0,
-                  width: 26,
-                  height: 26,
                   display: "flex",
                   alignItems: "center",
-                  justifyContent: "center",
-                  background: "rgba(255,255,255,0.08)",
-                  border: `1px solid ${LINE}`,
+                  justifyContent: "space-between",
+                  gap: 8,
+                  fontSize: 12.5,
+                  color: GREEN,
+                  background: "rgba(31,122,77,0.1)",
                   borderRadius: 8,
-                  color: MUTED,
-                  cursor: "pointer",
-                  fontSize: 13,
-                  lineHeight: 1,
-                }}
-              >
-                ✕
-              </button>
-            </div>
-
-            <div style={{ fontSize: 14, fontWeight: 600, color: TEXT_LIGHT, marginBottom: 10, lineHeight: 1.4 }}>
-              {selected.title.length > 90 ? selected.title.slice(0, 90) + "…" : selected.title}
-            </div>
-
-            {movable && (
-              <div
-                style={{
-                  fontSize: 11.5,
-                  color: MOVABLE_PROPERTY_COLOR,
-                  background: "rgba(214,51,108,0.12)",
-                  borderRadius: 8,
-                  padding: "6px 10px",
-                  marginBottom: 12,
-                  lineHeight: 1.4,
-                }}
-              >
-                ⚠️ Рухоме майно — точка на карті це адреса ПРОДАВЦЯ (за
-                документами), а не фактичне місцезнаходження майна.
-              </div>
-            )}
-
-            <div style={{ fontSize: 18, fontWeight: 700, color: GREEN, fontVariantNumeric: "tabular-nums", marginBottom: 2 }}>
-              {formatMoney(selected.value_amount, selected.currency)}
-            </div>
-            <div style={{ fontSize: 12.5, color: MUTED, marginBottom: 14 }}>
-              📍 {[selected.locality, selected.region].filter(Boolean).join(", ")}
-            </div>
-
-            <div style={{ borderTop: `1px solid ${LINE}`, paddingTop: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-              {group.length > 1 && (
-                <Link
-                  href={`/sales/address?lat=${selected.lat}&lng=${selected.lng}`}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 8,
-                    fontSize: 12.5,
-                    color: GREEN,
-                    background: "rgba(31,122,77,0.1)",
-                    borderRadius: 8,
-                    padding: "8px 10px",
-                    textDecoration: "none",
-                    fontWeight: 600,
-                  }}
-                >
-                  <span>🏢 Разом {group.length} лотів за цією адресою</span>
-                  <span>Переглянути всі →</span>
-                </Link>
-              )}
-              <Link
-                href={`/sales/${selected.id}`}
-                onClick={() => {
-                  // Щоб "Назад до карти" на сторінці лота повернув саме на цей
-                  // попап, а не тільки на позицію камери (яку moveend і так
-                  // зберігає безперервно).
-                  try {
-                    sessionStorage.setItem(MAP_SELECTED_KEY, selected.id);
-                  } catch {
-                    // ігноруємо
-                  }
-                }}
-                style={{
-                  display: "block",
-                  textAlign: "center",
-                  padding: "10px 18px",
-                  borderRadius: 10,
-                  background: GREEN,
-                  color: "#fff",
-                  fontSize: 13.5,
-                  fontWeight: 600,
+                  padding: "8px 10px",
+                  marginBottom: 14,
                   textDecoration: "none",
+                  fontWeight: 600,
                 }}
               >
-                Детальніше →
+                <span>🏢 Разом {group.length} лотів за цією адресою</span>
+                <span>Переглянути всі →</span>
               </Link>
-            </div>
-          </div>
-        );
-      })()}
+            );
+          })()}
+          <Link
+            href={`/sales/${selected.id}`}
+            onClick={() => {
+              // Щоб "Назад до карти" на сторінці лота повернув саме на цей
+              // попап, а не тільки на позицію камери (яку moveend і так
+              // зберігає безперервно).
+              try {
+                sessionStorage.setItem(MAP_SELECTED_KEY, selected.id);
+              } catch {
+                // ігноруємо
+              }
+            }}
+            style={{ display: "inline-block", padding: "9px 18px", borderRadius: 100, background: GREEN, color: "#fff", fontSize: 13, fontWeight: 600, textDecoration: "none" }}
+          >
+            Детальніше →
+          </Link>
+        </div>
+      )}
     </div>
   );
 }
