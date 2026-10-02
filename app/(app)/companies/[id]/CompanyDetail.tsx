@@ -548,13 +548,31 @@ export default function CompanyDetail({ id: companyId }: { id: string }) {
                 </div>
                 <ResponsiveContainer width="100%" height={240}>
                   <PieChart>
-                    <Pie data={widgets.regions} dataKey="budget" nameKey="region" cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={2}>
-                      {widgets.regions.map((_, i) => (
+                    {/* До 25 областей одночасно (знайдено живим тестом
+                        2026-10-03) розносило легенду на весь блок і
+                        ховало сам донат — топ-6 + "Інше", той самий
+                        принцип, що й categoryChart вище на сторінці. */}
+                    <Pie
+                      data={(() => {
+                        const sorted = [...widgets.regions].sort((a, b) => b.budget - a.budget);
+                        const top = sorted.slice(0, 6);
+                        const restBudget = sorted.slice(6).reduce((s, r) => s + r.budget, 0);
+                        if (restBudget > 0) top.push({ region: "Інше", lot_count: 0, budget: restBudget });
+                        return top;
+                      })()}
+                      dataKey="budget"
+                      nameKey="region"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={50}
+                      outerRadius={80}
+                      paddingAngle={2}
+                    >
+                      {widgets.regions.slice(0, 7).map((_, i) => (
                         <Cell key={i} fill={DONUT_COLORS[i % DONUT_COLORS.length]} />
                       ))}
                     </Pie>
                     <Tooltip formatter={(v: number) => [formatMoneyShort(v), "бюджет"]} />
-                    <Legend wrapperStyle={{ fontSize: 11 }} />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
