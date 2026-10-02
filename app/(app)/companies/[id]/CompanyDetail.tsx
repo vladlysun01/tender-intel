@@ -17,12 +17,33 @@ import {
   AreaChart,
   Area,
   Cell,
+  PieChart,
+  Pie,
+  Legend,
 } from "recharts";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
 const LINE = "#E4E3DF";
 const GRAY_BG = "#F3F3F1";
+
+// ROADMAP-19 (2026-10-03) — палітра донатів для нових віджетів нижче,
+// окрема від GREEN (той зайнятий під "перемоги"), щоб новий блок
+// відрізнявся на погляд від уже наявних графіків на цій сторінці.
+const DONUT_COLORS = ["#1F7A4D", "#0E8FA6", "#D98E04", "#8E44AD", "#D6336C", "#4C6EF5", "#87877F", "#2F9E44"];
+
+type DashboardWidgets = {
+  buyers: { name: string; region: string | null; lot_count: number; budget: number }[];
+  regions: { region: string; lot_count: number; budget: number }[];
+  cpv_breakdown: { category: string; lot_count: number; budget: number }[];
+  status_breakdown: { status_label: string; cnt: number }[];
+};
+
+function formatMoneyShort(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}М ₴`;
+  if (n >= 1_000) return `${Math.round(n / 1000)}К ₴`;
+  return `${Math.round(n)} ₴`;
+}
 
 function formatMoney(amount: number | null, currency: string | null) {
   if (!amount) return "—";
@@ -37,6 +58,7 @@ export default function CompanyDetail({ id: companyId }: { id: string }) {
   const [edr, setEdr] = useState<any>(null);
   const [debts, setDebts] = useState<any[]>([]);
   const [bids, setBids] = useState<any[]>([]);
+  const [widgets, setWidgets] = useState<DashboardWidgets | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [watchOpen, setWatchOpen] = useState(false);
@@ -125,6 +147,12 @@ export default function CompanyDetail({ id: companyId }: { id: string }) {
     const { data: riskData } = await supabase.rpc("get_company_risk_signals", { p_company_id: companyId });
     setRisk(riskData?.[0] ?? null);
 
+    // ROADMAP-19 (2026-10-03, аналіз конкурента E-Tender) — замовники/
+    // регіони/CPV-за-бюджетом/статуси одним запитом, одна RPC
+    // (get_company_dashboard_widgets, міграція 20261003010000).
+    const { data: widgetsData } = await supabase.rpc("get_company_dashboard_widgets", { p_company_id: companyId });
+    setWidgets(widgetsData ?? null);
+
     const { data: bidsData } = await supabase
       .from("tender_bids")
       .select("bid_amount, is_winner, date_submitted, tenders(id, title, status, category, estimated_value, currency, date_published, buyers(name, region))")
@@ -134,6 +162,31 @@ export default function CompanyDetail({ id: companyId }: { id: string }) {
     setBids(bidsData ?? []);
 
     setLoading(false);
+  }
+
+  // ROADMAP-19 — експорт в Excel (CSV, UTF-8 BOM — щоб Excel на Windows
+  // одразу коректно показав кирилицю, не питав кодування). З уже
+  // завантажених bids, без додаткового запиту.
+  function exportCsv() {
+    const header = ["Тендер", "Замовник", "Регіон", "Сума заявки", "Переможець", "Дата подання"];
+    const rows = bids.map((b: any) => [
+      b.tenders?.title ?? "",
+      b.tenders?.buyers?.name ?? "",
+      b.tenders?.buyers?.region ?? "",
+      b.bid_amount ?? "",
+      b.is_winner ? "так" : "ні",
+      b.date_submitted ? new Date(b.date_submitted).toLocaleDateString("uk-UA") : "",
+    ]);
+    const csv = [header, ...rows]
+      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+      .join("\r\n");
+    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${company?.name ?? "company"}-dossier.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   async function submitWatch() {
@@ -441,6 +494,111 @@ export default function CompanyDetail({ id: companyId }: { id: string }) {
                 <Area type="monotone" dataKey="wins" name="Перемоги" stroke={GREEN} fill={GREEN} fillOpacity={0.3} strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+
+      {/* ROADMAP-19 (2026-10-03) — 4 нові віджети бізнес-аналітики за
+          аналогією з BI-дашбордами E-Tender: замовники/регіони/CPV за
+          БЮДЖЕТОМ (на відміну від "Перемоги по категоріях" вище — там
+          лише кількість перемог)/статуси заявок. Статуси — ЧЕСНА
+          апроксимація зі статусу тендеру + is_winner, не повний
+          життєвий цикл заявки (ми не зберігаємо той рівень деталізації) —
+          саме тому підпис нижче явно це проговорює. */}
+      {widgets && bids.length > 0 && (
+        <div style={{ marginBottom: 40 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500 }}>
+              Бізнес-аналітика
+            </div>
+            <button
+              onClick={exportCsv}
+              style={{ background: "white", border: `1px solid ${LINE}`, borderRadius: 100, padding: "7px 16px", fontSize: 12.5, fontWeight: 500, color: "#1C1B1A", cursor: "pointer" }}
+            >
+              ⬇ Експорт в Excel (CSV)
+            </button>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20 }}>
+            {widgets.buyers.length > 0 && (
+              <div style={{ background: GRAY_BG, borderRadius: 14, padding: "20px 20px 8px" }}>
+                <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
+                  Замовники (за бюджетом)
+                </div>
+                <ResponsiveContainer width="100%" height={240}>
+                  <BarChart data={widgets.buyers.slice(0, 8).map((b) => ({ name: b.name.length > 20 ? b.name.slice(0, 20) + "…" : b.name, budget: b.budget }))} layout="vertical" margin={{ left: 0, right: 16 }}>
+                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={LINE} />
+                    <XAxis type="number" tickFormatter={formatMoneyShort} tick={{ fontSize: 10.5, fill: MUTED }} />
+                    <YAxis type="category" dataKey="name" width={140} tick={{ fontSize: 11, fill: MUTED }} />
+                    <Tooltip formatter={(v: number) => [formatMoneyShort(v), "бюджет"]} labelStyle={{ color: "#1C1B1A" }} />
+                    <Bar dataKey="budget" radius={[0, 6, 6, 0]}>
+                      {widgets.buyers.slice(0, 8).map((_, i) => (
+                        <Cell key={i} fill={GREEN} fillOpacity={1 - i * 0.08} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+
+            {widgets.regions.length > 0 && (
+              <div style={{ background: GRAY_BG, borderRadius: 14, padding: "20px 20px 8px" }}>
+                <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
+                  Регіони (за бюджетом)
+                </div>
+                <ResponsiveContainer width="100%" height={240}>
+                  <PieChart>
+                    <Pie data={widgets.regions} dataKey="budget" nameKey="region" cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={2}>
+                      {widgets.regions.map((_, i) => (
+                        <Cell key={i} fill={DONUT_COLORS[i % DONUT_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(v: number) => [formatMoneyShort(v), "бюджет"]} />
+                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+
+            {widgets.cpv_breakdown.length > 0 && (
+              <div style={{ background: GRAY_BG, borderRadius: 14, padding: "20px 20px 8px" }}>
+                <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
+                  Категорії (за бюджетом участі)
+                </div>
+                <ResponsiveContainer width="100%" height={240}>
+                  <PieChart>
+                    <Pie data={widgets.cpv_breakdown.slice(0, 8)} dataKey="budget" nameKey="category" cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={2}>
+                      {widgets.cpv_breakdown.slice(0, 8).map((_, i) => (
+                        <Cell key={i} fill={DONUT_COLORS[i % DONUT_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(v: number) => [formatMoneyShort(v), "бюджет"]} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+
+            {widgets.status_breakdown.length > 0 && (
+              <div style={{ background: GRAY_BG, borderRadius: 14, padding: "20px 20px 8px" }}>
+                <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 4 }}>
+                  Статуси заявок
+                </div>
+                <div style={{ fontSize: 10.5, color: MUTED, marginBottom: 8 }}>
+                  Наближено, за статусом тендеру — не повний життєвий цикл заявки
+                </div>
+                <ResponsiveContainer width="100%" height={220}>
+                  <PieChart>
+                    <Pie data={widgets.status_breakdown} dataKey="cnt" nameKey="status_label" cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={2}>
+                      {widgets.status_breakdown.map((_, i) => (
+                        <Cell key={i} fill={DONUT_COLORS[i % DONUT_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(v: number) => [`${v} заявок`, ""]} />
+                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </div>
         </div>
       )}
