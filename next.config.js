@@ -24,7 +24,9 @@ const nextConfig = {
     return [
       {
         source: "/.well-known/apple-developer-merchantid-domain-association",
-        headers: [{ key: "Content-Type", value: "text/plain" }],
+        // charset=utf-8 — точний збіг з тим, що віддає сам
+        // liqpay.ua/.well-known/... (перевірено curl -I, 2026-10-02).
+        headers: [{ key: "Content-Type", value: "text/plain; charset=utf-8" }],
       },
     ];
   },
