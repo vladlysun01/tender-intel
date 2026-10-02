@@ -1365,6 +1365,14 @@ export default function SalesMapPage() {
           top: 16,
           right: 60,
           zIndex: 5,
+          // 2026-10-02: без фіксованої ширини панель — position:absolute,
+          // width:auto — рахується через shrink-to-fit, де "бажана ширина"
+          // параграфа, що вміє переноситись, не обмежена практично нічим,
+          // тож після прибирання maxWidth у помаранчевому тексті нижче
+          // панель розтягнулась мало не на весь екран. Явна ширина замість
+          // цього — компактно, як було раніше, і параграф переноситься
+          // всередині неї природно, без окремого maxWidth.
+          width: legendCollapsed ? undefined : 300,
           background: GLASS_BG,
           ...GLASS_BLUR,
           border: `1px solid ${LINE}`,
