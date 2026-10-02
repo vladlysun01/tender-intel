@@ -1468,7 +1468,7 @@ export default function SalesMapPage() {
               <span style={{ width: 16, textAlign: "center", fontSize: 10.5, fontWeight: 700, color: MUTED, flexShrink: 0 }}>×N</span>
               <span style={{ lineHeight: 1.3 }}>Кілька лотів за тією самою точною адресою — клікни, щоб побачити список</span>
             </div>
-            <div style={{ fontSize: 10.5, color: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? "#E3A542" : MUTED, marginTop: 8, paddingTop: 8, borderTop: `1px solid ${LINE}`, lineHeight: 1.4, maxWidth: 200, fontWeight: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? 600 : 400 }}>
+            <div style={{ fontSize: 10.5, color: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? "#E3A542" : MUTED, marginTop: 8, paddingTop: 8, borderTop: `1px solid ${LINE}`, lineHeight: 1.4, fontWeight: currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM ? 600 : 400 }}>
               {currentZoom < BUILDING_HIGHLIGHT_MIN_ZOOM
                 ? "🔍 Забагато лотів для окремих будівель на цьому масштабі — клікни на кружечок-число або наблизь карту (двома пальцями / коліщатком), щоб побачити кольорові будівлі."
                 : "Кожна будівля — колір категорії лота. Кластер-число все ще означає \"тут забагато лотів разом\" — клікни на нього, щоб розкрити. Для землі точних меж ділянки нема — лишається кружечок."}
