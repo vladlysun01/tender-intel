@@ -76,6 +76,13 @@ export function buildLiqPayCheckout(params: LiqPayCheckoutParams): LiqPayCheckou
     result_url: params.resultUrl,
     server_url: params.serverUrl,
     language: "uk",
+    // 2026-10-02 (відповідь підтримки LiqPay: "якщо параметр не переданий,
+    // застосовуються налаштування магазину, вкладка Checkout") — явно
+    // перелічуємо способи оплати, замість покладатись на дефолт кабінету,
+    // де apay (Apple Pay), схоже, не був увімкнений навіть після
+    // верифікації домену. card — завжди базовий, apay/gpay/privat24 —
+    // додаткові способи, які вже бачили на самому віджеті раніше.
+    paytypes: "card,apay,gpay,privat24",
   };
 
   if (params.subscribe) {
