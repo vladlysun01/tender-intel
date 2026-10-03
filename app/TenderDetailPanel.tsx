@@ -534,6 +534,22 @@ export default function TenderDetailPanel({
                 <div style={{ fontSize: 12, color: "#92400E", textTransform: "uppercase", marginBottom: 4, fontWeight: 600 }}>⚠️ На що звернути увагу</div>
                 <div style={{ fontSize: 14, lineHeight: 1.6, color: "#78350F", whiteSpace: "pre-wrap" }}>{docAnalysis.risks_notes ?? "—"}</div>
               </div>
+              {/* ROADMAP-24 (2026-10-03) — окремий блок від risks_notes
+                  вище, щоб не губилось: конкретно про ознаки "заточки"
+                  вимог під одного постачальника. Формулювання обережне
+                  (статистичний сигнал, не звинувачення), той самий
+                  принцип, що й CompanyRiskSignals.tsx. */}
+              {docAnalysis.tailoring_flags && !/не виявлено/i.test(docAnalysis.tailoring_flags) && (
+                <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", borderRadius: 8, padding: "12px 16px" }}>
+                  <div style={{ fontSize: 12, color: "#991B1B", textTransform: "uppercase", marginBottom: 4, fontWeight: 600 }}>
+                    🎯 Можливі ознаки "заточки" під постачальника
+                  </div>
+                  <div style={{ fontSize: 14, lineHeight: 1.6, color: "#7F1D1D", whiteSpace: "pre-wrap" }}>{docAnalysis.tailoring_flags}</div>
+                  <div style={{ fontSize: 11, color: "#991B1B", marginTop: 6 }}>
+                    Статистичний сигнал для власної перевірки, не висновок про порушення.
+                  </div>
+                </div>
+              )}
               <div style={{ fontSize: 11, color: MUTED }}>Проаналізовано документів: {docAnalysis.documents_analyzed ?? "—"} · це не заміна юридичної перевірки</div>
             </div>
           )}

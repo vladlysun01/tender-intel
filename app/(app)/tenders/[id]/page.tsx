@@ -132,7 +132,7 @@ export default function TenderDetailPage() {
 
     const { data: analysisData } = await supabase
       .from("tender_document_analysis")
-      .select("risks_notes")
+      .select("risks_notes, tailoring_flags")
       .eq("tender_id", tenderId)
       .maybeSingle();
     setDocAnalysis(analysisData);
@@ -275,6 +275,12 @@ export default function TenderDetailPage() {
                 ? <>⚠️ З аналізу документів: {docAnalysis.risks_notes}</>
                 : "Аналіз документів тендеру ще не проводився — ризики з тексту документації тут не враховані."}
             </div>
+            {/* ROADMAP-24 — окремо від risks_notes вище, не змішуємо. */}
+            {docAnalysis?.tailoring_flags && !/не виявлено/i.test(docAnalysis.tailoring_flags) && (
+              <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${LINE_COLOR}`, color: "#991B1B" }}>
+                🎯 Можливі ознаки заточки: {docAnalysis.tailoring_flags}
+              </div>
+            )}
           </div>
         )}
 

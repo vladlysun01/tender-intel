@@ -1062,6 +1062,17 @@ export default function DashboardPage() {
                               {docAnalysis[t.id].risks_notes ?? "—"}
                             </div>
                           </div>
+                          {/* ROADMAP-24 (2026-10-03) */}
+                          {docAnalysis[t.id].tailoring_flags && !/не виявлено/i.test(docAnalysis[t.id].tailoring_flags) && (
+                            <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", borderRadius: 8, padding: "12px 16px" }}>
+                              <div style={{ fontSize: 12, color: "#991B1B", textTransform: "uppercase", marginBottom: 4, fontWeight: 600 }}>
+                                🎯 Можливі ознаки "заточки" під постачальника
+                              </div>
+                              <div style={{ fontSize: 14, lineHeight: 1.6, color: "#7F1D1D", whiteSpace: "pre-wrap" }}>
+                                {docAnalysis[t.id].tailoring_flags}
+                              </div>
+                            </div>
+                          )}
                           <div style={{ fontSize: 11, color: MUTED }}>
                             Проаналізовано документів: {docAnalysis[t.id].documents_analyzed ?? "—"} · це не заміна юридичної перевірки
                           </div>
