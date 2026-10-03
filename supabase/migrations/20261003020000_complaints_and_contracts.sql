@@ -67,9 +67,20 @@ revoke all on contracts from anon, authenticated;
 -- Розширення get_company_dashboard_widgets (ROADMAP-19) двома новими
 -- ключами — один round-trip для всієї сторінки досьє компанії, той самий
 -- принцип, що й уже наявні 4 ключі.
+--
+-- SECURITY DEFINER + search_path=public — ОБОВ'ЯЗКОВО, інакше підзапити
+-- до complaints/contracts (RLS без policy, revoke all from anon/authenticated)
+-- валять ВЕСЬ виклик функції з "permission denied for table complaints"
+-- під роллю anon/authenticated (invoker rights за замовчуванням). Знайдено
+-- живим тестом 2026-10-03 — попередня версія цієї ж функції (ROADMAP-19,
+-- лише buyers/regions/cpv/status) працювала й БЕЗ SECURITY DEFINER, бо
+-- tenders/tender_bids/buyers мають прямий SELECT anon/authenticated —
+-- різниця саме в нових захищених таблицях.
 create or replace function get_company_dashboard_widgets(p_company_id uuid)
 returns jsonb
 language sql
+security definer
+set search_path = public
 stable
 as $$
   select jsonb_build_object(
