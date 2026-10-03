@@ -24,6 +24,13 @@
  *    щоб не зіштовхнутися з курсором звичайного cron-синку. Зупиняється,
  *    коли оброблено SYNC_MAX_TENDERS тендерів (напр. npm run backfill).
  *
+ * ROADMAP-20/21/22 (2026-10-03) — крім тендеру/учасників, тепер пишемо ще
+ * procurement_method_type (тип процедури — поле існувало в схемі з початку,
+ * але жодного разу не заповнювалось), complaints (скарги на АМКУ — три
+ * можливі джерела: tender.complaints[]/awards[].complaints[]/
+ * cancellations[].complaints[]) і contracts (договори). Схема обох нових
+ * таблиць підтверджена живим запитом до Prozorro API, не здогадка.
+ *
  * ТРЕТІЙ РЕЖИМ — SYNC_HISTORICAL_SAMPLE=true (разом із SYNC_DESCENDING=true):
  * Prozorro публікує 15-20 тис. тендерів ЩОДНЯ — це означає, що навіть
  * backfill на 25 тис. тендерів вміщається в 1-2 доби реального часу, без
@@ -325,6 +332,11 @@ async function processTender(raw: any, buyerCache: Map<string, string>, companyC
     estimated_value: raw.value?.amount,
     currency: raw.value?.currency ?? "UAH",
     status: raw.status,
+    // ROADMAP-20 (2026-10-03) — поле є в схемі з початку, але sync його
+    // ніколи не писав (перевірено: 100% NULL на всіх 141К рядках). Значення
+    // підтверджені живим запитом до Prozorro API: "priceQuotation",
+    // "closeFrameworkAgreementSelectionUA" тощо.
+    procurement_method_type: raw.procurementMethodType ?? null,
     deadline: raw.tenderPeriod?.endDate ?? null,
     date_published: raw.datePublished ?? raw.dateModified,
     date_modified: raw.dateModified,
@@ -333,6 +345,11 @@ async function processTender(raw: any, buyerCache: Map<string, string>, companyC
 
   // Учасники/переможці — беремо з awards, якщо є
   const awards = raw.awards ?? [];
+  // ROADMAP-22 — awardID -> companyId, щоб нижче резолвити company_id для
+  // contracts (у contract.suppliers часто порожньо для простих процедур,
+  // напр. priceQuotation — перевірено живим запитом 2026-10-03, тому
+  // company_id контракту береться саме через цю мапу, не з самого контракту).
+  const awardIdToCompanyId = new Map<string, string>();
   for (const award of awards) {
     const supplier = award.suppliers?.[0];
     if (!supplier) continue;
@@ -344,6 +361,7 @@ async function processTender(raw: any, buyerCache: Map<string, string>, companyC
       supplier.address?.region,
       companyCache
     );
+    if (award.id) awardIdToCompanyId.set(award.id, companyId);
 
     const isWinner = award.status === "active";
 
@@ -359,6 +377,67 @@ async function processTender(raw: any, buyerCache: Map<string, string>, companyC
       },
       { onConflict: "tender_id,company_id" }
     );
+  }
+
+  // ROADMAP-21 (2026-10-03) — скарги на АМКУ, три можливі джерела в
+  // сирому тендері (схема підтверджена живим curl на реальний тендер із
+  // populated complaints): tender.complaints[], tender.awards[].complaints[],
+  // tender.cancellations[].complaints[]. author.identifier.id — ЄДРПОУ
+  // скаржника, пряма атрибуція компанії без додаткового джойну.
+  const complaintEntries: { source: string; complaint: any }[] = [
+    ...(raw.complaints ?? []).map((c: any) => ({ source: "tender", complaint: c })),
+    ...awards.flatMap((a: any) => (a.complaints ?? []).map((c: any) => ({ source: "award", complaint: c }))),
+    ...((raw.cancellations ?? []) as any[]).flatMap((cc: any) =>
+      (cc.complaints ?? []).map((c: any) => ({ source: "cancellation", complaint: c }))
+    ),
+  ];
+  for (const { source, complaint } of complaintEntries) {
+    if (!complaint?.id) continue;
+    let companyId: string | null = null;
+    const authorEdrpou = complaint.author?.identifier?.id;
+    if (authorEdrpou) {
+      companyId = await upsertCompany(
+        authorEdrpou,
+        complaint.author?.name ?? "Невідома компанія",
+        complaint.author?.address?.streetAddress,
+        complaint.author?.address?.region,
+        companyCache
+      );
+    }
+    await supabase.from("complaints").upsert({
+      id: complaint.id,
+      tender_id: raw.id,
+      source,
+      complaint_number: complaint.complaintID ?? null,
+      status: complaint.status ?? null,
+      type: complaint.type ?? null,
+      company_id: companyId,
+      author_name: complaint.author?.name ?? null,
+      title: complaint.title ?? null,
+      date_submitted: complaint.dateSubmitted ?? null,
+      date_updated: complaint.date ?? null,
+      raw: complaint,
+    });
+  }
+
+  // ROADMAP-22 — договори. company_id через awardIdToCompanyId (див. коментар
+  // вище), не з самого contract.suppliers (часто відсутнє).
+  const contracts = raw.contracts ?? [];
+  for (const contract of contracts) {
+    if (!contract?.id) continue;
+    await supabase.from("contracts").upsert({
+      id: contract.id,
+      tender_id: raw.id,
+      contract_number: contract.contractID ?? null,
+      status: contract.status ?? null,
+      award_id: contract.awardID ?? null,
+      company_id: contract.awardID ? awardIdToCompanyId.get(contract.awardID) ?? null : null,
+      amount: contract.value?.amount ?? null,
+      currency: contract.value?.currency ?? null,
+      title: contract.title ?? null,
+      date_signed: contract.dateSigned ?? contract.date ?? null,
+      raw: contract,
+    });
   }
 
   // Позиції закупівлі (items) — лише легкі структуровані поля (CPV/

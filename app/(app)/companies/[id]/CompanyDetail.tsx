@@ -37,6 +37,49 @@ type DashboardWidgets = {
   regions: { region: string; lot_count: number; budget: number }[];
   cpv_breakdown: { category: string; lot_count: number; budget: number }[];
   status_breakdown: { status_label: string; cnt: number }[];
+  // ROADMAP-20/21/22 (2026-10-03)
+  procedure_types: { procedure_type: string; lot_count: number; budget: number }[];
+  complaints: { status: string; cnt: number }[];
+  contracts: { status: string; cnt: number; amount: number }[];
+};
+
+// Prozorro-кодекс процедур → людський підпис (підтверджені значення з
+// живого API: priceQuotation, aboveThreshold, closeFrameworkAgreementSelectionUA
+// тощо). Невідомі коди показуємо як є — краще сире значення, ніж "Інше"
+// без жодної зачіпки, що це насправді таке.
+const PROCEDURE_TYPE_LABELS: Record<string, string> = {
+  aboveThreshold: "Відкриті торги",
+  aboveThresholdUA: "Відкриті торги",
+  aboveThresholdEU: "Відкриті торги (EU)",
+  belowThreshold: "Спрощена закупівля",
+  priceQuotation: "Запит цінових пропозицій",
+  competitiveDialogueUA: "Конкурентний діалог",
+  competitiveDialogueEU: "Конкурентний діалог (EU)",
+  closeFrameworkAgreementUA: "Рамкова угода",
+  closeFrameworkAgreementSelectionUA: "Відбір за рамковою угодою",
+  negotiation: "Переговорна процедура",
+  "negotiation.quick": "Переговорна процедура (термінова)",
+  esco: "Енергосервіс (ESCO)",
+  reporting: "Звіт про укладений договір",
+};
+
+const COMPLAINT_STATUS_LABELS: Record<string, string> = {
+  resolved: "Задоволено",
+  declined: "Відхилено",
+  invalid: "Залишено без розгляду",
+  mistaken: "Відкликано",
+  stopped: "Припинено",
+  pending: "На розгляді",
+  draft: "Чернетка",
+  accepted: "Прийнято до розгляду",
+  satisfied: "Задоволено",
+};
+
+const CONTRACT_STATUS_LABELS: Record<string, string> = {
+  active: "Діє",
+  pending: "Очікує",
+  terminated: "Розірвано",
+  cancelled: "Скасовано",
 };
 
 function formatMoneyShort(n: number): string {
@@ -505,7 +548,11 @@ export default function CompanyDetail({ id: companyId }: { id: string }) {
           апроксимація зі статусу тендеру + is_winner, не повний
           життєвий цикл заявки (ми не зберігаємо той рівень деталізації) —
           саме тому підпис нижче явно це проговорює. */}
-      {widgets && bids.length > 0 && (
+      {/* Гейт не лише на bids.length — компанія могла подати скаргу на
+          тендерну документацію, жодної заявки не подавши (знайдено живим
+          тестом 2026-10-03: автор скарги з 0 bids ховав увесь блок,
+          хоча скарги в неї є). */}
+      {widgets && (bids.length > 0 || widgets.complaints.length > 0 || widgets.contracts.length > 0) && (
         <div style={{ marginBottom: 40 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
             <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500 }}>
@@ -615,6 +662,77 @@ export default function CompanyDetail({ id: companyId }: { id: string }) {
                     <Legend wrapperStyle={{ fontSize: 11 }} />
                   </PieChart>
                 </ResponsiveContainer>
+              </div>
+            )}
+
+            {/* ROADMAP-20 (2026-10-03) — типи процедур, тепер реально
+                заповнюється (раніше procurement_method_type був 100%
+                NULL — sync ніколи його не писав). */}
+            {widgets.procedure_types.length > 0 && (
+              <div style={{ background: GRAY_BG, borderRadius: 14, padding: "20px 20px 8px" }}>
+                <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
+                  Типи процедур (за бюджетом)
+                </div>
+                <ResponsiveContainer width="100%" height={240}>
+                  <PieChart>
+                    <Pie
+                      data={widgets.procedure_types.slice(0, 7)}
+                      dataKey="budget"
+                      nameKey="procedure_type"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={50}
+                      outerRadius={80}
+                      paddingAngle={2}
+                    >
+                      {widgets.procedure_types.slice(0, 7).map((_, i) => (
+                        <Cell key={i} fill={DONUT_COLORS[i % DONUT_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(v: number, _n, p: any) => [formatMoneyShort(v), PROCEDURE_TYPE_LABELS[p?.payload?.procedure_type] ?? p?.payload?.procedure_type]}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+
+            {/* ROADMAP-21 — скарги на АМКУ. Нова таблиця, дані накопичуються
+                поступово з кожним новим синком (а не одразу з усієї
+                141К-історії — свідомо, бекфіл окремо). */}
+            {widgets.complaints.length > 0 && (
+              <div style={{ background: GRAY_BG, borderRadius: 14, padding: "20px 20px 8px" }}>
+                <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
+                  Скарги на АМКУ
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingBottom: 16 }}>
+                  {widgets.complaints.map((c, i) => (
+                    <div key={i} style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                      <span>{COMPLAINT_STATUS_LABELS[c.status] ?? c.status ?? "Невідомо"}</span>
+                      <span style={{ fontWeight: 600 }}>{c.cnt}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ROADMAP-22 — договори (статус Діє/Розірвано/Скасовано). */}
+            {widgets.contracts.length > 0 && (
+              <div style={{ background: GRAY_BG, borderRadius: 14, padding: "20px 20px 8px" }}>
+                <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
+                  Договори
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingBottom: 16 }}>
+                  {widgets.contracts.map((c, i) => (
+                    <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13 }}>
+                      <span>{CONTRACT_STATUS_LABELS[c.status] ?? c.status ?? "Невідомо"}</span>
+                      <span style={{ display: "flex", gap: 10, alignItems: "baseline" }}>
+                        <span style={{ color: MUTED, fontSize: 11.5 }}>{formatMoneyShort(c.amount)}</span>
+                        <span style={{ fontWeight: 600 }}>{c.cnt}</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
