@@ -443,7 +443,7 @@ export default function AppShell({ userEmail, children }: { userEmail: string | 
                 borderRadius: 8,
               }}
             >
-              🗂️ Мій деск
+              Мій деск
             </Link>
           </div>
 

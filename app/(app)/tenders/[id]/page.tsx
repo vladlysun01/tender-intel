@@ -14,6 +14,17 @@ import {
   CartesianGrid,
 } from "recharts";
 import { supabase } from "@/lib/supabaseClient";
+import { track } from "@/lib/track";
+import DraftFillIn from "@/app/DraftFillIn";
+import TenderChecklist from "@/app/TenderChecklist";
+
+// Той самий перелік, що й app/TenderDetailPanel.tsx — файли підписів
+// (.p7s тощо) не мають сенсу превʼювати.
+const NON_PREVIEWABLE_EXT = [".p7s", ".zip", ".rar", ".7z", ".sig", ".dat"];
+function isPreviewable(title: string): boolean {
+  const lower = (title ?? "").toLowerCase();
+  return !NON_PREVIEWABLE_EXT.some((ext) => lower.endsWith(ext));
+}
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -75,6 +86,26 @@ export default function TenderDetailPage() {
   const [winner, setWinner] = useState<any>(null);
   const [fitExpanded, setFitExpanded] = useState(false);
   const [docAnalysis, setDocAnalysis] = useState<any>(null);
+  const [docAnalysisLoading, setDocAnalysisLoading] = useState(false);
+  const [docAnalysisError, setDocAnalysisError] = useState<string | null>(null);
+
+  // 2026-10-04 (запит користувача: "не бачу де згенерувати чернетку
+  // коли відкриваю повнісю сторінку тендера") — повна сторінка тендера
+  // (на відміну від бічної панелі конвеєра TenderDetailPanel.tsx) не мала
+  // ЖОДНОЇ з цих фіч: чернетки, повного аналізу документів з чеклістом,
+  // списку документів, нотаток. Портовано звідти тим самим self-contained
+  // підходом (не спільний компонент — той самий принцип, що й
+  // TenderDetailPanel.tsx, щоб не ризикувати вже робочою панеллю).
+  const [draft, setDraft] = useState<string | null>(null);
+  const [draftLoading, setDraftLoading] = useState(false);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [draftFilled, setDraftFilled] = useState<string | null>(null);
+
+  const [documents, setDocuments] = useState<any[]>([]);
+  const [previewDoc, setPreviewDoc] = useState<{ url: string; title: string } | null>(null);
+
+  const [notes, setNotes] = useState<any[]>([]);
+  const [noteDraft, setNoteDraft] = useState<{ author: string; text: string }>({ author: "", text: "" });
 
   useEffect(() => {
     if (tenderId) loadAll();
@@ -130,12 +161,35 @@ export default function TenderDetailPage() {
     const { data: winnerData } = await supabase.rpc("get_tender_winner", { p_tender_id: tenderId });
     if (winnerData && winnerData[0]) setWinner(winnerData[0]);
 
+    // "*" — не лише risks_notes/tailoring_flags для компактного зведення у
+    // fitScore, а повний рядок: потрібен і для нової картки AI-аналізу
+    // документів з чеклістом нижче (qualification_requirements/
+    // checklist_items/key_deadlines/documents_analyzed).
     const { data: analysisData } = await supabase
       .from("tender_document_analysis")
-      .select("risks_notes, tailoring_flags")
+      .select("*")
       .eq("tender_id", tenderId)
       .maybeSingle();
     setDocAnalysis(analysisData);
+
+    // Жива деталізація з Prozorro (документи) — той самий ендпоінт, що й
+    // TenderDetailPanel.tsx.
+    fetch(`/api/tender-live-details?tenderId=${tenderId}`)
+      .then((res) => (res.ok ? res.json() : {}))
+      .then((raw: any) => setDocuments(raw.documents ?? []))
+      .catch(() => {});
+
+    const { data: existingDraft } = await supabase
+      .from("ai_bid_drafts")
+      .select("draft_content")
+      .eq("tender_id", tenderId)
+      .order("generated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (existingDraft?.draft_content) setDraft(existingDraft.draft_content);
+
+    const { data: notesData } = await supabase.from("tender_notes").select("*").eq("tender_id", tenderId).order("created_at", { ascending: false });
+    setNotes(notesData ?? []);
 
     if (tenderData?.category) {
       const { data: trendData } = await supabase.rpc("get_category_price_trend", {
@@ -181,6 +235,63 @@ export default function TenderDetailPage() {
       setChatMessages((prev) => prev.slice(0, -1));
     } finally {
       setChatLoading(false);
+    }
+  }
+
+  async function generateDraft() {
+    track("generate_draft_click", { tenderId, source: "full_page" });
+    setDraftLoading(true);
+    setDraftError(null);
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      const res = await fetch("/api/generate-draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+        body: JSON.stringify({ tenderId }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "Помилка генерації");
+      track("generate_draft_success", { tenderId, source: "full_page" });
+      setDraft(body.draft);
+    } catch (err: any) {
+      track("generate_draft_error", { tenderId, message: err.message });
+      setDraftError(err.message);
+    } finally {
+      setDraftLoading(false);
+    }
+  }
+
+  async function analyzeDocuments() {
+    track("analyze_documents_click", { tenderId, source: "full_page" });
+    setDocAnalysisLoading(true);
+    setDocAnalysisError(null);
+    try {
+      const res = await fetch("/api/analyze-documents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tenderId }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "Помилка аналізу");
+      track("analyze_documents_success", { tenderId, source: "full_page" });
+      setDocAnalysis(body.analysis);
+    } catch (err: any) {
+      track("analyze_documents_error", { tenderId, message: err.message });
+      setDocAnalysisError(err.message);
+    } finally {
+      setDocAnalysisLoading(false);
+    }
+  }
+
+  async function addNote() {
+    if (!noteDraft.author || !noteDraft.text) return;
+    const { error } = await supabase.from("tender_notes").insert({ tender_id: tenderId, author_name: noteDraft.author, note_text: noteDraft.text });
+    if (!error) {
+      const { data: notesData } = await supabase.from("tender_notes").select("*").eq("tender_id", tenderId).order("created_at", { ascending: false });
+      setNotes(notesData ?? []);
+      setNoteDraft((prev) => ({ author: prev.author, text: "" }));
     }
   }
 
@@ -364,6 +475,149 @@ export default function TenderDetailPage() {
           >
             🧮 Порахувати реальний прибуток за цією ціною
           </Link>
+        </div>
+      )}
+
+      {/* AI-чернетка заявки (2026-10-04 — раніше була лише в бічній
+          панелі конвеєра, не на цій повній сторінці). */}
+      <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px", marginBottom: 32 }}>
+        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+          AI-чернетка заявки
+        </div>
+        {!draft && (
+          <button
+            onClick={generateDraft}
+            disabled={draftLoading}
+            style={{ background: draftLoading ? MUTED : GREEN, color: "white", border: "none", padding: "10px 22px", borderRadius: 8, fontWeight: 500, fontSize: 14, cursor: draftLoading ? "default" : "pointer", display: "inline-flex", alignItems: "center", gap: 10 }}
+          >
+            {draftLoading ? (
+              <>
+                Генерую <PulseDots color="white" />
+              </>
+            ) : (
+              "Згенерувати чернетку заявки"
+            )}
+          </button>
+        )}
+        {draftError && <div style={{ color: "#991B1B", fontSize: 13, marginTop: 8 }}>{draftError}</div>}
+        {draft && (
+          <div>
+            <div style={{ background: "white", border: `1px solid ${LINE_COLOR}`, borderRadius: 8, padding: 20, fontSize: 14, lineHeight: 1.7, maxHeight: 400, overflowY: "auto" }}>
+              <DraftFillIn text={draft} onChange={(finalText) => setDraftFilled(finalText)} />
+            </div>
+            <div style={{ display: "flex", gap: 12, marginTop: 12, alignItems: "center", flexWrap: "wrap" }}>
+              <button
+                onClick={() => navigator.clipboard.writeText(draftFilled ?? draft)}
+                style={{ background: "white", border: `1px solid ${LINE_COLOR}`, padding: "8px 16px", borderRadius: 8, fontSize: 13, cursor: "pointer" }}
+              >
+                Скопіювати
+              </button>
+              <span style={{ color: MUTED, fontSize: 12 }}>⚠️ Заповни підсвічені поля (Enter/стрілки), тоді копіюй — це не готовий до подачі документ без перевірки.</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* AI-аналіз документів, з інтерактивним чеклістом (ROADMAP-25) —
+          раніше на цій сторінці був лише компактний risks_notes/
+          tailoring_flags всередині розгортки Fit Score, без можливості
+          самостійно запустити аналіз чи побачити кваліфікаційні вимоги/
+          дедлайни/чекліст. */}
+      {documents.length > 0 && (
+        <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px", marginBottom: 32 }}>
+          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+            AI-аналіз документів
+          </div>
+          {!docAnalysis && (
+            <button
+              onClick={analyzeDocuments}
+              disabled={docAnalysisLoading}
+              style={{ background: docAnalysisLoading ? MUTED : GREEN, color: "white", border: "none", padding: "10px 22px", borderRadius: 8, fontWeight: 500, fontSize: 14, cursor: docAnalysisLoading ? "default" : "pointer" }}
+            >
+              {docAnalysisLoading ? "Аналізую документи..." : "Проаналізувати документи"}
+            </button>
+          )}
+          {docAnalysisError && <div style={{ color: "#991B1B", fontSize: 13, marginTop: 8 }}>{docAnalysisError}</div>}
+          {docAnalysis && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div>
+                <div style={{ fontSize: 12, color: MUTED, textTransform: "uppercase", marginBottom: 4 }}>Кваліфікаційні вимоги</div>
+                <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{docAnalysis.qualification_requirements ?? "—"}</div>
+              </div>
+              {Array.isArray(docAnalysis.checklist_items) && docAnalysis.checklist_items.length > 0 ? (
+                <TenderChecklist tenderId={tenderId} items={docAnalysis.checklist_items} />
+              ) : (
+                <div>
+                  <div style={{ fontSize: 12, color: MUTED, textTransform: "uppercase", marginBottom: 4 }}>Потрібні документи для подачі</div>
+                  <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{docAnalysis.required_documents ?? "—"}</div>
+                </div>
+              )}
+              <div>
+                <div style={{ fontSize: 12, color: MUTED, textTransform: "uppercase", marginBottom: 4 }}>Ключові дедлайни (з тексту документів)</div>
+                <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{docAnalysis.key_deadlines ?? "—"}</div>
+              </div>
+              <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 8, padding: "12px 16px" }}>
+                <div style={{ fontSize: 12, color: "#92400E", textTransform: "uppercase", marginBottom: 4, fontWeight: 600 }}>⚠️ На що звернути увагу</div>
+                <div style={{ fontSize: 14, lineHeight: 1.6, color: "#78350F", whiteSpace: "pre-wrap" }}>{docAnalysis.risks_notes ?? "—"}</div>
+              </div>
+              {docAnalysis.tailoring_flags && !/не виявлено/i.test(docAnalysis.tailoring_flags) && (
+                <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", borderRadius: 8, padding: "12px 16px" }}>
+                  <div style={{ fontSize: 12, color: "#991B1B", textTransform: "uppercase", marginBottom: 4, fontWeight: 600 }}>
+                    🎯 Можливі ознаки "заточки" під постачальника
+                  </div>
+                  <div style={{ fontSize: 14, lineHeight: 1.6, color: "#7F1D1D", whiteSpace: "pre-wrap" }}>{docAnalysis.tailoring_flags}</div>
+                  <div style={{ fontSize: 11, color: "#991B1B", marginTop: 6 }}>
+                    Статистичний сигнал для власної перевірки, не висновок про порушення.
+                  </div>
+                </div>
+              )}
+              <div style={{ fontSize: 11, color: MUTED }}>Проаналізовано документів: {docAnalysis.documents_analyzed ?? "—"} · це не заміна юридичної перевірки</div>
+            </div>
+          )}
+
+          {documents.length > 0 && (
+            <div style={{ marginTop: 24, paddingTop: 24, borderTop: `1px solid ${LINE_COLOR}` }}>
+              <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>Документи тендеру</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {documents.map((d: any, i: number) => (
+                  <div key={i} style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                    {isPreviewable(d.title ?? d.documentType) ? (
+                      <button
+                        onClick={() => setPreviewDoc({ url: d.url, title: d.title ?? d.documentType })}
+                        style={{ background: "none", border: "none", color: "#1C1B1A", fontSize: 14, cursor: "pointer", padding: 0, textAlign: "left" }}
+                      >
+                        📄 {d.title ?? d.documentType} <span style={{ color: MUTED, fontSize: 12 }}>({d.documentType})</span>
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: 14, color: MUTED }}>
+                        🔒 {d.title ?? d.documentType} <span style={{ fontSize: 12 }}>(файл підпису, перегляд неможливий)</span>
+                      </span>
+                    )}
+                    <a href={d.url} target="_blank" rel="noopener noreferrer" style={{ color: GREEN, fontSize: 12, textDecoration: "none" }}>
+                      відкрити окремо ↗
+                    </a>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {previewDoc && (
+        <div
+          onClick={() => setPreviewDoc(null)}
+          style={{ position: "fixed", inset: 0, background: "rgba(10,10,10,0.5)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)", zIndex: 100, display: "flex", alignItems: "center", justifyContent: "center", padding: 40 }}
+        >
+          <div onClick={(e) => e.stopPropagation()} style={{ background: "white", borderRadius: 12, width: "100%", maxWidth: 900, height: "85vh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+            <div style={{ padding: "16px 24px", borderBottom: `1px solid ${LINE_COLOR}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ fontWeight: 500, fontSize: 15 }}>{previewDoc.title}</div>
+              <button onClick={() => setPreviewDoc(null)} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: MUTED }}>
+                ✕
+              </button>
+            </div>
+            <iframe src={`/api/document-preview?url=${encodeURIComponent(previewDoc.url)}&title=${encodeURIComponent(previewDoc.title)}`} style={{ flex: 1, border: "none" }} title={previewDoc.title} />
+          </div>
         </div>
       )}
 
@@ -668,6 +922,35 @@ export default function TenderDetailPage() {
           )}
         </div>
       )}
+
+      {/* Нотатки команди (2026-10-04 — портовано з бічної панелі конвеєра). */}
+      <div style={{ marginTop: 32 }}>
+        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 12 }}>
+          Нотатки команди
+        </div>
+        {notes.map((n) => (
+          <div key={n.id} style={{ marginBottom: 10, fontSize: 14 }}>
+            <span style={{ fontWeight: 500 }}>{n.author_name}:</span> <span style={{ color: "#1C1B1A" }}>{n.note_text}</span>
+          </div>
+        ))}
+        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+          <input
+            placeholder="Твоє імʼя"
+            value={noteDraft.author}
+            onChange={(e) => setNoteDraft((prev) => ({ author: e.target.value, text: prev.text }))}
+            style={{ ...selectStyle, width: 140 }}
+          />
+          <input
+            placeholder="Нотатка..."
+            value={noteDraft.text}
+            onChange={(e) => setNoteDraft((prev) => ({ author: prev.author, text: e.target.value }))}
+            style={{ ...selectStyle, flex: 1, minWidth: 160 }}
+          />
+          <button onClick={addNote} style={{ background: GREEN, color: "white", border: "none", padding: "10px 18px", borderRadius: 8, fontSize: 13, cursor: "pointer" }}>
+            Додати
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
