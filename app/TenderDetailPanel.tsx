@@ -20,6 +20,7 @@ import { track } from "@/lib/track";
 import PulseDots from "./Loader";
 import DigestButton from "./DigestButton";
 import DraftFillIn from "./DraftFillIn";
+import TenderChecklist from "./TenderChecklist";
 
 const GREEN = "#1F7A4D";
 const MUTED = "#87877F";
@@ -522,10 +523,19 @@ export default function TenderDetailPanel({
                 <div style={{ fontSize: 12, color: MUTED, textTransform: "uppercase", marginBottom: 4 }}>Кваліфікаційні вимоги</div>
                 <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{docAnalysis.qualification_requirements ?? "—"}</div>
               </div>
-              <div>
-                <div style={{ fontSize: 12, color: MUTED, textTransform: "uppercase", marginBottom: 4 }}>Потрібні документи для подачі</div>
-                <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{docAnalysis.required_documents ?? "—"}</div>
-              </div>
+              {/* ROADMAP-25 (2026-10-04) — інтерактивний чекліст замість
+                  суцільного тексту, коли AI повернув структурований
+                  масив (нові аналізи). Старі збережені аналізи без
+                  checklist_items (зроблені до цього фічі) — fallback на
+                  попередній текстовий вигляд, щоб нічого не зламати. */}
+              {Array.isArray(docAnalysis.checklist_items) && docAnalysis.checklist_items.length > 0 ? (
+                <TenderChecklist tenderId={t.id} items={docAnalysis.checklist_items} />
+              ) : (
+                <div>
+                  <div style={{ fontSize: 12, color: MUTED, textTransform: "uppercase", marginBottom: 4 }}>Потрібні документи для подачі</div>
+                  <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{docAnalysis.required_documents ?? "—"}</div>
+                </div>
+              )}
               <div>
                 <div style={{ fontSize: 12, color: MUTED, textTransform: "uppercase", marginBottom: 4 }}>Ключові дедлайни (з тексту документів)</div>
                 <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{docAnalysis.key_deadlines ?? "—"}</div>
