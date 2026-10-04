@@ -51,6 +51,12 @@ export default function AccountPage() {
   const [email, setEmail] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState("");
   const [companyNameSaved, setCompanyNameSaved] = useState("");
+  // ROADMAP-23 (2026-10-04) — без цього персональні рекомендації тендерів
+  // (get_recommended_tenders) не мають звідки взяти "мою" історію перемог/
+  // замовників: user_profiles раніше не мав ЖОДНОГО зв'язку з конкретним
+  // рядком companies, лише вільний текст company_name.
+  const [companyEdrpou, setCompanyEdrpou] = useState("");
+  const [companyEdrpouSaved, setCompanyEdrpouSaved] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [subscription, setSubscription] = useState<any>(null);
@@ -99,9 +105,11 @@ export default function AccountPage() {
     setEmail(user?.email ?? null);
 
     if (user) {
-      const { data: profile } = await supabase.from("user_profiles").select("company_name").eq("id", user.id).maybeSingle();
+      const { data: profile } = await supabase.from("user_profiles").select("company_name, company_edrpou").eq("id", user.id).maybeSingle();
       setCompanyName(profile?.company_name ?? "");
       setCompanyNameSaved(profile?.company_name ?? "");
+      setCompanyEdrpou(profile?.company_edrpou ?? "");
+      setCompanyEdrpouSaved(profile?.company_edrpou ?? "");
 
       const { data: sub } = await supabase
         .from("subscriptions")
@@ -140,8 +148,9 @@ export default function AccountPage() {
       data: { user },
     } = await supabase.auth.getUser();
     if (user) {
-      await supabase.from("user_profiles").upsert({ id: user.id, company_name: companyName || null });
+      await supabase.from("user_profiles").upsert({ id: user.id, company_name: companyName || null, company_edrpou: companyEdrpou.trim() || null });
       setCompanyNameSaved(companyName);
+      setCompanyEdrpouSaved(companyEdrpou);
     }
     setSavingProfile(false);
   }
@@ -233,14 +242,30 @@ export default function AccountPage() {
           <div style={{ fontSize: 12, color: MUTED, marginBottom: 8 }}>
             Підставляється в AI-чернетку заявки замість плейсхолдера — щоб не редагувати документ вручну щоразу.
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
             <input
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
               placeholder="Не вказано"
               style={{ flex: 1, padding: "8px 12px", border: `1px solid ${LINE}`, borderRadius: 8, fontFamily: "'Inter', sans-serif", fontSize: 14 }}
             />
-            {companyName !== companyNameSaved && (
+          </div>
+
+          {/* ROADMAP-23 (2026-10-04) — без ЄДРПОУ "Рекомендовано для вас"
+              на /desk не має звідки взяти персональну історію компанії. */}
+          <div style={{ fontSize: 13, color: MUTED, marginBottom: 4 }}>ЄДРПОУ компанії</div>
+          <div style={{ fontSize: 12, color: MUTED, marginBottom: 8 }}>
+            Щоб бачити персональні рекомендації тендерів на основі власної історії перемог.
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input
+              value={companyEdrpou}
+              onChange={(e) => setCompanyEdrpou(e.target.value.replace(/\D/g, ""))}
+              placeholder="напр. 12345678"
+              inputMode="numeric"
+              style={{ flex: 1, padding: "8px 12px", border: `1px solid ${LINE}`, borderRadius: 8, fontFamily: "'Inter', sans-serif", fontSize: 14 }}
+            />
+            {(companyName !== companyNameSaved || companyEdrpou !== companyEdrpouSaved) && (
               <button
                 onClick={saveProfile}
                 disabled={savingProfile}

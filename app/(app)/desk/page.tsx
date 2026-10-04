@@ -59,6 +59,12 @@ export default function DeskPage() {
   const [webhookSaving, setWebhookSaving] = useState(false);
   const [webhookError, setWebhookError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // ROADMAP-23 (2026-10-04) — AI TenderAdvisor: персоналізовані
+  // рекомендації. recommendedEdrpou === null — ще не перевірили;
+  // "" (порожній рядок) — перевірили, ЄДРПОУ не задано.
+  const [recommended, setRecommended] = useState<any[]>([]);
+  const [recommendedEdrpou, setRecommendedEdrpou] = useState<string | null>(null);
+  const [recommendedLoading, setRecommendedLoading] = useState(true);
 
   useEffect(() => {
     loadAll();
@@ -70,6 +76,19 @@ export default function DeskPage() {
       data: { user },
     } = await supabase.auth.getUser();
     setUserId(user?.id ?? null);
+
+    if (user) {
+      const { data: profile } = await supabase.from("user_profiles").select("company_edrpou").eq("id", user.id).maybeSingle();
+      const edrpou = profile?.company_edrpou ?? "";
+      setRecommendedEdrpou(edrpou);
+      if (edrpou) {
+        const { data: rec } = await supabase.rpc("get_recommended_tenders", { p_edrpou: edrpou, p_limit: 8 });
+        setRecommended(rec ?? []);
+      }
+      setRecommendedLoading(false);
+    } else {
+      setRecommendedLoading(false);
+    }
 
     const { data: saved } = await supabase
       .from("saved_tenders")
@@ -182,6 +201,77 @@ export default function DeskPage() {
       <div style={{ ...cardStyle, marginBottom: 20 }}>
         <PipelineSection />
       </div>
+
+      {/* ROADMAP-23 (2026-10-04) — AI TenderAdvisor: персоналізовані
+          рекомендації тендерів під конкретну компанію (не загальний
+          фільтр, а скоринг на основі власної історії перемог/замовників).
+          Без ЄДРПОУ в /account — підказка додати його, не порожній блок. */}
+      {!recommendedLoading && (
+        <div style={{ ...cardStyle, marginBottom: 20 }}>
+          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
+            🎯 Рекомендовано для вас
+          </div>
+          {!recommendedEdrpou ? (
+            <div style={{ color: MUTED, fontSize: 13.5 }}>
+              Додай ЄДРПОУ своєї компанії в{" "}
+              <Link href="/account" style={{ color: GREEN }}>налаштуваннях акаунту</Link>, щоб бачити тендери,
+              підібрані персонально під твою історію перемог і замовників.
+            </div>
+          ) : recommended.length === 0 ? (
+            <div style={{ color: MUTED, fontSize: 13.5 }}>
+              Поки немає активних тендерів, що відповідають твоєму профілю — перевір пізніше.
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {recommended.map((t: any) => (
+                <Link
+                  key={t.tender_id}
+                  href={`/tenders/${t.tender_id}`}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 16,
+                    padding: "12px 14px",
+                    borderRadius: 10,
+                    border: `1px solid ${LINE}`,
+                    textDecoration: "none",
+                    color: "#1C1B1A",
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 500, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {t.title}
+                    </div>
+                    <div style={{ color: MUTED, fontSize: 12.5, marginTop: 2 }}>
+                      {t.buyer_name} · {formatMoney(t.estimated_value, t.currency)} · до{" "}
+                      {new Date(t.deadline).toLocaleDateString("uk-UA")}
+                    </div>
+                    <div style={{ color: GREEN, fontSize: 11.5, marginTop: 2 }}>{t.reason}</div>
+                  </div>
+                  <div
+                    style={{
+                      flexShrink: 0,
+                      width: 44,
+                      height: 44,
+                      borderRadius: "50%",
+                      border: `2px solid ${GREEN}`,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: 14,
+                      fontWeight: 600,
+                      color: GREEN,
+                    }}
+                  >
+                    {t.fit_score}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Збережені тендери / Мої чернетки / Критерії пошуку — одним рядком */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 20, marginBottom: 20 }}>
