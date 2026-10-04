@@ -57,6 +57,10 @@ export default function AccountPage() {
   // рядком companies, лише вільний текст company_name.
   const [companyEdrpou, setCompanyEdrpou] = useState("");
   const [companyEdrpouSaved, setCompanyEdrpouSaved] = useState("");
+  // 2026-10-04 — повернути блок "Рекомендовано для вас" на /desk після
+  // того, як користувач закрив його там хрестиком.
+  const [hideRecommended, setHideRecommended] = useState(false);
+  const [recommendedToggleSaving, setRecommendedToggleSaving] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [subscription, setSubscription] = useState<any>(null);
@@ -105,7 +109,12 @@ export default function AccountPage() {
     setEmail(user?.email ?? null);
 
     if (user) {
-      const { data: profile } = await supabase.from("user_profiles").select("company_name, company_edrpou").eq("id", user.id).maybeSingle();
+      const { data: profile } = await supabase
+        .from("user_profiles")
+        .select("company_name, company_edrpou, hide_recommended_tenders")
+        .eq("id", user.id)
+        .maybeSingle();
+      setHideRecommended(!!profile?.hide_recommended_tenders);
       setCompanyName(profile?.company_name ?? "");
       setCompanyNameSaved(profile?.company_name ?? "");
       setCompanyEdrpou(profile?.company_edrpou ?? "");
@@ -153,6 +162,19 @@ export default function AccountPage() {
       setCompanyEdrpouSaved(companyEdrpou);
     }
     setSavingProfile(false);
+  }
+
+  async function toggleRecommended() {
+    setRecommendedToggleSaving(true);
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) {
+      const next = !hideRecommended;
+      await supabase.from("user_profiles").upsert({ id: user.id, hide_recommended_tenders: next });
+      setHideRecommended(next);
+    }
+    setRecommendedToggleSaving(false);
   }
 
   // 2026-10-01 (явний запит користувача: "вей фор пей... так не працює,
@@ -275,6 +297,22 @@ export default function AccountPage() {
               </button>
             )}
           </div>
+
+          {/* 2026-10-04 — повернути блок, якщо користувач закрив його ✕
+              на /desk. Видно лише коли ЄДРПОУ взагалі заданий — без
+              нього блок і так ніколи не показується. */}
+          {companyEdrpouSaved && (
+            <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 14, fontSize: 13, color: MUTED, cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={!hideRecommended}
+                onChange={toggleRecommended}
+                disabled={recommendedToggleSaving}
+                style={{ accentColor: GREEN, width: 15, height: 15, cursor: "pointer" }}
+              />
+              Показувати "Рекомендовано для вас" на деску
+            </label>
+          )}
         </div>
 
         <div style={{ background: GRAY_BG, borderRadius: 12, padding: "24px 28px" }}>

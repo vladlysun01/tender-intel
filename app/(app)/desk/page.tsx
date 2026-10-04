@@ -65,6 +65,11 @@ export default function DeskPage() {
   const [recommended, setRecommended] = useState<any[]>([]);
   const [recommendedEdrpou, setRecommendedEdrpou] = useState<string | null>(null);
   const [recommendedLoading, setRecommendedLoading] = useState(true);
+  // 2026-10-04 (запит користувача: "зроби його клікабельним шоб
+  // користувач міг нажати крестик і воно більше не висвічувалось, було в
+  // профілю") — закривається ✕ на блоці, стан пам'ятається в базі,
+  // повернути можна з /account.
+  const [recommendedHidden, setRecommendedHidden] = useState(false);
 
   useEffect(() => {
     loadAll();
@@ -78,9 +83,14 @@ export default function DeskPage() {
     setUserId(user?.id ?? null);
 
     if (user) {
-      const { data: profile } = await supabase.from("user_profiles").select("company_edrpou").eq("id", user.id).maybeSingle();
+      const { data: profile } = await supabase
+        .from("user_profiles")
+        .select("company_edrpou, hide_recommended_tenders")
+        .eq("id", user.id)
+        .maybeSingle();
       const edrpou = profile?.company_edrpou ?? "";
       setRecommendedEdrpou(edrpou);
+      setRecommendedHidden(!!profile?.hide_recommended_tenders);
       if (edrpou) {
         const { data: rec } = await supabase.rpc("get_recommended_tenders", { p_edrpou: edrpou, p_limit: 8 });
         setRecommended(rec ?? []);
@@ -121,6 +131,12 @@ export default function DeskPage() {
     } finally {
       setAlertsLoading(false);
     }
+  }
+
+  async function dismissRecommended() {
+    if (!userId) return;
+    setRecommendedHidden(true); // оптимістично, не чекаючи відповіді бази
+    await supabase.from("user_profiles").upsert({ id: userId, hide_recommended_tenders: true });
   }
 
   async function removeAlert(table: string, id: string) {
@@ -375,13 +391,24 @@ export default function DeskPage() {
 
       {/* ROADMAP-23 — AI TenderAdvisor, персоналізовані рекомендації.
           2026-10-04 (запит користувача): перенесено вниз деску (було
-          одразу після конвеєра — забагато уваги на початку) і БЕЗ ЄДРПОУ
+          одразу після конвеєра — забагато уваги на початку), БЕЗ ЄДРПОУ
           блок взагалі не рендериться (раніше показував підказку "додай
-          ЄДРПОУ" — заважало тим, хто цим не планує користуватись). */}
-      {!recommendedLoading && recommendedEdrpou && (
+          ЄДРПОУ" — заважало тим, хто цим не планує користуватись), і тепер
+          закривається ✕ — стан пам'ятається в базі, повернути можна з
+          /account ("Показувати рекомендації на деску"). */}
+      {!recommendedLoading && recommendedEdrpou && !recommendedHidden && (
         <div style={{ ...cardStyle, marginTop: 20 }}>
-          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500, marginBottom: 16 }}>
-            🎯 Рекомендовано для вас
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: GREEN, fontWeight: 500 }}>
+              🎯 Рекомендовано для вас
+            </div>
+            <button
+              onClick={dismissRecommended}
+              title="Сховати (можна повернути в налаштуваннях акаунту)"
+              style={{ background: "none", border: "none", color: MUTED, cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}
+            >
+              ✕
+            </button>
           </div>
           {recommended.length === 0 ? (
             <div style={{ color: MUTED, fontSize: 13.5 }}>
