@@ -440,44 +440,13 @@ async function processTender(raw: any, buyerCache: Map<string, string>, companyC
     });
   }
 
-  // Позиції закупівлі (items) — лише легкі структуровані поля (CPV/
-  // кількість/одиниці/дата й регіон поставки), БЕЗ документів чи бінарних
-  // даних. delete+insert на кожен reprocessing, щоб не плодити дублі при
-  // повторній обробці того самого тендеру (backfill ідемпотентний).
-  const items = raw.items ?? [];
-  if (items.length > 0) {
-    await supabase.from("tender_items").delete().eq("tender_id", raw.id);
-    await supabase.from("tender_items").insert(
-      items.map((item: any) => ({
-        tender_id: raw.id,
-        cpv_code: item.classification?.id,
-        description: item.description,
-        quantity: item.quantity,
-        unit: item.unit?.name,
-        delivery_date: item.deliveryDate?.endDate ?? null,
-        delivery_region: item.deliveryAddress?.region,
-      }))
-    );
-  }
-
-  // Документи тендеру — ЛИШЕ метадані (url/назва/тип/дата публікації).
-  // Вміст файлів свідомо НЕ завантажуємо й не зберігаємо тут — це вже
-  // робить lib/prozorro.ts + tender_document_text_cache НАЖИВО, і лише
-  // для тендерів, які реально відкрив платний користувач (не для всіх
-  // 80k+ тендерів одразу, саме це переповнило базу минулого разу).
-  const documents = raw.documents ?? [];
-  if (documents.length > 0) {
-    await supabase.from("tender_documents").delete().eq("tender_id", raw.id);
-    await supabase.from("tender_documents").insert(
-      documents.map((doc: any) => ({
-        tender_id: raw.id,
-        document_type: doc.documentType,
-        title: doc.title,
-        url: doc.url,
-        date_published: doc.datePublished ?? null,
-      }))
-    );
-  }
+  // 2026-10-04: tender_items/tender_documents ВИМКНЕНО назавжди — живим
+  // grep підтверджено, що жодне місце в застосунку їх не читає (деталі
+  // тендеру тягнуться наживо з Prozorro API через lib/prozorro.ts, коли
+  // користувач реально відкриває тендер, не з цього кешу). Разом займали
+  // ~99МБ (20% бази) чистого мертвого вантажу — TRUNCATE обох таблиць,
+  // звільнило місце під ROADMAP-20/21/22 backfill. Таблиці лишені в схемі
+  // (на випадок майбутньої реальної потреби), але більше НЕ заповнюються.
 
   // Питання/відповіді — автор часто учасник-постачальник (не замовник),
   // теж потенційний контакт для аутріча, тому зберігаємо окремо.
