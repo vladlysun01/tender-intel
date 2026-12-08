@@ -6,3 +6,18 @@ node_modules/
 .env*
 .DS_Store
 tsconfig.tsbuildinfo
+
+# Local secrets, dumps, and runtime logs
+*.log
+*.dump
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.p12
+*.pfx
+*.pem
+*.key
+/backups/
+/logs/

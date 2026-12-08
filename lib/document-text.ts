@@ -134,9 +134,31 @@ export async function downloadDocument(url: string): Promise<Buffer | null> {
   } catch {
     return null;
   }
-  const res = await fetch(url);
-  if (!res.ok) return null;
-  return Buffer.from(await res.arrayBuffer());
+  const maxBytes = 15 * 1024 * 1024;
+  const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(15_000) });
+  if (!res.ok || !res.body) return null;
+  const reader = res.body.getReader();
+  if (Number(res.headers.get("content-length")) > maxBytes) {
+    await reader.cancel();
+    return null;
+  }
+
+  const chunks: Buffer[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(chunks, size);
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 async function extractOne(url: string, title: string): Promise<string | null> {

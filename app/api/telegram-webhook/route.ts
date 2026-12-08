@@ -438,11 +438,12 @@ ${docText ? `Текст документів лота:\n${docText.combinedText}`
 }
 
 export async function POST(req: Request) {
-  if (WEBHOOK_SECRET) {
-    const header = req.headers.get("x-telegram-bot-api-secret-token");
-    if (header !== WEBHOOK_SECRET) {
-      return new Response("Forbidden", { status: 403 });
-    }
+  if (!WEBHOOK_SECRET) {
+    return new Response("Service unavailable", { status: 503 });
+  }
+  const header = req.headers.get("x-telegram-bot-api-secret-token");
+  if (header !== WEBHOOK_SECRET) {
+    return new Response("Forbidden", { status: 403 });
   }
 
   const update = await req.json();

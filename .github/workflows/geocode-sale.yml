@@ -13,11 +13,16 @@ on:
   # 1 жовтня, тож наразі це все одно нічого не запускало б.
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 jobs:
   geocode:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 20
