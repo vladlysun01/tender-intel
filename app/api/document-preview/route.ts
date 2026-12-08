@@ -60,6 +60,10 @@ function isAllowedDocumentUrl(raw: string): boolean {
   }
 }
 
+// A per-instance limit also works without storing client identifiers.
+let minute = 0;
+let requests = 0;
+
 export async function GET(req: NextRequest) {
   const url = req.nextUrl.searchParams.get("url");
   const title = req.nextUrl.searchParams.get("title") ?? "Документ";
@@ -73,6 +77,18 @@ export async function GET(req: NextRequest) {
     return new NextResponse(page("Помилка", "<p>Недозволене джерело документа.</p>"), {
       status: 400,
       headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+  }
+
+  const currentMinute = Math.floor(Date.now() / 60_000);
+  if (currentMinute !== minute) {
+    minute = currentMinute;
+    requests = 0;
+  }
+  if (++requests > 60) {
+    return new NextResponse("Too many document requests", {
+      status: 429,
+      headers: { "Retry-After": "60" },
     });
   }
 
